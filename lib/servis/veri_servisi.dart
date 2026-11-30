@@ -132,7 +132,8 @@ class VeriDeposu extends ChangeNotifier {
 
   void webKopruKur() {
     kopru = true;
-    link = 'kopru://panel?anahtar=pkopru-sirket-paneli';
+    // Sahibi olarak açıldıysa uygulamanın tamamı (paylaşım değil) gösterilir.
+    link = webSahip ? 'kopru://panel?anahtar=sahip' : 'kopru://panel?anahtar=pkopru-sirket-paneli';
     veri = null;
     UygulamaDosyalari.temizle();
     notifyListeners();
@@ -322,9 +323,12 @@ class VeriDeposu extends ChangeNotifier {
       ...u.queryParameters,
       'bolum': 'ozel',
     });
-    final ham =
-        (sahteIstek != null ? await sahteIstek!(adres) : await _istek(adres))
-            .trimLeft();
+    final ham = (kopru
+            ? await webKopru('ozel', '')
+            : sahteIstek != null
+                ? await sahteIstek!(adres)
+                : await _istek(adres))
+        .trimLeft();
     if (ham.startsWith('<')) {
       throw VeriHatasi(
           'Bağlantı Google girişi istiyor. Apps Script dağıtımı "Herkes" olmalı.');

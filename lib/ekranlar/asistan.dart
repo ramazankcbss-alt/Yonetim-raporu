@@ -23,7 +23,6 @@ import 'gelisim.dart';
 import 'gunce.dart';
 import 'kilit.dart';
 import 'mali.dart';
-import 'paylasim.dart';
 import 'sureme.dart';
 import 'tarla.dart';
 import 'toplanti.dart';
@@ -60,7 +59,6 @@ class AsistanEkran extends StatelessWidget {
           if (sahip)
             MenuIkonu('Veri Kalitesi', Icons.fact_check_outlined, const Color(0xFFA8622B), () => ac(VeriKalitesiEkran(veri: veri)),
                 rozet: () => eskiKaynak > 0 ? '$eskiKaynak' : null),
-          if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
         ]),
         GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
