@@ -76,7 +76,8 @@ function ciftlikRaporTamHesapla_(dosya) {
     for (var i = 1; i < d.length; i++) {
       var r = d[i], yil = Number(r[c.yil]), uy = String(r[c.uy]).trim(), grup = String(r[c.grup]).trim();
       if (!yil || !uy || !grup) continue;
-      var personel = /^\s*[23]\./.test(grup);
+      // Personel grupları yalnızca grup toplamıdır (KVKK); personel taşıma bir hizmet gideri olduğu için hesap adıyla kalır.
+      var personel = /^\s*[23]\./.test(grup) && !/TAŞIMA/i.test(String(r[c.ack]));
       var hesap = personel ? '' : String(r[c.kod]).trim() + ' ' + String(r[c.ack]).trim();
       aySut.forEach(function (p) {
         var v = crSayi_(r[p[0]]);

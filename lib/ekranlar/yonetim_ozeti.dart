@@ -12,6 +12,7 @@ import '../veri/ciftlik_rapor.dart';
 import '../veri/duyarlilik.dart';
 import '../veri/havuz.dart';
 import '../veri/karne_sapma.dart';
+import '../veri/sapma_neden.dart';
 import '../veri/model.dart';
 import '../veri/urun_karlilik.dart';
 import '../veri/urun_takip.dart';
@@ -85,7 +86,7 @@ class _Icerik extends StatelessWidget {
             eskAylik: v.eskAylik, eskKaynak: v.eskKaynak, eskPlan: EskPlan.coz(v.kaynakTablolari), eskFiyat: eskSozlesmeFiyatlari(v.kaynakTablolari));
     final sap = r == null || h1.sonMuhasebeAyi == 0
         ? const <Sapma>[]
-        : sapmalar(muhasebe: r!, suru: v.suruHareketleri, faturalar: v.mali.gelirGider, yil: h1.yil, sonAy: h1.sonMuhasebeAyi, mt: mt);
+        : sapmalar(muhasebe: r!, suru: v.suruHareketleri, faturalar: v.mali.gelirGider, yil: h1.yil, sonAy: h1.sonMuhasebeAyi, mt: mt, tam: v.ciftlikRaporTam);
     final kalite = VeriKalitesi.hesapla(v, r);
     final gundem = yonetimGundemi(v.kaynakTablolari);
     final alarmlar = [for (final s in sap) if (s.alarm && s.ay == h1.sonMuhasebeAyi && s.yil == h1.yil) s];
@@ -327,9 +328,75 @@ class _SapmaKarti extends StatelessWidget {
               Text('${s.ciftlik} · ${s.donem}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
               Text(s.baslik, style: const TextStyle(fontSize: 13, height: 1.35)),
               for (final n in s.nedenler) Text('• $n', style: const TextStyle(fontSize: 12.5, color: Renk.soluk, height: 1.35)),
+              if (s.detay.isNotEmpty) _NedenDetayi(s.detay),
             ]),
           ),
         ]),
+      );
+}
+
+/// "Neden? Ayrıntılı döküm": ilk açılışta kapalı; dokununca bölümler açılır.
+class _NedenDetayi extends StatelessWidget {
+  const _NedenDetayi(this.bolumler);
+  final List<NedenBolumu> bolumler;
+
+  static (String, Color, Color) _etiket(NedenBolumu b) => switch (b.tur) {
+        NedenTuru.gercek => ('gerçek artış', Renk.kirmizi, Renk.kirmiziAcik),
+        NedenTuru.muhasebeKaydi => (b.olasi ? 'olası muhasebe kaydı' : 'muhasebe kaydı', Renk.amber, const Color(0xFFFEF3C7)),
+        NedenTuru.dagitimFarki => (b.olasi ? 'olası dağıtım farkı' : 'dağıtım farkı', Renk.amber, const Color(0xFFFEF3C7)),
+        NedenTuru.bilgi => ('bilgi', Renk.soluk, const Color(0xFFF1F5F9)),
+      };
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 6),
+          dense: true,
+          title: const Text('Neden? Ayrıntılı döküm', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.ana)),
+          children: [
+            for (final b in bolumler) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 2),
+                child: Row(children: [
+                  Text(b.baslik, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.ana)),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: _etiket(b).$3, borderRadius: BorderRadius.circular(8)),
+                    child: Text(_etiket(b).$1, style: TextStyle(fontSize: 11, color: _etiket(b).$2)),
+                  ),
+                ]),
+              ),
+              for (final x in b.satirlar)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 1.5),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(flex: 5, child: Text(x.etiket, style: const TextStyle(fontSize: 12.5, color: Renk.soluk))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 6,
+                      child: Text(x.deger,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                              fontSize: 12.5, color: x.yon > 0 ? Renk.kirmizi : (x.yon < 0 ? Renk.yesil : Renk.yazi))),
+                    ),
+                  ]),
+                ),
+              if (b.not.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(b.not, style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.35)),
+                ),
+            ],
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Kaynak: Çiftlik Raporları (muhasebe gider raporu) · Maliyet Takip › YEM · Sürü Hareketleri',
+                  style: TextStyle(fontSize: 11, color: Renk.soluk)),
+            ),
+          ],
+        ),
       );
 }
 
