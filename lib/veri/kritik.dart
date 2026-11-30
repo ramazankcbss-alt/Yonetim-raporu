@@ -490,7 +490,7 @@ KGosterge _yemAnac(MaliyetTakip mt, SuruHareketleri suru, CiftlikRaporu? r, List
   );
 }
 
-const _kabaYem = {'MISIR SILAJI': 'Mısır silajı stoku (ton)', 'YONCA BALYASI': 'Yonca stoku (ton)', 'SAP BALYASI': 'Sap / saman stoku (ton)'};
+const _kabaYemKalem = {'MISIR SILAJI': 'Mısır silajı stoku (ton)', 'YONCA BALYASI': 'Yonca stoku (ton)', 'SAP BALYASI': 'Sap / saman stoku (ton)'};
 const _uyCiftlik = {'1613': ('Şekersüt', 'Şekersüt'), '1614': ('Pan-Gev', 'Pan-Gev')}; // üretim yeri → (ad, MT grup öneki)
 
 KGosterge _kabaYem(List<StokSayimi> sayimlar, MaliyetTakip? mt, List<TakipGirisi> gir) {
@@ -503,7 +503,7 @@ KGosterge _kabaYem(List<StokSayimi> sayimlar, MaliyetTakip? mt, List<TakipGirisi
   String enAzAd = '';
   for (final uy in _uyCiftlik.keys) {
     final (cad, grup) = _uyCiftlik[uy]!;
-    for (final e in _kabaYem.entries) {
+    for (final e in _kabaYemKalem.entries) {
       // Elle girilen stok, sayımdan yeniyse onu kullan.
       final elle = [for (final x in gir) if (x.gosterge == e.value && _ciftEs(x.ciftlik, cad) && x.deger != null) x]
         ..sort((a, b) => (a.tarih ?? DateTime(2000)).compareTo(b.tarih ?? DateTime(2000)));
@@ -527,7 +527,7 @@ KGosterge _kabaYem(List<StokSayimi> sayimlar, MaliyetTakip? mt, List<TakipGirisi
       double? aylik;
       if (mt != null) {
         final sonAy = mt.yem.where((x) => x.grup.startsWith(grup) && x.malzeme == e.key).fold(0, (m, x) => x.ay > m ? x.ay : m);
-        if (sonAy > 0) aylik = mt.yem.where((x) => x.grup.startsWith(grup) && x.malzeme == e.key && x.ay == sonAy).fold(0.0, (s, x) => s + x.miktar);
+        if (sonAy > 0) aylik = mt.yem.where((x) => x.grup.startsWith(grup) && x.malzeme == e.key && x.ay == sonAy).fold<double>(0.0, (s, x) => s + x.miktar);
       }
       final ay = aylik == null || aylik == 0 ? null : stokKg / aylik;
       satir.add(('$cad $adK', '${sayi(stokKg / 1000)} ton${ay == null ? '' : ' · ≈ ${sayi(ay, ondalik: 1)} ay'} ($kaynak)', ay));
@@ -702,7 +702,7 @@ KKontrol _yemSayimFarki(List<StokSayimi> sayimlar, MaliyetTakip? mt) {
   final satirlar = <(String, String)>[];
   for (final uy in _uyCiftlik.keys) {
     final (cad, grup) = _uyCiftlik[uy]!;
-    for (final m in _kabaYem.keys) {
+    for (final m in _kabaYemKalem.keys) {
       final k1 = b.sayfalar[uy]?.where((x) => x.ad.toUpperCase() == m).firstOrNull, k2 = s.sayfalar[uy]?.where((x) => x.ad.toUpperCase() == m).firstOrNull;
       if (k1?.sayim == null || k2?.sayim == null) continue;
       final dusus = k1!.sayim! - k2!.sayim!;
