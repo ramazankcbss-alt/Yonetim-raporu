@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
@@ -77,6 +78,29 @@ class _GelisimEkranState extends State<GelisimEkran> {
     }
   }
 
+  Future<void> _anketKur() async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ekip Görüş Anketi'),
+        content: const Text('İsimsiz bir Google Formu oluşturulacak: e-posta toplanmaz, giriş istenmez, açık uçlu soru yoktur. '
+            'Bağlantıyı ekibinizle siz paylaşırsınız; sonuçlar yalnızca en az 5 yanıt geldiğinde ortalama olarak görünür.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oluştur')),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
+    try {
+      await VeriDeposu.ben.anketKur();
+      if (mounted) bildir(context, 'Anket oluşturuldu.');
+      _yenile();
+    } catch (e) {
+      if (mounted) bildir(context, '$e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => DefaultTabController(
         length: 3,
@@ -93,9 +117,9 @@ class _GelisimEkranState extends State<GelisimEkran> {
               if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
               if (snap.hasError) return HataGovde(mesaj: '${snap.error}', yenile: _yenile);
               final (ozel, kritik) = snap.data!;
-              final d = gelisimDegerlendir(kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now());
+              final d = gelisimDegerlendir(kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now(), anket: ozel.anket);
               return TabBarView(children: [
-                _Durum(d),
+                _Durum(d, anketKur: _anketKur),
                 _Yonlendirme(d),
                 _Kayitlar(ozel.gelisim, onTap: _guncelle),
               ]);
@@ -153,8 +177,9 @@ class _Satir extends StatelessWidget {
 }
 
 class _Durum extends StatelessWidget {
-  const _Durum(this.d);
+  const _Durum(this.d, {required this.anketKur});
   final GelisimDegerlendirme d;
+  final VoidCallback anketKur;
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +208,33 @@ class _Durum extends StatelessWidget {
       const Text('Ekiple ilişki', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
       const SizedBox(height: 6),
       _Kart(child: Column(children: [for (final (a, b) in d.ekip) _Satir(a, b)])),
+      const Text('Alınan geri bildirimler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+      const SizedBox(height: 6),
+      _Kart(child: Column(children: [for (final (a, b) in d.geriBildirim) _Satir(a, b)])),
+      const Text('Öz değerlendirme ve ölçülen düzey', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+      const SizedBox(height: 4),
+      Text(
+          d.ozTarih == null
+              ? 'Henüz öz değerlendirme yok. "Kayıt ekle" › "Öz değerlendirme" ile ayda bir kendinize puan verin.'
+              : 'Son öz değerlendirme: ${d.ozTarih!.day}.${d.ozTarih!.month}.${d.ozTarih!.year}. Puanlar 1–5; ölçülen düzey kayıtlardan hesaplanır.',
+          style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+      const SizedBox(height: 6),
+      _Kart(
+        child: Column(children: [
+          for (final (alan, oz, olc) in d.ozKarsilastirma)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Expanded(child: Text(alan, style: const TextStyle(fontSize: 13))),
+                SizedBox(width: 44, child: Text(oz == null ? '—' : '$oz/5', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))),
+                _Rozet(olc),
+              ]),
+            ),
+        ]),
+      ),
+      const Text('Ekip görüş anketi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+      const SizedBox(height: 6),
+      _Kart(child: _Anket(d.anket, anketKur: anketKur)),
       const Text('İlerleme (son 8 hafta)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
       const SizedBox(height: 4),
       const Text('Haftalık yönetim faaliyeti: karar, üst yönetim, ekip ve saha kayıtları. Koyu bölüm sonuçlanan karar ve konular.',
@@ -283,6 +335,7 @@ class _Kayitlar extends StatelessWidget {
               Text('${k.tur} · ${t(k.tarih)}${k.takip == null ? '' : ' · takip ${t(k.takip)}'}', style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
               if (k.aciklama.isNotEmpty) ...[const SizedBox(height: 4), Text(k.aciklama, style: const TextStyle(fontSize: 13, height: 1.35))],
               if (k.sonuc.isNotEmpty) ...[const SizedBox(height: 4), Text('Sonuç: ${k.sonuc}', style: const TextStyle(fontSize: 13, color: Renk.anaKoyu))],
+              if (k.etiket.isNotEmpty) ...[const SizedBox(height: 4), Text(k.etiket, style: const TextStyle(fontSize: 11.5, color: Renk.soluk))],
             ]),
           ),
         ),
@@ -304,10 +357,18 @@ class _KayitFormuState extends State<_KayitFormu> {
   DateTime? _takip;
   bool _gonderiliyor = false;
   String? _hata;
+  String _kaynak = 'Üst yönetim', _yon = 'Geliştirilecek';
+  final Map<String, int> _puan = {for (final a in ozAlanlari) a: 3};
 
-  bool get _etkilesim => !(_tur == 'Karar' || _tur == 'Açık konu' || _tur == 'Üst yönetime öneri');
+  bool get _oz => _tur == 'Öz değerlendirme';
+  bool get _gb => _tur == 'Alınan geri bildirim';
+  bool get _etkilesim => !(_tur == 'Karar' || _tur == 'Açık konu' || _tur == 'Üst yönetime öneri' || _tur == 'Üst yönetim talebi' || _gb);
+
+  static const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
   Future<void> _gonder() async {
+    final simdi = DateTime.now();
+    if (_oz && _konu.text.trim().isEmpty) _konu.text = 'Öz değerlendirme – ${_aylar[simdi.month - 1]} ${simdi.year}';
     if (_konu.text.trim().isEmpty) {
       setState(() => _hata = 'Konuyu yazın.');
       return;
@@ -322,7 +383,8 @@ class _KayitFormuState extends State<_KayitFormu> {
         konu: _konu.text.trim(),
         aciklama: _aciklama.text.trim(),
         takip: _takip == null ? '' : _tarihMetin(_takip!),
-        durum: _etkilesim ? 'Tamamlandı' : 'Açık',
+        durum: _gb ? (_yon == 'Olumlu' ? 'Tamamlandı' : 'Açık') : (_etkilesim ? 'Tamamlandı' : 'Açık'),
+        etiket: _oz ? [for (final e in _puan.entries) '${e.key}=${e.value}'].join('; ') : (_gb ? '$_kaynak · $_yon' : ''),
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -347,19 +409,72 @@ class _KayitFormuState extends State<_KayitFormu> {
               onChanged: (v) => setState(() => _tur = v ?? _tur),
             ),
             const SizedBox(height: 10),
-            TextField(controller: _konu, decoration: const InputDecoration(labelText: 'Konu', border: OutlineInputBorder())),
-            const SizedBox(height: 10),
+            if (_gb) ...[
+              Row(children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _kaynak,
+                    decoration: const InputDecoration(labelText: 'Kaynak', border: OutlineInputBorder()),
+                    items: const [DropdownMenuItem(value: 'Üst yönetim', child: Text('Üst yönetim')), DropdownMenuItem(value: 'Ekip', child: Text('Ekip'))],
+                    onChanged: (v) => setState(() => _kaynak = v ?? _kaynak),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _yon,
+                    decoration: const InputDecoration(labelText: 'Yön', border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: 'Olumlu', child: Text('Olumlu')),
+                      DropdownMenuItem(value: 'Geliştirilecek', child: Text('Geliştirilecek')),
+                    ],
+                    onChanged: (v) => setState(() => _yon = v ?? _yon),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+            ],
+            if (_oz) ...[
+              const Text('Her alanda kendinize 1 (zayıf) – 5 (güçlü) arası puan verin.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+              for (final a in ozAlanlari)
+                Row(children: [
+                  Expanded(child: Text(a, style: const TextStyle(fontSize: 13))),
+                  for (var p = 1; p <= 5; p++)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2),
+                      child: ChoiceChip(
+                        label: Text('$p'),
+                        selected: _puan[a] == p,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _puan[a] = p),
+                      ),
+                    ),
+                ]),
+              const SizedBox(height: 10),
+            ],
+            if (!_oz) ...[
+              TextField(
+                  controller: _konu,
+                  decoration: InputDecoration(
+                      labelText: _gb ? 'Konu (kim söyledi değil, ne hakkında)' : _tur == 'Üst yönetim talebi' ? 'Talep konusu' : 'Konu',
+                      border: const OutlineInputBorder())),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: _aciklama,
               minLines: 2,
               maxLines: 5,
-              decoration: const InputDecoration(labelText: 'Açıklama (rakamlarıyla)', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: _oz ? 'Notunuz (isteğe bağlı)' : _gb ? 'Ne yapacaksınız / ne yaptınız' : 'Açıklama (rakamlarıyla)',
+                  border: const OutlineInputBorder()),
             ),
             const SizedBox(height: 10),
             if (!_etkilesim)
               OutlinedButton.icon(
                 icon: const Icon(Icons.event_outlined),
-                label: Text(_takip == null ? 'Takip tarihi seç' : 'Takip: ${_tarihMetin(_takip!)}'),
+                label: Text(_takip == null
+                    ? (_tur == 'Üst yönetim talebi' ? 'İstenen teslim tarihi' : 'Takip tarihi seç')
+                    : '${_tur == 'Üst yönetim talebi' ? 'Teslim' : 'Takip'}: ${_tarihMetin(_takip!)}'),
                 onPressed: () async {
                   final s = DateTime.now();
                   final d = await showDatePicker(context: context, initialDate: s.add(const Duration(days: 7)), firstDate: s, lastDate: DateTime(s.year + 2));
@@ -367,7 +482,11 @@ class _KayitFormuState extends State<_KayitFormu> {
                 },
               ),
             const SizedBox(height: 6),
-            const Text('KVKK: kişi adı yazmayın; konuyu ve sonucu süreç olarak yazın.', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+            Text(
+                _gb
+                    ? 'KVKK: geri bildirimi verenin adını ve söylediği sözü yazmayın; yalnızca konuyu ve sizin aksiyonunuzu yazın.'
+                    : 'KVKK: kişi adı yazmayın; konuyu ve sonucu süreç olarak yazın.',
+                style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
             if (_hata != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_hata!, style: const TextStyle(color: Renk.kirmizi))),
             const SizedBox(height: 12),
             FilledButton(onPressed: _gonderiliyor ? null : _gonder, child: Text(_gonderiliyor ? 'Kaydediliyor…' : 'Kaydet')),
@@ -445,4 +564,52 @@ class _GuncelleFormuState extends State<_GuncelleFormu> {
           ]),
         ),
       );
+}
+
+
+class _Anket extends StatelessWidget {
+  const _Anket(this.a, {required this.anketKur});
+  final AnketOzet? a;
+  final VoidCallback anketKur;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = this.a;
+    if (a == null || a.url.isEmpty) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Ekibin sizi nasıl gördüğünü ölçen isimsiz, beş soruluk anket. Üç ayda bir paylaşılması önerilir.',
+            style: TextStyle(fontSize: 13, height: 1.35)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(onPressed: anketKur, icon: const Icon(Icons.add_chart_outlined), label: const Text('Anketi oluştur')),
+      ]);
+    }
+    final son = a.donemler.isEmpty ? null : a.donemler.last;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Expanded(child: Text('Anket bağlantısı hazır; ekibinizle siz paylaşırsınız.', style: TextStyle(fontSize: 13))),
+        TextButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: a.url));
+            if (context.mounted) bildir(context, 'Bağlantı kopyalandı.');
+          },
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Kopyala'),
+        ),
+      ]),
+      if (son == null) const Text('Henüz yanıt yok.', style: TextStyle(fontSize: 13, color: Renk.soluk)),
+      if (son != null && son.ort == null)
+        Text('${son.donem}: ${son.n} yanıt. Sonuçlar en az 5 yanıt gelince görünür.', style: const TextStyle(fontSize: 13, color: Renk.soluk)),
+      if (son != null && son.ort != null) ...[
+        Text('${son.donem} · ${son.n} yanıt', style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+        const SizedBox(height: 4),
+        for (var i = 0; i < son.ort!.length && i < a.sorular.length; i++) _Satir(a.sorular[i], '${son.ort![i].toStringAsFixed(2).replaceAll('.', ',')} / 5'),
+      ],
+      if (a.donemler.where((d) => d.ort != null).length > 1) ...[
+        const SizedBox(height: 6),
+        const Text('Dönemlere göre ortalama', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        for (final d in a.donemler.where((d) => d.ort != null))
+          _Satir(d.donem, '${(d.ort!.reduce((x, y) => x + y) / d.ort!.length).toStringAsFixed(2).replaceAll('.', ',')} / 5 (${d.n})'),
+      ],
+    ]);
+  }
 }

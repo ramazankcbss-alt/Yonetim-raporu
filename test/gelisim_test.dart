@@ -45,4 +45,24 @@ void main() {
     expect(k.takip, DateTime(2030, 6, 25));
     expect(k.acik, isTrue);
   });
+
+  test('öz değerlendirme farkı, tekrarlayan eleştiri, talep yanıtı ve anket', () {
+    final kayitlar = [
+      GelisimKaydi(tarih: DateTime(2030, 6, 15), tur: 'Öz değerlendirme', konu: 'Öz değerlendirme – Haziran 2030', durum: 'Tamamlandı',
+          etiket: 'Saha varlığı=5; Ekip ve yetki devri=2'),
+      GelisimKaydi(tarih: DateTime(2030, 5, 1), tur: 'Alınan geri bildirim', konu: 'Geç raporlama', etiket: 'Üst yönetim · Geliştirilecek'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 1), tur: 'Alınan geri bildirim', konu: 'geç raporlama ', etiket: 'Üst yönetim · Geliştirilecek'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 2), tur: 'Üst yönetim talebi', konu: 'Maliyet raporu', takip: DateTime(2030, 6, 5), durum: 'Tamamlandı', etiket: 'Yanıt: 04.06.2030'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 3), tur: 'Üst yönetim talebi', konu: 'Bütçe', takip: DateTime(2030, 6, 6), durum: 'Tamamlandı', etiket: 'Yanıt: 09.06.2030'),
+    ];
+    const anket = AnketOzet(url: 'x', sorular: ['a', 'b', 'c', 'd', 'e'], donemler: [AnketDonem('2030-Ç2', 6, [4, 4, 4, 4, 4])]);
+    final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun, anket: anket);
+    // Saha: kendine 5, kayıt yok → zayıf → fark önerisi
+    expect(d.oneriler.any((o) => o.baslik.startsWith('Saha varlığı: algı')), isTrue);
+    expect(d.ozKarsilastirma.firstWhere((x) => x.$1 == 'Saha varlığı').$2, 5);
+    expect(d.oneriler.any((o) => o.baslik.contains('Tekrarlayan eleştiri')), isTrue);
+    final talep = d.alanlar.firstWhere((a) => a.ad == 'Üst yönetim taleplerine yanıt');
+    expect(talep.durum, contains('%50'));
+    expect(d.alanlar.firstWhere((a) => a.ad == 'Ekip algısı (anket)').duzey, Duzey.iyi);
+  });
 }
