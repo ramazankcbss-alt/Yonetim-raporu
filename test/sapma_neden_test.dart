@@ -17,9 +17,9 @@ void main() {
     kaynak: 'ÇİFTLİKLER : MALİYET TAKİP 2026', hayvan: const [], ortak: const [], ekilis: const [], sut: const [], karkas: const [],
     canli: const [],
     yem: [
-      MtYem('Şekersüt anaç', 'SÜT YEMİ PELET', 1, 100.0 * 31 * 10, 100.0 * 31 * 10 * 10),
-      MtYem('Şekersüt anaç', 'SÜT YEMİ PELET', 2, 100.0 * 28 * 10, 100.0 * 28 * 10 * 10),
-      MtYem('Şekersüt anaç', 'SÜT YEMİ PELET', 3, 100.0 * 31 * 11, 100.0 * 31 * 11 * 12),
+      const MtYem('Şekersüt anaç', 'SÜT YEMİ PELET', 1, 100.0 * 31 * 10, 100.0 * 31 * 10 * 10),
+      const MtYem('Şekersüt anaç', 'SÜT YEMİ PELET', 2, 100.0 * 28 * 10, 100.0 * 28 * 10 * 10),
+      const MtYem('Şekersüt anaç', 'SÜT YEMİ PELET', 3, 100.0 * 31 * 11, 100.0 * 31 * 11 * 12),
     ],
     yemGenel: const {}, refHatalari: const [], ozetRef: 0, toplamPangevKopya: 0, tasagilKopya: false, sutTabloDisi: const [], yemToplamsiz: const [],
   );
@@ -28,7 +28,7 @@ void main() {
       2026: {'SAĞMAL': [90, 90, 90, ...List<double?>.filled(9, null)], 'KURU': [10, 10, 10, ...List<double?>.filled(9, null)]},
     },
   });
-  final muhasebe = CiftlikRaporu(baslik: '', kaynak: '', donem: '', gelir: const [], aylik: const [], tarim: const [], tesvik: const [], birim: [
+  final muhasebe = CiftlikRaporu(baslik: '', kaynak: '', donem: '', gelir: const [], aylik: const [], tarim: const [], tesvik: const {}, birim: [
     _b(kSekersut, 1, 90.0 * 31 * 30, 100.0 * 31 * 10 * 10, 50000),
     _b(kSekersut, 2, 90.0 * 28 * 30, 100.0 * 28 * 10 * 10, 50000),
     _b(kSekersut, 3, 90.0 * 31 * 30, 100.0 * 31 * 11 * 12, 150000),
