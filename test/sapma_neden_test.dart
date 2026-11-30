@@ -54,7 +54,9 @@ void main() {
         CrGider(2026, a, '1613', '41.Amortismanlar', '7306060254 AMORTİSMAN- TAŞITLAR', a == 3 ? 66 : 40),
         CrGider(2026, a, '1613', '41.Amortismanlar', '7306060255 AMORTİSMAN- DEMİRBAŞLAR', a == 3 ? 82.5 : 50),
         CrGider(2026, a, '1613', '2.İşçi Ücret ve Giderleri', '', 1000),
+        CrGider(2026, a, '1613', '27.Sigorta Giderleri', '7304040080 CANLI HAYVAN SİGORTA GİDERLERİ', a == 3 ? 300 : 100),
       ],
+      const CrGider(2025, 3, '1613', '27.Sigorta Giderleri', '7304040080 CANLI HAYVAN SİGORTA GİDERLERİ', 100),
     ];
     final l = sutMaliyetNedenleri(c: c, yil: 2026, ay: 3, muhasebe: muhasebe, suru: suru, mt: mt, tam: CiftlikRaporTam(gider: gider));
     final am = l.firstWhere((b) => b.baslik == 'Amortisman');
@@ -63,5 +65,8 @@ void main() {
     final is_ = l.firstWhere((b) => b.baslik == 'İşçilik');
     expect(is_.tur, NedenTuru.dagitimFarki);
     expect(l.first.baslik, 'Hammadde (yem)');
+    final ge = l.firstWhere((b) => b.baslik == 'Genel üretim giderleri');
+    expect(ge.tur, NedenTuru.gercek);
+    expect(ge.not, contains('3,0 kat'));
   });
 }

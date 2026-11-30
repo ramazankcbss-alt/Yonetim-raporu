@@ -8,6 +8,7 @@
 //  • İşçilik: muhasebedeki personel giderleri yalnızca grup toplamıdır (KVKK: kişi bazında bilgi yok).
 //    Muhasebe toplamı değişmediği hâlde rapordaki direkt işçilik arttıysa "olası dağıtım farkı" denir.
 //  • Araç kaynaklı hesaplar: akaryakıt, taşıt bakım, kira, sigorta, personel taşıma.
+//  • Genel üretim giderleri: kalan muhasebe hesapları (sigorta, elektrik, veteriner ilacı, bakım…).
 // Kaynak sayıları; tahmin ya da uydurma rakam kullanılmaz, eksik veri olan bölüm gösterilmez.
 
 import 'ciftlik_rapor.dart';
@@ -309,6 +310,38 @@ List<NedenBolumu> sutMaliyetNedenleri({
         NedenSatiri(_hesapAdi(e.key), '${_bin(e.value.$1)} (ort. ${_bin(e.value.$2)})',
             yon: e.value.$1 > e.value.$2 * 1.1 ? 1 : (e.value.$1 < e.value.$2 * 0.9 ? -1 : 0)),
     ]));
+  }
+
+  // 5) Genel üretim giderleri: amortisman, personel ve araç dışındaki muhasebe hesapları
+  final aracRe = RegExp(r'MOTORİN|AKARYAKIT|TAŞIT|ARAÇ|PERSONEL TAŞIMA');
+  bool genel(CrGider g) =>
+      g.hesap.isNotEmpty && !g.grup.startsWith('41.') && !RegExp(r'^\s*[23]\.').hasMatch(g.grup) && !aracRe.hasMatch(g.hesap);
+  final ge = _karsilastir(tam, c.uy, yil, ay, genel);
+  final geDolu = ge.entries.where((e) => e.value.$1 > 0 || e.value.$2 > 0).toList()
+    ..sort((a, b) => (b.value.$1 - b.value.$2).abs().compareTo((a.value.$1 - a.value.$2).abs()));
+  if (geDolu.isNotEmpty) {
+    final top = ge.values.fold(0.0, (s, x) => s + x.$1), ort = ge.values.fold(0.0, (s, x) => s + x.$2);
+    // En çok artan kalem geçen yılın aynı ayına göre belirgin arttıysa not düşülür (kaynaktan hesaplanan oran).
+    var not = '';
+    final artan = geDolu.where((e) => e.value.$1 > e.value.$2).firstOrNull;
+    if (artan != null) {
+      final gy = _hesaplar(tam, c.uy, yil - 1, ay, genel)[artan.key] ?? 0;
+      if (gy > 0 && artan.value.$1 / gy >= 1.5) {
+        not = '${_hesapAdi(artan.key)} geçen yılın aynı ayına göre ${_s(artan.value.$1 / gy, 1)} kat '
+            '(${_aylar[ay - 1]} ${yil - 1}: ${_bin(gy)}).';
+      }
+    }
+    out.add(NedenBolumu(
+      'Genel üretim giderleri',
+      top > ort * 1.1 ? NedenTuru.gercek : NedenTuru.bilgi,
+      [
+        NedenSatiri('Muhasebe toplamı', '${_bin(top)} (12 ay ort. ${_bin(ort)})', yon: top > ort * 1.05 ? 1 : (top < ort * 0.95 ? -1 : 0)),
+        for (final e in geDolu.take(5))
+          NedenSatiri(_hesapAdi(e.key), '${_bin(e.value.$1)} (ort. ${_bin(e.value.$2)})',
+              yon: e.value.$1 > e.value.$2 * 1.1 ? 1 : (e.value.$1 < e.value.$2 * 0.9 ? -1 : 0)),
+      ],
+      not: not,
+    ));
   }
   return out;
 }
