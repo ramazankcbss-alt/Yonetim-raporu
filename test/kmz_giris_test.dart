@@ -33,6 +33,16 @@ void main() {
     expect(aktifDuzeltme(const [d, g], '2025-2026', 'Örnek', 'Arpa'), isNull);
   });
 
+  test('Parsel_Adları haritadaki adı değiştirir ve girişler yeni adla eşleşir', () {
+    const adlar = [ParselAdi(ciftlik: 'Örnek', eski: 'B', yeni: 'B köşe parseli')];
+    final ss = tarlaSezonlari([kmz], const [
+      SezonParsel(sezon: '2025-2026', ciftlik: 'Örnek', parsel: 'B köşe parseli', urun: 'Arpa', alan: 99, durum: 'Aktif'),
+    ], adlar: adlar);
+    final p = ss.firstWhere((x) => x.sezon == '2025-2026').ciftlikler.first.parseller[1];
+    expect(p.ad, 'B köşe parseli');
+    expect(p.urunler, [('Arpa', 99.0)]);
+  });
+
   test('üst üste çizim notu gösterilmez, diğer notlar kalır', () {
     expect(kmzNotuTemizle('Aynı yerde "Örnek" çizimi de var.'), '');
     expect(kmzNotuTemizle('İşaret "A", alan çizimleri "B" yazıyor (iki üst üste çizim).'), '');

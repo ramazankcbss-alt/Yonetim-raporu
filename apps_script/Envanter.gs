@@ -93,7 +93,7 @@ function kaynakKullanim_() {
     [FORM_TABLO_ID, /./, 'Günlük tarım bildirimi'],
     [CANLI_HAYVAN_VARSAYILAN_ID, /^(ozet|isletme)$/, 'Hayvan özeti'],
     [/aylık (gider|gelir satış) tablosu/i, /./, 'Mali Raporlar (sunucuda, otomatik)'],
-    [/Haftalik_Yonetim_Raporu/, /^(Hayvan_Özet|Hayvan_Günlük|Hayvan_Detay|Tarım_Veri|Ekim_Alanları|Hasat_Verim|Besi_Plan|ESK_Aylık|ESK_Bilgi|Hasat Durumu|Sezon_Parselleri|Parsel_Sezon_Tablosu|Parsel_Sınırları|ÇKS_Parseller|Veteriner_Kodları|Yönetici Özeti)$/, 'Uygulamanın ana tablosu (rapor verileri)'],
+    [/Haftalik_Yonetim_Raporu/, /^(Hayvan_Özet|Hayvan_Günlük|Hayvan_Detay|Tarım_Veri|Ekim_Alanları|Hasat_Verim|Besi_Plan|ESK_Aylık|ESK_Bilgi|Hasat Durumu|Sezon_Parselleri|Parsel_Sezon_Tablosu|Parsel_Adları|Parsel_Sınırları|ÇKS_Parseller|Veteriner_Kodları|Yönetici Özeti)$/, 'Uygulamanın ana tablosu (rapor verileri)'],
     [/Haftalik_Yonetim_Raporu/, /^Hafta /, 'Haftalık rapor arşivi (uygulamanın ürettiği)']
   ];
 }

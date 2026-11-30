@@ -54,7 +54,7 @@ class _TarlaEkranState extends State<TarlaEkran> {
             listenable: VeriDeposu.ben,
             builder: (context, _) {
               final v = VeriDeposu.ben.veri ?? widget.veri;
-              final hepsi = tarlaSezonlari(l, VeriDeposu.ben.sezonParselleri(v), sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v));
+              final hepsi = tarlaSezonlari(l, VeriDeposu.ben.sezonParselleri(v), sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v), adlar: v.parselAdi);
               return Scaffold(
                 appBar: AppBar(title: const Text('Tarla Haritası')),
                 body: GonderAlani(
@@ -162,7 +162,7 @@ class _YilKarsilastirma extends StatelessWidget {
         listenable: VeriDeposu.ben,
         builder: (context, _) {
           final v = VeriDeposu.ben.veri ?? ilk;
-          final sezonlar = tarlaSezonlari(paket, VeriDeposu.ben.sezonParselleri(v), sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v));
+          final sezonlar = tarlaSezonlari(paket, VeriDeposu.ben.sezonParselleri(v), sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v), adlar: v.parselAdi);
           final ciftlikler = <String>{for (final s in sezonlar) for (final c in s.ciftlikler) c.ad}.toList();
           // (sezon, çiftlik) → ürün → (dekar, haritadan mı)
           Map<String, (double, bool)> alanlar(TarlaSezonu s, String c) {
@@ -278,7 +278,7 @@ class _SezonEkrani extends StatelessWidget {
   final RaporVerisi ilk;
 
   TarlaSezonu _bul(RaporVerisi v) {
-    final l = tarlaSezonlari(paket, VeriDeposu.ben.sezonParselleri(v), sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v));
+    final l = tarlaSezonlari(paket, VeriDeposu.ben.sezonParselleri(v), sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v), adlar: v.parselAdi);
     return l.firstWhere((x) => x.sezon == sezon, orElse: () => l.first);
   }
 
