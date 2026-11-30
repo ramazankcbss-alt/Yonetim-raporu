@@ -182,11 +182,20 @@ function tarlaSezon_(g) {
     PropertiesService.getScriptProperties().setProperty('TARLA_SEZONLARI', JSON.stringify(l));
     return { ok: true, mesaj: sezon + ' sezonu açıldı.', tarlaSezonlari: l };
   }
+  var silinen = 0;
+  if (String(g.kayitlarla) === '1') {
+    // Kullanıcı onayıyla o sezonun parsel kayıtları da silinir.
+    var sh = spSayfa_(), son = sh.getLastRow();
+    if (son >= 2) {
+      var v = sh.getRange(2, 1, son - 1, 1).getValues();
+      for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0]).trim() === sezon) { sh.deleteRow(i + 2); silinen++; }
+    }
+  }
   var kayit = sezonParselOku_('Europe/Istanbul').some(function (r) { return String(r[0]) === sezon; });
   if (kayit) return { ok: false, hata: sezon + ' sezonunda parsel kaydı var; sezon kaldırılamaz.' };
   l = l.filter(function (x) { return x !== sezon; });
   PropertiesService.getScriptProperties().setProperty('TARLA_SEZONLARI', JSON.stringify(l));
-  return { ok: true, mesaj: sezon + ' sezonu kaldırıldı.', tarlaSezonlari: l };
+  return { ok: true, mesaj: sezon + ' sezonu kaldırıldı' + (silinen ? ' (' + silinen + ' parsel kaydı silindi).' : '.'), tarlaSezonlari: l };
 }
 
 function tarlaPanelVeri(anahtar) {

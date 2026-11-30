@@ -742,3 +742,20 @@ function sezonParsel_(g) {
     kilit.releaseLock();
   }
 }
+
+/** ÇKS_Parseller'den uygulamada seçilen satırı siler (sezon, çiftlik, ada, parsel, ürün ve alan eşleşmeli). */
+function cksSil_(g) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ÇKS_Parseller');
+  if (!sh || sh.getLastRow() < 2) return { ok: false, hata: 'ÇKS kaydı bulunamadı.' };
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues();
+  function es(a, b) { return String(a).trim() === String(b || '').trim(); }
+  function sayiEs(a, b) { var x = sayi_(a), y = sayi_(b); return x === y || (x !== '' && y !== '' && Math.abs(x - y) < 0.01); }
+  for (var i = v.length - 1; i >= 0; i--) {
+    var r = v[i];
+    if (es(r[0], g.sezon) && es(r[1], g.ciftlik) && es(r[3], g.ada) && es(r[4], g.parsel) && es(r[5], g.urun) && sayiEs(r[6], g.alan)) {
+      sh.deleteRow(i + 2);
+      return { ok: true, mesaj: 'ÇKS kaydı silindi: ' + [g.ada && 'Ada ' + g.ada, g.parsel && 'Parsel ' + g.parsel].filter(String).join(' / ') };
+    }
+  }
+  return { ok: false, hata: 'ÇKS kaydı bulunamadı (tabloda değişmiş olabilir).' };
+}
