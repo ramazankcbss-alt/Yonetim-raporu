@@ -142,6 +142,28 @@ function uygulamaDosyalari_(adlar) {
 /** Haftalık faaliyet raporu PDF'lerinin kaydedildiği Drive klasörü (paylaşılmaz). */
 var RAPOR_KLASOR_ID = '1fcEVsCnfocV9_PGbpjiLcLQ6emjjKwYY';  // 01 – Günlük ve Haftalık Raporlar
 var OZEL_DOSYA_ID = '1-XtWC5sj1RydL01_Exf3Dh8EQDkBqPj3wl1NM9HzX6o';
+
+/**
+ * Özel dosya (Toplantı Notları, Günlük, Yönetici Gelişimi). Eski dosya bu hesaptan açılamıyorsa
+ * (önceki hesapta kalmışsa) gizli uygulama verileri klasöründe yeni bir özel dosya oluşturulur ve kullanılır.
+ * KVKK: dosya kimseyle paylaşılmaz; yalnızca sahibi erişir.
+ */
+function ozelDosya_() {
+  try { return SpreadsheetApp.openById(OZEL_DOSYA_ID); } catch (e) {}
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('OZEL_DOSYA_YENI_ID');
+  if (id) {
+    try { return SpreadsheetApp.openById(id); } catch (e) {}
+  }
+  var ss = SpreadsheetApp.create('Özel Notlar – Yönetim Raporu (yalnızca sahibi)');
+  try { DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_)); } catch (e) {}
+  var ilk = ss.getSheets()[0];
+  ilk.setName(OZEL_SAYFALAR.toplanti.ad);
+  ilk.getRange(1, 1, 1, 7).setValues([['Tarih', 'Yer', 'Katılımcılar', 'Konular', 'Konuşulanlar', 'Analiz', 'Takip']]).setFontWeight('bold');
+  var g = ss.insertSheet(OZEL_SAYFALAR.gunluk.ad);
+  g.getRange(1, 1, 1, 4).setValues([['Tarih', 'Başlık', 'İçerik', 'Not']]).setFontWeight('bold');
+  props.setProperty('OZEL_DOSYA_YENI_ID', ss.getId());
+  return ss;
+}
 var OZEL_SAYFALAR = {
   ozelNotlar: { ad: 'Notlar', sutun: 5 },
   danismanlik: { ad: 'Danışmanlık', sutun: 6 },
@@ -552,7 +574,7 @@ function anketOzet_() {
 
 /** Özel dosyadaki bölümleri okur (Danışmanlık, Toplantı, Özel Notlar, Günlük). */
 function ozelTopla_() {
-  var ss = SpreadsheetApp.openById(OZEL_DOSYA_ID);
+  var ss = ozelDosya_();
   var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
   // satirNo: true ise her kaydın sonuna tablodaki satır numarası eklenir
   // (uygulamadan değiştir/sil için).
@@ -619,7 +641,7 @@ function doPost(e) {
     if (govde.tur === 'kaynakEnvanteri') return json_(kaynakEnvanteriTam_());
     if (govde.tur === 'kaynakSayfa') return json_(kaynakSayfa_(govde.dosya, govde.sayfa, parseInt(govde.bas, 10) || 0, parseInt(govde.adet, 10) || 500));
     if (String(govde.tur).indexOf('vet') === 0) return json_(vetYonetim_(govde));
-    var ss = SpreadsheetApp.openById(OZEL_DOSYA_ID);
+    var ss = ozelDosya_();
     var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
     var bugun = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy');
     if (govde.tur === 'gelisimEkle' || govde.tur === 'gelisimGuncelle') return json_(gelisimYaz_(ss, govde, bugun));
