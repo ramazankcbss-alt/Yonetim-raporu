@@ -634,11 +634,12 @@ function sezonParsel_(g) {
   var sezon = String(g.sezon || '').slice(0, 20), cf = String(g.ciftlik || '').slice(0, 60),
     parsel = String(g.parsel || '').slice(0, 80);
   if (!sezon || !cf || !parsel) return { ok: false, hata: 'Sezon, çiftlik ya da parsel eksik.' };
-  var son = sh.getLastRow();
+  var son = sh.getLastRow(), eski = '';
   if (son >= 2) {
     var rg = sh.getRange(2, 1, son - 1, 7), v = rg.getValues(), deg = false;
     v.forEach(function (r) {
       if (String(r[0]) === sezon && String(r[1]) === cf && String(r[2]) === parsel && r[6] === 'Aktif') {
+        eski = String(r[3]);
         r[6] = g.tur === 'sezonParselGeriAl' ? 'Geri alındı' : 'Güncellendi'; deg = true;
       }
     });
@@ -648,10 +649,13 @@ function sezonParsel_(g) {
   // Bölünmüş parsel, tohum adı ve çizilen bölgeler için 400 karakter (uygulama sezonParselSiniri ile bilir).
   var urun = String(g.urun || '').slice(0, 400);
   if (!urun) return { ok: false, hata: 'Ürün eksik.' };
+  // Yalnızca dekar değiştirilirken girilmiş tohum / çeşit adı korunur (eski ekran verisiyle silinmesin).
+  var ec = /^([^#+@\/]+)#([^+@\/]+)$/.exec(eski.trim());
+  if (String(g.cesitKoru) === '1' && ec && /^[^#+@\/]+$/.test(urun) && ec[1].trim() === urun.trim()) urun = urun.trim() + '#' + ec[2].trim();
   var alan = sayi_(g.alan);
   if (alan !== '' && alan < 0) return { ok: false, hata: 'Alan okunamadı.' };
   var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
   sh.appendRow([sezon, cf, parsel, urun, alan, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy'), 'Aktif',
     g.giren ? 'Paylaşım: ' + g.giren : '']);
-  return { ok: true, mesaj: sezon + ' sezonuna kaydedildi: ' + parsel + ' · ' + urun + (alan === '' ? '' : ' ' + alan + ' da') };
+  return { ok: true, urun: urun, mesaj: sezon + ' sezonuna kaydedildi: ' + parsel + ' · ' + urun.replace('#', ' · tohum: ') + (alan === '' ? '' : ' ' + alan + ' da') };
 }
