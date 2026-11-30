@@ -498,15 +498,22 @@ class VeriDeposu extends ChangeNotifier {
   /// Tarla Haritası'nda bir parselin yeni sezon ürününü ve alanını kaydeder
   /// (ya da girişi geri alır) ve veriyi yeniler.
   Future<String> sezonParselKaydet({required String sezon, required String ciftlik, required String parsel,
-      String urun = '', double? alan, bool geriAl = false, bool yenilensin = true}) async {
+      String urun = '', double? alan, bool geriAl = false, bool yenilensin = true, bool cesitKoru = false}) async {
     final j = await _islem(geriAl ? 'sezonParselGeriAl' : 'sezonParsel', {
       'sezon': sezon, 'ciftlik': ciftlik, 'parsel': parsel, 'urun': urun,
       'alan': alan == null ? '' : '$alan'.replaceAll('.', ','),
+      if (cesitKoru) 'cesitKoru': '1',
     });
     // Harita hemen güncellensin: kayıt yerelde de tutulur; tam yenileme arkada sürer.
     _yerelParsel.add((
       DateTime.now(),
-      SezonParsel(sezon: sezon, ciftlik: ciftlik, parsel: parsel, urun: urun, alan: alan, durum: geriAl ? 'Geri alındı' : 'Aktif'),
+      SezonParsel(
+          sezon: sezon,
+          ciftlik: ciftlik,
+          parsel: parsel,
+          urun: (j['urun'] ?? urun).toString(),
+          alan: alan,
+          durum: geriAl ? 'Geri alındı' : 'Aktif'),
     ));
     notifyListeners();
     if (yenilensin) unawaited(yenile());
