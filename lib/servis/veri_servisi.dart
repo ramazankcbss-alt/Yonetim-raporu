@@ -565,8 +565,8 @@ class VeriDeposu extends ChangeNotifier {
   }
 
   /// Tarla Haritası: yeni sezon açar ya da kaydı olmayan sezonu kaldırır (sunucuda TARLA_SEZONLARI).
-  Future<String> tarlaSezon(String sezon, {bool sil = false}) async {
-    final j = await _islem(sil ? 'tarlaSezonSil' : 'tarlaSezonEkle', {'sezon': sezon});
+  Future<String> tarlaSezon(String sezon, {bool sil = false, bool kayitlarla = false}) async {
+    final j = await _islem(sil ? 'tarlaSezonSil' : 'tarlaSezonEkle', {'sezon': sezon, if (kayitlarla) 'kayitlarla': '1'});
     final l = j['tarlaSezonlari'];
     if (l is List) _yerelSezonlar = [for (final x in l) '$x'];
     notifyListeners();
@@ -575,6 +575,16 @@ class VeriDeposu extends ChangeNotifier {
   }
 
   List<String>? _yerelSezonlar;
+
+  /// ÇKS_Parseller'den bir satırı siler (yalnızca harita sahibi).
+  Future<String> cksSil(CksParsel x) async {
+    final j = await _islem('cksSil', {
+      'sezon': x.sezon, 'ciftlik': x.ciftlik, 'ada': x.ada, 'parsel': x.parsel, 'urun': x.urun,
+      'alan': x.alan == null ? '' : '${x.alan}'.replaceAll('.', ','),
+    });
+    await yenile();
+    return (j['mesaj'] ?? 'Silindi.').toString();
+  }
 
   /// Açılan sezonlar: son işlemin sonucu (yenileme gelene kadar) ya da sunucu verisi.
   List<String> tarlaEkSezonlari(RaporVerisi v) => _yerelSezonlar ?? v.tarlaSezonlari;

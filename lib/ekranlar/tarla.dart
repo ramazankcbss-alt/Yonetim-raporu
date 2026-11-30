@@ -136,12 +136,43 @@ class _TarlaEkranState extends State<TarlaEkran> {
       excel > 0 ? 'Excel: ${sayi(excel)} da' : 'Excel kaydı yok',
       if (cks > 0) 'ÇKS: $cks kayıt',
     ].join(' · ');
+    // "Yeni sezon ekle" ile açılan sezonlar silinebilir (yalnızca harita sahibi).
+    final silinir = VeriDeposu.ben.paylasim == null && VeriDeposu.ben.tarlaEkSezonlari(v).contains(x.sezon);
     return _MenuKarti(
       baslik: '${x.sezon} sezonu',
       alt: alt,
       ikon: x.giris ? Icons.edit_location_alt_outlined : Icons.map_outlined,
       dokun: () => _ac(context, l, x.sezon),
+      sil: silinir ? () => _sezonSil(context, x.sezon, v) : null,
     );
+  }
+
+  /// Açılan sezonu (ve varsa o sezonun parsel kayıtlarını) siler.
+  Future<void> _sezonSil(BuildContext context, String sezon, RaporVerisi v) async {
+    final kayit = VeriDeposu.ben.sezonParselleri(v).where((x) => x.sezon == sezon && x.aktif).length;
+    final tamam = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$sezon sezonu silinsin mi?'),
+        content: Text(kayit == 0
+            ? 'Bu sezonda parsel kaydı yok. Sezon listeden kaldırılır.'
+            : 'Bu sezondaki $kayit parsel kaydı da silinir (Sezon_Parselleri). Bu işlem geri alınamaz.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Renk.kirmizi),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (tamam != true || !context.mounted) return;
+    final m = ScaffoldMessenger.of(context);
+    try {
+      m.showSnackBar(SnackBar(content: Text(await VeriDeposu.ben.tarlaSezon(sezon, sil: true, kayitlarla: kayit > 0))));
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('Sezon silinemedi: $e')));
+    }
   }
 }
 
@@ -2362,7 +2393,7 @@ class _KarsilastirmaState extends State<_Karsilastirma> {
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text('Düzelt'),
                   )
-                : TextButton(onPressed: () => _geriAl(context, ciftlik, konu), child: const Text('Geri al')),
+                : TextButton(onPressed: () => _geriAl(context, ciftlik, konu), child: const Text('Düzeltmeyi sil')),
           ),
         ]),
       ),
@@ -2699,10 +2730,13 @@ String _uretimYili(String sezon) {
 }
 
 class _MenuKarti extends StatelessWidget {
-  const _MenuKarti({required this.baslik, required this.alt, required this.ikon, required this.dokun});
+  const _MenuKarti({required this.baslik, required this.alt, required this.ikon, required this.dokun, this.sil});
   final String baslik, alt;
   final IconData ikon;
   final VoidCallback dokun;
+
+  /// Verilirse kartta "Sil" düğmesi görünür.
+  final VoidCallback? sil;
   @override
   Widget build(BuildContext context) => Card(
         margin: const EdgeInsets.only(bottom: 8),
@@ -2710,7 +2744,9 @@ class _MenuKarti extends StatelessWidget {
           leading: CircleAvatar(backgroundColor: Renk.anaAcik, child: Icon(ikon, color: Renk.ana)),
           title: Text(baslik, style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(alt),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: sil == null
+              ? const Icon(Icons.chevron_right)
+              : IconButton(tooltip: 'Sil', icon: const Icon(Icons.delete_outline, color: Renk.kirmizi), onPressed: sil),
           onTap: dokun,
         ),
       );
@@ -2777,6 +2813,12 @@ class _CksListe extends StatelessWidget {
               dense: true,
               title: Text('${x.adaParsel} · ${_da(x.alan)}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text([if (x.mevki.isNotEmpty) x.mevki, if (x.belge.isNotEmpty) 'Belge: ${x.belge}'].join('\n')),
+              trailing: VeriDeposu.ben.paylasim != null
+                  ? null
+                  : IconButton(
+                      tooltip: 'ÇKS kaydını sil',
+                      icon: const Icon(Icons.delete_outline, color: Renk.kirmizi),
+                      onPressed: () => _cksSil(context, x)),
             ),
           ),
       ],
@@ -3101,8 +3143,8 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                   label: Text(ic?.birlesik != null
                       ? 'Birleşimden ayır'
                       : bagli.isNotEmpty
-                          ? 'Girişi ve birleştirmeyi geri al'
-                          : 'Girişi geri al'),
+                          ? 'Girişi ve birleştirmeyi sil'
+                          : 'Girişi sil'),
                 ),
               ],
               const SizedBox(height: 6),
@@ -4112,5 +4154,30 @@ class _GirisKarsilastirma extends StatelessWidget {
           );
         }(),
     ]);
+  }
+}
+
+/// Yanlış okunan ya da hatalı ÇKS satırını ÇKS_Parseller sayfasından siler (onaylı).
+Future<void> _cksSil(BuildContext context, CksParsel x) async {
+  final tamam = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('ÇKS kaydı silinsin mi?'),
+      content: Text('${x.sezon} · ${x.ciftlik} · ${x.adaParsel} · ${x.urun} ${_da(x.alan)}\nBu işlem geri alınamaz.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+        FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Renk.kirmizi),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sil')),
+      ],
+    ),
+  );
+  if (tamam != true || !context.mounted) return;
+  try {
+    final m = await VeriDeposu.ben.cksSil(x);
+    if (context.mounted) bildir(context, m);
+  } catch (e) {
+    if (context.mounted) bildir(context, '$e');
   }
 }
