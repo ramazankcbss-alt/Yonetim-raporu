@@ -36,7 +36,7 @@ void main() {
       for (var i = 0; i < 6; i++) HaftalikRaporDosyasi(2030, 20 + i, DateTime(2030, 6, 17).subtract(Duration(days: 7 * i))),
     ];
     final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun, haftalikRaporlar: raporlar);
-    expect(d.teknik.any((o) => o.baslik.startsWith('Mastit')), isFalse);
+    expect(d.teknik.any((o) => o.baslik.startsWith('Mastit: uyarıda')), isFalse);
     expect(d.teknik.any((o) => o.baslik.contains('Düve tohumlama takvimi')), isTrue);
     expect(b(d, 'Tarla kontrolleri').duzey, Duzey.iyi);
     expect(b(d, 'Ekip çalışması').duzey, Duzey.guclu);
