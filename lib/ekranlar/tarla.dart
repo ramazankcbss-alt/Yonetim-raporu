@@ -4033,9 +4033,13 @@ class _GirisKarsilastirma extends StatelessWidget {
         child: Text(t, textAlign: TextAlign.right, style: TextStyle(fontSize: 12.5, color: renk, fontWeight: renk == null ? null : FontWeight.w800)));
     return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
       BilgiKutusu(
-          yazi: '${s.sezon} sezonu, haritada parsellere dokunularak girilen ürün ve alanlardan oluşur. '
-              'Esas alınan kaynak Excel: $kaynak. Girilen alanlar ve ÇKS bu rakamlarla karşılaştırılır.'
-              '${excelVar ? '' : ' Excel dosyalarında bu yıl için henüz kayıt yok; girildiğinde burada görünür.'}'),
+          yazi: (int.tryParse(s.uretimYili) ?? 9999) <= 2025
+              // 2024-2025 ve öncesi: Excel ekim alanı ve hasat kaydı yoktur (kullanıcı kararı, 30.11.2026).
+              ? '${s.sezon} sezonu için Excel ekim alanı ve hasat kaydı yoktur. Yalnızca haritada parsellere '
+                  'dokunularak girilen ürün ve dekarlar kayıt altına alınır; ÇKS kaydı varsa karşısında gösterilir.'
+              : '${s.sezon} sezonu, haritada parsellere dokunularak girilen ürün ve alanlardan oluşur. '
+                  'Esas alınan kaynak Excel: $kaynak. Girilen alanlar ve ÇKS bu rakamlarla karşılaştırılır.'
+                  '${excelVar ? '' : ' Excel dosyalarında bu yıl için henüz kayıt yok; eklendikçe burada görünür.'}'),
       if (girilmeyen > 0)
         Padding(
           padding: const EdgeInsets.only(top: 6),

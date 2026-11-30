@@ -776,34 +776,18 @@ TarlaSezonu kmzUzerine(TarlaSezonu kmz, List<SezonParsel> l, {TarlaSezonu? oncek
   );
 }
 
-/// 2025 üretim yılı (2024-2025 sezonu) ekilen alanları. Kaynak: 2026-2027 Tarımsal Faaliyet
-/// › ÇİFTLİK BAZINDA ("2025 YILI ÇİFTLİKLER TARIMSAL ÜRETİMİ"), EKİLEN DEKAR sütunu.
-const excel2025 = <(String, String, double)>[
-  ('Şekersüt', 'Silajlık mısır', 670), ('Şekersüt', 'Buğday', 1700), ('Şekersüt', 'Şeker pancarı', 700),
-  ('Aslım', 'Silajlık mısır', 140), ('Aslım', 'Şeker pancarı', 900), ('Aslım', 'Arpa', 1340), ('Aslım', 'Buğday', 520),
-  ('Aslım', 'Tritikale', 200), ('Aslım', 'Yonca', 1360),
-  ('Taşağıl', 'Patates', 400), ('Ormanlık', 'Şeker pancarı', 230),
-  ('Fidanlık', 'Buğday', 130), ('Fidanlık', 'Arpa', 600),
-];
-
 /// Bir sezonun Excel'deki çiftlik/ürün alanları (esas alınan değerler).
 Map<String, double> sezonExcel(List<EkimSatir> ekim, List<EkimPlanSatir> plan, TarlaSezonu s, String ciftlik) {
+  // 2025-2026: mevcut Excel kayıtları. Sonraki sezonlar: Excel ekim planına eklendikçe.
+  // 2024-2025 ve öncesi için Excel kaydı yoktur (kullanıcı kararı, 30.11.2026): yalnızca haritadan girilenler.
   if (!s.giris) return excelAlanlari(ekim, ciftlik);
-  final p = yilPlani(plan, s.uretimYili, ciftlik);
-  if (p.isNotEmpty || s.uretimYili != '2025') return p;
-  final m = <String, double>{};
-  for (final (c, u, a) in excel2025) {
-    if (ciftlikAnahtari(c) == ciftlikAnahtari(ciftlik)) m.update(urunAnahtari(u), (v) => v + a, ifAbsent: () => a);
-  }
-  return m;
+  return yilPlani(plan, s.uretimYili, ciftlik);
 }
 
 /// Sezonun Excel kaynağının adı.
 String sezonExcelKaynak(TarlaSezonu s) => !s.giris
     ? '2026-2027 Ekim Planı (Excel)'
-    : s.uretimYili == '2025'
-        ? 'Tarımsal Faaliyet › ÇİFTLİK BAZINDA, 2025 yılı (Excel)'
-        : '${s.uretimYili} Excel ekim planı';
+    : '${s.uretimYili} Excel ekim planı';
 
 /// KMZ dosyasında aynı yere çizilmiş eski şekillerle ilgili notlar uyarı olarak gösterilmez
 /// (kullanıcı kararı, 30.11.2026); ürün cinsi çelişkisi gibi diğer notlar kalır.
