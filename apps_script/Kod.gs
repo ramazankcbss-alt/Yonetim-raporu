@@ -486,7 +486,8 @@ function gelisimYaz_(ss, govde, bugun) {
   var sh = gelisimSayfasi_(ss);
   var turler = ['Karar', 'Açık konu', 'Üst yönetime öneri', 'Üst yönetim toplantısı', 'Üst yönetim talebi', 'Koordinasyon toplantısı',
     'Ekip toplantısı', 'Çiftlik ziyareti', 'Saha ziyareti', 'Tarla kontrolü', 'Diğer birim ziyareti', 'Uzman görüşü', 'Paydaş görüşmesi', 'Yetki devri', 'Takdir / geri bildirim',
-    'İş geliştirme / iyileştirme', 'Eğitim / gelişim', 'Alınan geri bildirim', 'Öz eleştiri', 'Öz değerlendirme'];
+    'İş geliştirme / iyileştirme', 'Eğitim / gelişim', 'Alınan geri bildirim', 'Öz eleştiri', 'Öz değerlendirme',
+    'Haftalık faaliyet raporu', 'Haftalık görev', 'Görev tamamlandı'];
   var durumlar = ['Açık', 'Uygulanıyor', 'Tamamlandı', 'Sonuç alındı', 'Onaylandı', 'Reddedildi', 'İptal'];
   if (govde.tur === 'gelisimEkle') {
     if (turler.indexOf(govde.kayitTuru) < 0) return { ok: false, hata: 'Geçersiz kayıt türü.' };

@@ -28,7 +28,13 @@ const gelisimTurleri = [
   'Alınan geri bildirim',
   'Öz eleştiri',
   'Öz değerlendirme',
+  'Haftalık faaliyet raporu',
+  'Haftalık görev',
+  'Görev tamamlandı',
 ];
+
+/// Kayıt formunda seçilmeyen, Durum › Bu haftanın rutini'nden işaretlenen türler.
+const rutinTurleri = {'Görev tamamlandı'};
 const gelisimDurumlari = ['Açık', 'Uygulanıyor', 'Tamamlandı', 'Sonuç alındı', 'Onaylandı', 'Reddedildi', 'İptal'];
 const _kapali = {'Tamamlandı', 'Sonuç alındı', 'Onaylandı', 'Reddedildi', 'İptal'};
 
@@ -116,13 +122,23 @@ class SahaKapsami {
 String tarimSezonu(DateTime t) => t.month >= 9 ? '${t.year}-${t.year + 1}' : '${t.year - 1}-${t.year}';
 DateTime sezonBasi(DateTime t) => DateTime(t.month >= 9 ? t.year : t.year - 1, 9, 1);
 
-/// Haftalık rutin kontrol listesi maddesi.
+enum RutinTur { ziyaret, rapor, koordinasyon, parsel, gorev }
+
+/// Haftalık rutin kontrol listesi maddesi. Dokununca işaretlenir: [kayitTuru], [konu] ve [etiket] ile kayıt açılır;
+/// işaret kaldırılırken bu haftaki [kayitlar] "İptal" yapılır.
 class RutinMadde {
-  const RutinMadde(this.baslik, this.tamam, this.aciklama);
+  const RutinMadde(this.baslik, this.tamam, this.aciklama,
+      {this.tur = RutinTur.ziyaret, this.kayitTuru = '', this.konu = '', this.etiket = '', this.kayitlar = const [], this.tanim});
   final String baslik, aciklama;
 
   /// null: bu hafta beklenmiyor / ölçülemiyor
   final bool? tamam;
+  final RutinTur tur;
+  final String kayitTuru, konu, etiket;
+  final List<GelisimKaydi> kayitlar;
+
+  /// Kişisel haftalık görevin tanım kaydı (görevi kaldırmak için).
+  final GelisimKaydi? tanim;
 }
 
 /// Eski adlar (önceki sürümün öz değerlendirmeleri) → yeni boyut.
@@ -407,7 +423,7 @@ GelisimDegerlendirme gelisimDegerlendir({
 }) {
   final gun = DateTime(bugun.year, bugun.month, bugun.day);
   bool son(GelisimKaydi k, int g) => k.tarih != null && !k.tarih!.isBefore(gun.subtract(Duration(days: g))) && !k.tarih!.isAfter(gun);
-  Iterable<GelisimKaydi> tur(String t) => kayitlar.where((k) => k.turNormal == t);
+  Iterable<GelisimKaydi> tur(String t) => kayitlar.where((k) => k.turNormal == t && k.durum != 'İptal');
   int say(String t, int g) => tur(t).where((k) => son(k, g)).length;
   final gecikmis = [for (final k in kayitlar) if (k.acik && k.takip != null && k.takip!.isBefore(gun)) k];
 
@@ -422,6 +438,7 @@ GelisimDegerlendirme gelisimDegerlendir({
     final b = k.alan('Bölüm');
     return ck(ad).contains(ck(c)) && (b.isEmpty || b == 'Her ikisi' || b == bolum);
   }
+  bool buHaftada(GelisimKaydi k) => k.tarih != null && !k.tarih!.isBefore(buPzt) && !k.tarih!.isAfter(gun);
   Set<int> haftaKapsam(DateTime bas) {
     final son = bas.add(const Duration(days: 7));
     final l = tur('Çiftlik ziyareti').where((k) => k.tarih != null && !k.tarih!.isBefore(bas) && k.tarih!.isBefore(son)).toList();
@@ -751,11 +768,27 @@ GelisimDegerlendirme gelisimDegerlendir({
   final buHaftaKoord = koordlar.any((k) => !k.tarih!.isBefore(buPzt));
   final sonKoord = koordlar.where((k) => k.tarih!.isBefore(buPzt)).lastOrNull;
   final koordBekleniyor = sonKoord == null ? null : buPzt.difference(sonKoord.tarih!).inDays >= 10;
-  final raporBuHafta = haftalikRaporlar.any((r) => r.olusturma != null && !r.olusturma!.isBefore(buPzt));
+  final raporDosya = haftalikRaporlar.any((r) => r.olusturma != null && !r.olusturma!.isBefore(buPzt));
+  final raporKayit = tur('Haftalık faaliyet raporu').where(buHaftada).toList();
   final rutin = <RutinMadde>[
-    for (final (i, (c, b)) in birimler.indexed) RutinMadde('$c – $b ziyareti', buHafta.contains(i), ''),
-    RutinMadde('Haftalık faaliyet raporu (Pazartesi)', haftalikRaporlar.isEmpty ? null : raporBuHafta,
-        haftalikRaporlar.isEmpty ? 'Rapor dosyaları okunamadı' : (raporBuHafta ? 'Drive\'da bu haftanın dosyası var' : 'Bu haftanın dosyası bulunamadı')),
+    for (final (i, (c, b)) in birimler.indexed)
+      RutinMadde('$c – $b ziyareti', buHafta.contains(i), '',
+          kayitTuru: 'Çiftlik ziyareti',
+          konu: '$c · $b',
+          etiket: 'Çiftlik=$c; Bölüm=$b',
+          kayitlar: tur('Çiftlik ziyareti').where((k) => buHaftada(k) && kapsar(k, c, b)).toList()),
+    RutinMadde(
+        'Haftalık faaliyet raporu (Pazartesi)',
+        raporDosya || raporKayit.isNotEmpty,
+        raporDosya
+            ? 'Drive\'da bu haftanın dosyası var'
+            : raporKayit.isNotEmpty
+                ? 'Gönderildi olarak işaretlendi'
+                : 'Bu haftanın dosyası bulunamadı',
+        tur: RutinTur.rapor,
+        kayitTuru: 'Haftalık faaliyet raporu',
+        konu: 'Haftalık faaliyet raporu – ${_t(buPzt)} haftası',
+        kayitlar: raporKayit),
     RutinMadde(
         'Çiftlikler koordinasyon toplantısı (Çarşamba)',
         buHaftaKoord ? true : koordBekleniyor == true ? false : null,
@@ -765,9 +798,20 @@ GelisimDegerlendirme gelisimDegerlendir({
                 ? 'Önceki toplantı kayıtlı değil; iki haftalık düzen ilk kayıttan sonra izlenir'
                 : koordBekleniyor!
                     ? 'Bu hafta bekleniyor (önceki: ${_t(sonKoord.tarih!)})'
-                    : 'Gelecek hafta (önceki: ${_t(sonKoord.tarih!)})'),
+                    : 'Gelecek hafta (önceki: ${_t(sonKoord.tarih!)})',
+        tur: RutinTur.koordinasyon,
+        kayitTuru: 'Koordinasyon toplantısı',
+        konu: 'Çiftlikler koordinasyon toplantısı',
+        kayitlar: koordlar.where(buHaftada).toList()),
     if (ekili.isNotEmpty)
-      RutinMadde('Sezon parsel kontrolü', kontrolEdilen == ekili.length, '$kontrolEdilen / ${ekili.length} ekili parsel kontrol edildi'),
+      RutinMadde('Sezon parsel kontrolü', kontrolEdilen == ekili.length, '$kontrolEdilen / ${ekili.length} ekili parsel kontrol edildi',
+          tur: RutinTur.parsel, kayitTuru: 'Tarla kontrolü'),
+    for (final g in tur('Haftalık görev').where((k) => k.acik))
+      () {
+        final l = tur('Görev tamamlandı').where((k) => buHaftada(k) && k.alan('Görev') == g.konu).toList();
+        return RutinMadde(g.konu, l.isNotEmpty, g.aciklama,
+            tur: RutinTur.gorev, kayitTuru: 'Görev tamamlandı', konu: g.konu, etiket: 'Görev=${g.konu}', kayitlar: l, tanim: g);
+      }(),
   ];
 
   return GelisimDegerlendirme(

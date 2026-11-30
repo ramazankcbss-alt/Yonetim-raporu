@@ -114,4 +114,25 @@ void main() {
     expect(d.rutin.firstWhere((r) => r.baslik.startsWith('Çiftlikler koordinasyon')).tamam, isFalse); // 12 gün önce
     expect(d.rutin.last.aciklama, '2 / 3 ekili parsel kontrol edildi');
   });
+
+  test('rutin işaretleme: görev, rapor kaydı ve iptal edilen işaret', () {
+    final kayitlar = [
+      GelisimKaydi(tarih: DateTime(2030, 6, 1), tur: 'Haftalık görev', konu: 'Sağımhane hijyen kontrolü', satir: 2),
+      GelisimKaydi(tarih: DateTime(2030, 6, 1), tur: 'Haftalık görev', konu: 'Eski görev', durum: 'İptal', satir: 3),
+      GelisimKaydi(
+          tarih: DateTime(2030, 6, 18), tur: 'Görev tamamlandı', konu: 'Sağımhane hijyen kontrolü', durum: 'Tamamlandı', etiket: 'Görev=Sağımhane hijyen kontrolü', satir: 4),
+      GelisimKaydi(tarih: DateTime(2030, 6, 17), tur: 'Haftalık faaliyet raporu', konu: 'Rapor', durum: 'Tamamlandı', satir: 5),
+      GelisimKaydi(
+          tarih: DateTime(2030, 6, 18), tur: 'Çiftlik ziyareti', konu: 'Aslım', durum: 'İptal', etiket: 'Çiftlik=Aslım; Bölüm=Hayvancılık', satir: 6),
+    ];
+    final d = gelisimDegerlendir(kayitlar: kayitlar, bugun: bugun);
+    final g = d.rutin.where((r) => r.tur == RutinTur.gorev).toList();
+    expect(g.length, 1);
+    expect(g.first.tamam, isTrue);
+    expect(g.first.kayitlar.single.satir, 4);
+    expect(d.rutin.firstWhere((r) => r.tur == RutinTur.rapor).tamam, isTrue);
+    final aslim = d.rutin.firstWhere((r) => r.baslik == 'Aslım – Hayvancılık ziyareti');
+    expect(aslim.tamam, isFalse);
+    expect(aslim.etiket, 'Çiftlik=Aslım; Bölüm=Hayvancılık');
+  });
 }
