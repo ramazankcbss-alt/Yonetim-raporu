@@ -473,11 +473,10 @@ class _HaritaState extends State<_Harita> {
       for (final p in cizili)
         if (parselCks(c, p, widget.v.cks, widget.s.sezon).isNotEmpty) p.ad
     };
-    // Alanlar Excel ekim planından; haritadan yalnızca ürün cinsi alınır.
     final giris = widget.s.giris;
-    // Alanlar Excel ekim planından; yeni sezonda haritadan girilen alanlar.
-    final excel = giris ? c.urunToplami : excelAlanlari(widget.v.ekim, c.ad);
-    final plan = giris ? sezonExcel(widget.v.ekim, widget.v.ekimPlani, widget.s, c.ad) : const <String, double>{};
+    // Alanlar bu sezonun haritasından (düzeltmeler dahil); karşısında Excel kaydı gösterilir.
+    final excel = c.urunToplami;
+    final plan = sezonExcel(widget.v.ekim, widget.v.ekimPlani, widget.s, c.ad);
     final cinsler = c.urunCinsleri;
     final urunler = [...excel.keys, ...cinsler.where((u) => !excel.containsKey(u)), ...plan.keys.where((u) => !excel.containsKey(u) && !cinsler.contains(u))];
     final toplam = excel.values.fold<double>(0, (a, b) => a + b);
@@ -597,7 +596,7 @@ class _HaritaState extends State<_Harita> {
                     height: 16,
                     decoration: BoxDecoration(color: urunAdRengi(u), borderRadius: BorderRadius.circular(3))),
                 const SizedBox(width: 4),
-                Text('$u: ${excel[u] == null ? (giris ? 'girilmedi' : "Excel'de yok") : _da(excel[u])}', style: const TextStyle(fontSize: 12.5)),
+                Text('$u: ${excel[u] == null ? 'girilmedi' : _da(excel[u])}', style: const TextStyle(fontSize: 12.5)),
                 const Icon(Icons.palette_outlined, size: 14, color: Renk.soluk),
               ]),
             ),
@@ -605,9 +604,7 @@ class _HaritaState extends State<_Harita> {
       ]),
       const BolumBasligi('Ekiliş özeti'),
       Text(
-          giris
-              ? 'Alanlar: haritadan girilen bilgiler. Karşısında Excel kaydı gösterilir: ${sezonExcelKaynak(widget.s)}.'
-              : 'Alanlar: 2026-2027 Ekim Planı (Excel). Haritadan yalnızca ekili ürün cinsi alınır.',
+          'Alanlar: ${widget.s.sezon} haritası (yapılan düzeltmeler dahil). Karşısında Excel kaydı gösterilir: ${sezonExcelKaynak(widget.s)}.',
           style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
       const SizedBox(height: 4),
       Card(
@@ -616,17 +613,12 @@ class _HaritaState extends State<_Harita> {
             ListTile(
                 dense: true,
                 title: Text(u),
-                subtitle: giris
-                    ? Text('Excel: ${plan[u] == null ? 'yok' : _da(plan[u])}',
-                        style: const TextStyle(fontSize: 12))
-                    : cinsler.contains(u)
-                        ? null
-                        : const Text('Haritada bu ürün yok', style: TextStyle(color: Renk.amber, fontSize: 12)),
-                trailing: Text(excel[u] == null ? (giris ? 'Girilmedi' : "Excel'de yok") : _da(excel[u]),
+                subtitle: Text('Excel: ${plan[u] == null ? 'yok' : _da(plan[u])}', style: const TextStyle(fontSize: 12)),
+                trailing: Text(excel[u] == null ? 'Girilmedi' : _da(excel[u]),
                     style: TextStyle(fontWeight: FontWeight.w700, color: excel[u] == null ? Renk.amber : null))),
           ListTile(
               dense: true,
-              title: Text(giris ? 'Toplam girilen alan' : 'Toplam ekili alan (Excel)', style: const TextStyle(fontWeight: FontWeight.w800)),
+              title: Text('Toplam ekili alan (${widget.s.sezon} haritası)', style: const TextStyle(fontWeight: FontWeight.w800)),
               trailing: Text(excel.isEmpty ? '–' : _da(toplam), style: const TextStyle(fontWeight: FontWeight.w800))),
         ]),
       ),
@@ -2154,7 +2146,7 @@ class _Parseller extends StatelessWidget {
               leading: const CircleAvatar(backgroundColor: Renk.anaAcik, child: Icon(Icons.grid_view, color: Renk.ana)),
               title: Text(c.ad, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${c.parseller.length} parsel · Harita: ${sayi(c.urunToplami.values.fold<double>(0, (a, b) => a + b))} da ekili'
-                  '${s.giris ? '' : ' · Excel: ${sayi(excelAlanlari(v.ekim, c.ad).values.fold<double>(0, (a, b) => a + b))} da'}'
+                  ' · Excel: ${sayi(sezonExcel(v.ekim, v.ekimPlani, s, c.ad).values.fold<double>(0, (a, b) => a + b))} da'
                   '${_cksSay(c) > 0 ? ' · ${_cksSay(c)} parsel ÇKS\'de bildirildi' : ''}'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _ac(context, '${c.ad} parselleri', 'Tarla Haritası ${s.sezon} – ${c.ad} parselleri',
@@ -2422,7 +2414,7 @@ class _KarsilastirmaState extends State<_Karsilastirma> {
           'Excel planı ${_da(x.excel)}',
           if (x.resmi != null) 'Excel PARSEL ${_da(x.resmi)}',
           'ÇKS ${_da(x.cks)}',
-          'Harita: ${x.haritada ? 'ekili' : 'yok'}',
+          'Harita: ${x.harita != null ? _da(x.harita) : x.haritada ? 'ekili' : 'yok'}',
           if (x.ekilen != null) 'ekilen ${_da(x.ekilen)}',
         ].join(' · ');
     Widget farkKarti(UrunSatiri x) => _kart(context,
@@ -2442,8 +2434,8 @@ class _KarsilastirmaState extends State<_Karsilastirma> {
     return SingleChildScrollView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const BilgiKutusu(
           yazi: 'Esas alınan kaynak Excel dosyalarıdır: ekim planı (2026-2027 Ekim Planı) ve resmî parsel kayıtları '
-              '(2026-2027 Tarımsal Faaliyet › PARSEL). ÇKS bu rakamlarla karşılaştırılır. Haritadan yalnızca ekili ürün '
-              'cinsi alınır; haritada yazan dekarlar kullanılmaz.'),
+              '(2026-2027 Tarımsal Faaliyet › PARSEL). ÇKS bu rakamlarla karşılaştırılır. Harita alanı, bu sezonun '
+              'haritasında yapılan düzeltmelerle birlikte gösterilir.'),
       const SizedBox(height: 6),
       Row(children: [
         Expanded(child: _Sayac('Uyumlu', uyumlu.length, Renk.yesil, () => _git(_kUyumlu))),

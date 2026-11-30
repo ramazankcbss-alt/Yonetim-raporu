@@ -277,9 +277,11 @@ Map<String, double> _resmiAlanlar(List<ResmiParsel> l, String ciftlik) {
 
 /// Bir çiftlik/ürün için kaynaklar: Excel planı (esas), Excel PARSEL, ÇKS, haritada var mı.
 class UrunSatiri {
-  const UrunSatiri(this.ciftlik, this.urun, {this.excel, this.resmi, this.cks, this.haritada = false, this.ekilen});
+  const UrunSatiri(this.ciftlik, this.urun, {this.excel, this.resmi, this.cks, this.haritada = false, this.ekilen, this.harita});
   final String ciftlik, urun;
-  final double? excel, resmi, cks, ekilen;
+
+  /// [harita]: bu sezonun haritasındaki alan (haritada yapılan düzeltmeler dahil).
+  final double? excel, resmi, cks, ekilen, harita;
   final bool haritada;
 
   /// Esas alınan alan: Excel ekim planı, yoksa Excel PARSEL kaydı.
@@ -323,7 +325,8 @@ List<UrunSatiri> excelKarsilastir(TarlaSezonu s, List<EkimSatir> ekim, List<Resm
       ekilen.update(urunAnahtari(x.urun), (v) => v + x.ekilen!, ifAbsent: () => x.ekilen!);
     }
     for (final u in {...e.keys, ...r.keys, ...k.keys, ...h}) {
-      out.add(UrunSatiri(c.ad, u, excel: e[u], resmi: r[u], cks: k[u], haritada: h.contains(u), ekilen: ekilen[u]));
+      out.add(UrunSatiri(c.ad, u, excel: e[u], resmi: r[u], cks: k[u], haritada: h.contains(u), ekilen: ekilen[u],
+          harita: (c.urunToplami[u] ?? 0) > 0 ? c.urunToplami[u] : null));
     }
   }
   return out;
