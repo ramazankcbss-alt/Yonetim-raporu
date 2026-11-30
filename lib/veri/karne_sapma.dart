@@ -10,6 +10,8 @@
 // KVKK: yalnızca çiftlik, ay, kalem ve tutar / sayı; kişi bilgisi yoktur.
 
 import 'ciftlik_rapor.dart';
+import 'ciftlik_rapor_tam.dart';
+import 'sapma_neden.dart';
 import 'esk_kaynak.dart';
 import 'esk_plan.dart';
 import 'gecmis_ozet.dart';
@@ -55,6 +57,7 @@ class Sapma {
     required this.nedenler,
     this.alarm = false,
     this.tekSeferlik = false,
+    this.detay = const [],
   });
   final String ciftlik, baslik;
   final int yil, ay;
@@ -65,6 +68,9 @@ class Sapma {
 
   /// Yıl sonu kaydı gibi tek seferlik kalem; eğilimi bozmaz.
   final bool tekSeferlik;
+
+  /// "Neden? Ayrıntılı döküm": yem, amortisman, işçilik ve araç kırılımı (süt maliyeti sapmalarında).
+  final List<NedenBolumu> detay;
   String get donem => '${raporAylari[ay - 1]} $yil';
 }
 
@@ -243,6 +249,7 @@ List<Sapma> sapmalar({
   required int yil,
   required int sonAy,
   MaliyetTakip? mt,
+  CiftlikRaporTam? tam,
   int aySayisi = 3,
 }) {
   final out = <Sapma>[];
@@ -298,6 +305,10 @@ List<Sapma> sapmalar({
         ay: b.ayNo,
         baslik: 'Süt maliyeti ${_tl(lm)}/L; önceki 12 ay ortalaması ${_tl(ort)}/L (${_yuzde((lm / ort - 1) * 100)})',
         nedenler: nedenler.isEmpty ? ['Artış bileşenlere dağılmış; tek bir kalem öne çıkmıyor.'] : nedenler,
+        detay: [
+          for (final t in kSutCiftlikTanimlari)
+            if (t.urun == urun) ...sutMaliyetNedenleri(c: t, yil: b.yil, ay: b.ayNo, muhasebe: muhasebe, suru: suru, mt: mt, tam: tam),
+        ],
       ));
     }
   }
