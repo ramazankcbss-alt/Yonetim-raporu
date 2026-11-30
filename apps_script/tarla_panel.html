@@ -109,7 +109,7 @@ var RENK = { 'Buğday':'#E0A526','Arpa':'#C9B458','Şeker pancarı':'#8E3B8A','S
   'Sudan otu':'#8BC34A','Kimyon':'#9E7C5A','Kişniş':'#7FA67F','Nadas':'#B8A88A','Deneme alanı':'#00BCD4','Islah edilen alan':'#795548',
   'Ağaçlık alan':'#2E7D32','Boş alan':'#D6D6D6' };
 
-var S = { paket: [], sezonParsel: [], parselSinir: [], ekim: [], ekimPlani: [], cks: [], yetki: 'gor', etiket: '', sezon: null, ciftlik: null,
+var S = { paket: [], sezonParsel: [], parselSinir: [], parselAdi: [], ekim: [], ekimPlani: [], cks: [], yetki: 'gor', etiket: '', sezon: null, ciftlik: null,
   yazi: true, ekran: 'kok', sekme: 'harita', pCiftlik: null, tam: false };
 
 // ---------- yardımcılar ----------
@@ -279,6 +279,7 @@ function sinirUygula(kmz, sezon) {
     var ad = String(r[1]);
     if (sezon ? ad.indexOf(sezon + '|') !== 0 : ad.indexOf('|') >= 0) return;
     if (sezon) ad = ad.slice(sezon.length + 1);
+    ad = yeniAd(r[0], ad);
     var key = r[0] + '|' + ad;
     if (r[4] === 'Aktif') {
       var k = String(r[2] || '').trim().split(/\s+/).map(function (n) { var a = n.split(','); return [parseFloat(a[0]), parseFloat(a[1])]; })
@@ -296,11 +297,27 @@ function sinirUygula(kmz, sezon) {
     return { ad: c.ad, gorseller: c.gorseller, parseller: l };
   }) });
 }
+// Parsel_Adları: haritadaki parsel adı yerine kullanılan ad (uygulamadaki mantıkla).
+function yeniAd(cf, ad) {
+  var l = S.parselAdi || [];
+  for (var i = 0; i < l.length; i++) {
+    var r = l[i];
+    if (r[2] && ciftlikAnahtari(r[0]) === ciftlikAnahtari(cf) && kucuk(r[1]).trim() === kucuk(ad).trim()) return String(r[2]).trim();
+  }
+  return ad;
+}
+function adUygula(k) {
+  if (!(S.parselAdi || []).length) return k;
+  return kopya(k, { ciftlikler: k.ciftlikler.map(function (c) {
+    return { ad: c.ad, gorseller: c.gorseller, parseller: c.parseller.map(function (p) { var y = yeniAd(c.ad, p.ad); return y === p.ad ? p : kopya(p, { ad: y }); }) };
+  }) });
+}
 function sezonlar() {
-  var kmz = S.paket.filter(function (k) { return k.tur === 'kmz'; })[0];
+  var paket = S.paket.map(adUygula);
+  var kmz = paket.filter(function (k) { return k.tur === 'kmz'; })[0];
   if (!kmz) return [];
   kmz = sinirUygula(kmz);
-  function bul(s, t) { return S.paket.filter(function (k) { return k.sezon === s && k.tur === t; })[0]; }
+  function bul(s, t) { return paket.filter(function (k) { return k.sezon === s && k.tur === t; })[0]; }
   var s1 = oncekiSezon(kmz.sezon), s3 = sonrakiSezon(kmz.sezon), ayri = bul(oncekiSezon(s1), 'ayri');
   if (ayri) ayri = kopya(sinirUygula(ayri, ayri.sezon), { tur: 'ayri' });
   var l = [];
@@ -375,7 +392,7 @@ function cksKayit(r) { return { sezon: String(r[0] || ''), ciftlik: String(r[1] 
   urun: String(r[5] || ''), alan: sayiOku(r[6]), eslesen: String(r[7] || '') }; }
 function sezonCks(s, cf) { return S.cks.map(cksKayit).filter(function (x) { return x.sezon === s.sezon && ciftlikAnahtari(x.ciftlik) === ciftlikAnahtari(cf); }); }
 function parselCks(s, cf, ad) { return S.cks.map(cksKayit).filter(function (x) { return (!x.sezon || x.sezon === s.sezon) && ciftlikAnahtari(x.ciftlik) === ciftlikAnahtari(cf) &&
-  x.eslesen.split(',').some(function (e) { return kucuk(e).trim() === kucuk(ad).trim(); }); }); }
+  x.eslesen.split(',').some(function (e) { return kucuk(yeniAd(cf, e.trim())).trim() === kucuk(ad).trim(); }); }); }
 function yakin(a, b) { return Math.abs(a - b) <= Math.max(5, b * 0.03); }
 
 // ---------- ekranlar (uygulamadaki menüler) ----------
@@ -1242,7 +1259,7 @@ function kayit(ops, sonra) {
     C.kaydediliyor = false;
     document.querySelectorAll('#sayfa button').forEach(function (b) { b.disabled = false; });
     if (!r || !r.ok) { cizimPaneli(); return hataGoster(r); }
-    S.sezonParsel = r.sezonParsel || S.sezonParsel; S.parselSinir = r.parselSinir || S.parselSinir; S.tarlaSezonlari = r.tarlaSezonlari || S.tarlaSezonlari;
+    S.sezonParsel = r.sezonParsel || S.sezonParsel; S.parselSinir = r.parselSinir || S.parselSinir; S.parselAdi = r.parselAdi || S.parselAdi; S.tarlaSezonlari = r.tarlaSezonlari || S.tarlaSezonlari;
     if (sonra) sonra();
     kapat(); ciz(); durum(r.mesaj || 'Kaydedildi.');
   }).withFailureHandler(function (e) { C.kaydediliyor = false; cizimPaneli(); document.querySelectorAll('#sayfa button').forEach(function (b) { b.disabled = false; }); durum('Kaydedilemedi: ' + e.message); })
@@ -1262,7 +1279,7 @@ function yeniSezonAc(sezon) {
     document.querySelectorAll('#sayfa button').forEach(function (b) { b.disabled = false; });
     if (!r || !r.ok) return hataGoster(r);
     S.tarlaSezonlari = r.tarlaSezonlari || S.tarlaSezonlari;
-    S.sezonParsel = r.sezonParsel || S.sezonParsel; S.parselSinir = r.parselSinir || S.parselSinir;
+    S.sezonParsel = r.sezonParsel || S.sezonParsel; S.parselSinir = r.parselSinir || S.parselSinir; S.parselAdi = r.parselAdi || S.parselAdi;
     kapat(); ciz(); durum(r.mesaj || 'Sezon açıldı.');
   }).withFailureHandler(function (e) { document.querySelectorAll('#sayfa button').forEach(function (b) { b.disabled = false; }); durum('Sezon açılamadı: ' + e.message); })
     .tarlaPanelKaydet(ANAHTAR, { tur: 'tarlaSezonEkle', sezon: sezon });
@@ -1649,7 +1666,7 @@ function yukle() {
   }
   google.script.run.withSuccessHandler(function (r) {
     if (!r || !r.ok) { hata = (r && r.hata) || 'Veri alınamadı.'; if (r && r.kapali) hata = 'Bu paylaşım kapatıldı.'; return bitti(); }
-    S.sezonParsel = r.sezonParsel || []; S.parselSinir = r.parselSinir || []; S.tarlaSezonlari = r.tarlaSezonlari || []; S.yetki = r.yetki; S.etiket = r.etiket; S.menuler = r.menuler || ['ziraat', 'hayvan', 'tarla']; SINIR = r.sezonParselSiniri || 400;
+    S.sezonParsel = r.sezonParsel || []; S.parselSinir = r.parselSinir || []; S.parselAdi = r.parselAdi || []; S.tarlaSezonlari = r.tarlaSezonlari || []; S.yetki = r.yetki; S.etiket = r.etiket; S.menuler = r.menuler || ['ziraat', 'hayvan', 'tarla']; SINIR = r.sezonParselSiniri || 400;
     S.ekim = r.ekim || []; S.ekimPlani = r.ekimPlani || []; S.cks = r.cks || [];
     var dos = r.dosyalar || {};
     S.paket = DOSYALAR.map(function (d) { try { return dos[d] ? sezonOku(JSON.parse(dos[d])) : null; } catch (e) { return null; } }).filter(Boolean);

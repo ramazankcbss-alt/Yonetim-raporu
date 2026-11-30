@@ -299,6 +299,8 @@ function veriTopla_(gun) {
     ekimDuzeltme: basitOku_('Ekim_Düzeltmeleri', 8, tz),
     // Tarla Haritası sezon parselleri (parsel başına tek satır; tablodan elle de düzeltilebilir)
     sezonParsel: sezonParselOku_(tz),
+    // Parsel_Adları: Çiftlik | Haritadaki ad | Kullanılacak ad (haritadaki parsel adını değiştirir)
+    parselAdi: basitOku_('Parsel_Adları', 3, tz),
     // Ekim Planı dosyası: Yıl, Çiftlik, Ürün, Plan (da) — münavebe için tüm yıllar
     ekimPlani: (function () { try { return ekimPlaniOku_(); } catch (err) { return []; } })(),
     // Tarımsal Faaliyet › ÇİFTLİK BAZINDA: ekim alanı, verim, satış, maliyet, net kazanç

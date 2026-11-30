@@ -204,7 +204,7 @@ function tarlaPanelVeri(anahtar) {
   var menuler = paylasimMenuleri_(pay), tarla = menuler.indexOf('tarla') >= 0;
   if (!tarla && menuler.indexOf('ziraat') < 0) ekim = [];
   return { ok: true, etiket: pay.etiket, yetki: pay.yetki, menuler: menuler, sezonParselSiniri: 400, tarlaSezonlari: tarla ? tarlaSezonlari_() : [],
-    sezonParsel: tarla ? sezonParselOku_(tz) : [], parselSinir: tarla ? basitOku_('Parsel_Sınırları', 5, tz) : [],
+    sezonParsel: tarla ? sezonParselOku_(tz) : [], parselAdi: tarla ? basitOku_('Parsel_Adları', 3, tz) : [], parselSinir: tarla ? basitOku_('Parsel_Sınırları', 5, tz) : [],
     ekim: ekim, ekimPlani: tarla ? (function () { try { return ekimPlaniOku_(); } catch (e) { return []; } })() : [],
     cks: tarla ? basitOku_('ÇKS_Parseller', 10, tz) : [], dosyalar: tarla ? uygulamaDosyalari_(TARLA_DOSYALARI_) : {} };
 }
@@ -267,6 +267,7 @@ function tarlaPanelKaydet(anahtar, g) {
   }
   var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
   r.sezonParsel = sezonParselOku_(tz);
+  r.parselAdi = basitOku_('Parsel_Adları', 3, tz);
   r.parselSinir = basitOku_('Parsel_Sınırları', 5, tz);
   r.tarlaSezonlari = tarlaSezonlari_();
   return r;
@@ -337,7 +338,7 @@ function tarlaVeri_(pay) {
   }
   if (acik('ziraat', 'tarla')) al(['ekim', 'hasat']);
   if (acik('ziraat', 'urun')) al(['hasatDurumu']);
-  if (acik('tarla')) al(['cks', 'ekimDuzeltme', 'sezonParsel', 'ekimPlani', 'sezonParselSiniri', 'parselSinir', 'resmiParsel', 'tarlaSezonlari']);
+  if (acik('tarla')) al(['cks', 'ekimDuzeltme', 'sezonParsel', 'parselAdi', 'ekimPlani', 'sezonParselSiniri', 'parselSinir', 'resmiParsel', 'tarlaSezonlari']);
   if (acik('esk')) al(['eskAylik', 'eskBilgi', 'eskKaynak', 'eskEk']);  // eskKaynak: yalnızca toplamlar (plaka/şoför yok)
   if (acik('stokSuru')) al(['suruHareketleri', 'stokSayimi']);  // sayılar; not sütunları zaten okunmaz
   if (acik('urun')) al(['tarimsalUretim', 'urunTeslimat']);

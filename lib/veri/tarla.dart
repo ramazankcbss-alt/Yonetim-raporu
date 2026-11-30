@@ -210,7 +210,7 @@ String ciftlikAnahtari(String c) {
 
 /// Bir parseli anan tarım icmali kayıtları ("5. pivot", "5.pivot", "1. parsel").
 List<TarimKaydi> parselKayitlari(TarlaCiftlik c, TarlaParsel p, List<TarimKaydi> tarim) {
-  final m = RegExp(r'^(\d+)\.\s*(pivot|parsel)').firstMatch(kucuk(p.ad));
+  final m = RegExp(r'^(\d+)\.\s*(pivot|parsel)$').firstMatch(kucuk(p.ad).trim());
   if (m == null) return const [];
   final re = RegExp('(^|[^0-9])${m.group(1)}\\.\\s*${m.group(2)}');
   return [
@@ -626,7 +626,14 @@ bool ekimDisi(String urun) => ekimDisiAlanlar.contains(urunAnahtari(urun));
 /// Tarla Haritası bölümleri: 2024-2025 (haritadan giriş), KMZ sezonu (2025-2026),
 /// 2026-2027 (haritadan giriş) ve "Yeni sezon ekle" ile açılan sonraki sezonlar. Hepsi KMZ sezonunun parsel çizimlerini kullanır.
 List<TarlaSezonu> tarlaSezonlari(List<TarlaSezonu> paket, List<SezonParsel> l,
-    {List<ParselSinir> sinirlar = const [], List<String> ekSezonlar = const []}) {
+        {List<ParselSinir> sinirlar = const [], List<String> ekSezonlar = const [], List<ParselAdi> adlar = const []}) =>
+    // Parsel_Adları: haritadaki adlar kullanıcının verdiği adlarla değiştirilir (tüm sezonlarda ve sınırlarda).
+    adlar.isEmpty
+        ? _tarlaSezonlari(paket, l, sinirlar, ekSezonlar)
+        : _tarlaSezonlari([for (final k in paket) parselAdlariUygula(k, adlar)], l,
+            [for (final x in sinirlar) _sinirAdi(x, adlar)], ekSezonlar);
+
+List<TarlaSezonu> _tarlaSezonlari(List<TarlaSezonu> paket, List<SezonParsel> l, List<ParselSinir> sinirlar, List<String> ekSezonlar) {
   final esaslar = paket.where((k) => k.tur == 'kmz').toList();
   if (esaslar.isEmpty) return const [];
   // Yeniden çizilen sınırlar yalnızca esas haritaya uygulanır (katman sezonları esas çizimleri kullanır).
@@ -657,6 +664,42 @@ List<TarlaSezonu> tarlaSezonlari(List<TarlaSezonu> paket, List<SezonParsel> l,
   }
   return [if (s0 != null) s0, eski, ...orta, yeni, ...sonraki];
 }
+
+String _yeniAd(String ciftlik, String ad, List<ParselAdi> adlar) {
+  for (final a in adlar) {
+    if (ciftlikAnahtari(a.ciftlik) == ciftlikAnahtari(ciftlik) && kucuk(a.eski).trim() == kucuk(ad).trim()) return a.yeni;
+  }
+  return ad;
+}
+
+ParselSinir _sinirAdi(ParselSinir x, List<ParselAdi> adlar) {
+  final i = x.parsel.indexOf('|');
+  final ad = i < 0 ? _yeniAd(x.ciftlik, x.parsel, adlar) : '${x.parsel.substring(0, i + 1)}${_yeniAd(x.ciftlik, x.parsel.substring(i + 1), adlar)}';
+  return ad == x.parsel ? x : ParselSinir(ciftlik: x.ciftlik, parsel: ad, koord: x.koord, tarih: x.tarih, durum: x.durum);
+}
+
+/// Bir sezon haritasındaki parsel adlarını Parsel_Adları'na göre değiştirir.
+TarlaSezonu parselAdlariUygula(TarlaSezonu s, List<ParselAdi> adlar) => TarlaSezonu(
+      sezon: s.sezon,
+      kaynak: s.kaynak,
+      tarih: s.tarih,
+      onceki: s.onceki,
+      sonraki: s.sonraki,
+      giris: s.giris,
+      tur: s.tur,
+      ciftlikler: [
+        for (final c in s.ciftlikler)
+          TarlaCiftlik(ad: c.ad, tesis: c.tesis, notlar: c.notlar, gorseller: c.gorseller, parseller: [
+            for (final p in c.parseller)
+              if (_yeniAd(c.ad, p.ad, adlar) case final y when y != p.ad)
+                TarlaParsel(
+                    ad: y, tip: p.tip, urunler: p.urunler, beyan: p.beyan, olculen: p.olculen, etiket: p.etiket, not: p.not,
+                    koord: p.koord, bolme: p.bolme, baglar: p.baglar, cesitler: p.cesitler, bolgeler: p.bolgeler)
+              else
+                p,
+          ]),
+      ],
+    );
 
 /// [son] sezonundan sonra açılmış sezonlar: kullanıcının açtıkları ve kaydı bulunanlar, aradaki
 /// boş yıllar da dahil sırayla (ör. 2027-2028, 2028-2029).

@@ -396,6 +396,19 @@ class CksParsel {
   }
 }
 
+/// Parsel_Adları: haritadaki (KMZ) parsel adı yerine uygulamada ve tablolarda kullanılan ad.
+class ParselAdi {
+  const ParselAdi({required this.ciftlik, required this.eski, required this.yeni});
+  final String ciftlik, eski, yeni;
+
+  static ParselAdi? oku(Object? v) {
+    final r = _liste(v);
+    String m(int i) => i < r.length ? _metin(r[i]).trim() : '';
+    if (m(0).isEmpty || m(1).isEmpty || m(2).isEmpty || m(1) == m(2)) return null;
+    return ParselAdi(ciftlik: m(0), eski: m(1), yeni: m(2));
+  }
+}
+
 /// Tarla Haritası karşılaştırmasında uygulamadan yapılan düzeltme.
 class EkimDuzeltme {
   const EkimDuzeltme({this.sezon = '', required this.ciftlik, required this.urun, required this.secim, this.deger,
@@ -1129,6 +1142,7 @@ class RaporVerisi {
     this.sezonParselSiniri = 60,
     this.tarlaSezonlari = const [],
     this.parselSinir = const [],
+    this.parselAdi = const [],
     this.paylasim,
     this.paylasimlar = const [],
     this.besi = const [],
@@ -1192,6 +1206,9 @@ class RaporVerisi {
 
   /// Parsel_Sınırları: yeniden çizilen / yeni eklenen parsel sınırları.
   final List<ParselSinir> parselSinir;
+
+  /// Parsel_Adları: haritadaki parsel adlarının yerine kullanılan adlar.
+  final List<ParselAdi> parselAdi;
 
   /// Paylaşım linkiyle açıldıysa paylaşımın kapsamı ve yetkisi (sahibin uygulamasında null).
   final Paylasim? paylasim;
@@ -1326,7 +1343,7 @@ class RaporVerisi {
       tarim: oku('tarim', TarimKaydi.oku),
       ekim: oku('ekim', EkimSatir.oku),
       hasat: oku('hasat', HasatSatir.oku),
-      cks: oku('cks', CksParsel.oku),
+      cks: _cksAdlari(oku('cks', CksParsel.oku), oku('parselAdi', ParselAdi.oku)),
       ekimPlani: oku('ekimPlani', EkimPlanSatir.oku),
       ekimDuzeltme: oku('ekimDuzeltme', EkimDuzeltme.oku),
       resmiParsel: oku('resmiParsel', ResmiParsel.oku),
@@ -1334,6 +1351,7 @@ class RaporVerisi {
       sezonParselSiniri: sayiOku(j['sezonParselSiniri'])?.round() ?? 60,
       tarlaSezonlari: [for (final x in _liste(j['tarlaSezonlari'])) if (x is String) x],
       parselSinir: oku('parselSinir', ParselSinir.oku),
+      parselAdi: oku('parselAdi', ParselAdi.oku),
       paylasim: Paylasim.oku(j['paylasim']),
       paylasimlar: oku('paylasimlar', PaylasimKaydi.oku),
       besi: oku('besi', BesiSatir.oku),
@@ -1777,4 +1795,23 @@ class GelenDosya {
     DateTime? t(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
     return GelenDosya('${x['ad'] ?? ''}', '${x['tur'] ?? ''}', t(x['eklenme']), t(x['guncelleme']));
   }
+}
+
+/// ÇKS'deki eşleşen parsel adları, Parsel_Adları'ndaki yeni adlara çevrilir.
+List<CksParsel> _cksAdlari(List<CksParsel> l, List<ParselAdi> adlar) {
+  if (adlar.isEmpty) return l;
+  String cevir(String cf, String e) {
+    for (final a in adlar) {
+      if (a.ciftlik.toLowerCase() == cf.toLowerCase() && a.eski.toLowerCase() == e.trim().toLowerCase()) return a.yeni;
+    }
+    return e.trim();
+  }
+  return [
+    for (final x in l)
+      x.eslesen.isEmpty
+          ? x
+          : CksParsel(
+              sezon: x.sezon, ciftlik: x.ciftlik, mevki: x.mevki, ada: x.ada, parsel: x.parsel, urun: x.urun, alan: x.alan,
+              eslesen: x.eslesen.split(',').map((e) => cevir(x.ciftlik, e)).join(','), belge: x.belge, tarih: x.tarih)
+  ];
 }
