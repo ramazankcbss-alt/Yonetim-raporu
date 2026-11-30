@@ -620,42 +620,120 @@ function ekimAlanlariEsitle_(ss, notlar) {
   return say;
 }
 
-/** Tarla Haritası'nda bir parselin yeni sezon ürününü ve alanını kaydeder ya da
- * girişi geri alır. Parsel başına tek aktif satır tutulur; kişi adı tutulmaz. */
-function sezonParsel_(g) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var ad = 'Sezon_Parselleri';
-  var sh = ss.getSheetByName(ad);
+// ---------------------------------------------------------------------------
+// SEZON PARSELLERİ: her sezon / çiftlik / parsel için TEK satır (en güncel hali; geçmiş tutulmaz).
+// Satırlar tabloda elle de düzeltilebilir; uygulama her yenilemede tablodan okur.
+// Sütunlar: Sezon | Çiftlik | Parsel | Ürün | Tohum / çeşit | Alan (da) | Son değişiklik
+// Bölünmüş parsellerde "Ürün" uygulamanın yazdığı parça metnidir (ör. Arpa:240+Buğday:240); tohum o metnin içindedir.
+// Kişi adı tutulmaz.
+// ---------------------------------------------------------------------------
+var SP_SAYFA_ = 'Sezon_Parselleri';
+var SP_BASLIK_ = ['Sezon', 'Çiftlik', 'Parsel', 'Ürün', 'Tohum / çeşit', 'Alan (da)', 'Son değişiklik'];
+
+/** "Buğday#Altındane" → ['Buğday', 'Altındane']; parça metni ya da tohumsuz ürün olduğu gibi kalır. */
+function spBol_(urun) {
+  var m = /^([^#+@:\/]+)#([^#+@:\/]+)$/.exec(String(urun || '').trim());
+  return m ? [m[1].trim(), m[2].trim()] : [String(urun || '').trim(), ''];
+}
+
+/** Tablodaki Ürün ve Tohum sütunlarından uygulamanın okuduğu ürün metni. */
+function spBirlestir_(urun, tohum) {
+  urun = String(urun || '').trim(); tohum = String(tohum || '').trim();
+  if (!tohum || /[#+@:\/]/.test(urun)) return urun;
+  return urun + '#' + tohum;
+}
+
+/** Sayfayı getirir; eski geçmişli düzende (Durum sütunu) ise her parselin son aktif kaydına indirger. */
+function spSayfa_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SP_SAYFA_);
   if (!sh) {
-    sh = ss.insertSheet(ad);
-    sh.appendRow(['Sezon', 'Çiftlik', 'Parsel', 'Ürün', 'Alan (da)', 'Tarih', 'Durum']);
+    sh = ss.insertSheet(SP_SAYFA_);
+    sh.getRange(1, 1, 1, SP_BASLIK_.length).setValues([SP_BASLIK_]).setFontWeight('bold');
     sh.setFrozenRows(1);
+    return sh;
   }
-  var sezon = String(g.sezon || '').slice(0, 20), cf = String(g.ciftlik || '').slice(0, 60),
-    parsel = String(g.parsel || '').slice(0, 80);
-  if (!sezon || !cf || !parsel) return { ok: false, hata: 'Sezon, çiftlik ya da parsel eksik.' };
-  var son = sh.getLastRow(), eski = '';
-  if (son >= 2) {
-    var rg = sh.getRange(2, 1, son - 1, 7), v = rg.getValues(), deg = false;
+  if (String(sh.getRange(1, 7).getValue()).trim() !== 'Durum') return sh;
+  var kilit = LockService.getScriptLock();
+  kilit.waitLock(20000);
+  try {
+    if (String(sh.getRange(1, 7).getValue()).trim() !== 'Durum') return sh;
+    var son = sh.getLastRow(), v = son >= 2 ? sh.getRange(2, 1, son - 1, 7).getValues() : [];
+    var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul', guncel = {}, sira = [];
     v.forEach(function (r) {
-      if (String(r[0]) === sezon && String(r[1]) === cf && String(r[2]) === parsel && r[6] === 'Aktif') {
-        eski = String(r[3]);
-        r[6] = g.tur === 'sezonParselGeriAl' ? 'Geri alındı' : 'Güncellendi'; deg = true;
-      }
+      var k = [r[0], r[1], r[2]].map(function (x) { return String(x).trim(); }).join('|');
+      if (!r[0] || !r[2]) return;
+      if (r[6] === 'Aktif') { if (!(k in guncel)) sira.push(k); guncel[k] = r; }
+      else if (r[6] === 'Geri alındı') delete guncel[k];
     });
-    if (deg) rg.setValues(v);
+    var satirlar = sira.filter(function (k) { return guncel[k]; }).map(function (k) {
+      var r = guncel[k], b = spBol_(r[3]);
+      return [String(r[0]).trim(), String(r[1]).trim(), String(r[2]).trim(), b[0], b[1], r[4],
+        r[5] instanceof Date ? Utilities.formatDate(r[5], tz, 'dd.MM.yyyy') : String(r[5] || '')];
+    });
+    satirlar.sort(function (a, b) {
+      return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[2].localeCompare(b[2], 'tr', { numeric: true });
+    });
+    sh.clear();
+    sh.getRange(1, 1, 1, SP_BASLIK_.length).setValues([SP_BASLIK_]).setFontWeight('bold');
+    if (satirlar.length) sh.getRange(2, 1, satirlar.length, SP_BASLIK_.length).setValues(satirlar);
+    sh.setFrozenRows(1);
+    return sh;
+  } finally {
+    kilit.releaseLock();
   }
-  if (g.tur === 'sezonParselGeriAl') return { ok: true, mesaj: 'Parsel girişi geri alındı.' };
-  // Bölünmüş parsel, tohum adı ve çizilen bölgeler için 400 karakter (uygulama sezonParselSiniri ile bilir).
-  var urun = String(g.urun || '').slice(0, 400);
-  if (!urun) return { ok: false, hata: 'Ürün eksik.' };
-  // Yalnızca dekar değiştirilirken girilmiş tohum / çeşit adı korunur (eski ekran verisiyle silinmesin).
-  var ec = /^([^#+@\/]+)#([^+@\/]+)$/.exec(eski.trim());
-  if (String(g.cesitKoru) === '1' && ec && /^[^#+@\/]+$/.test(urun) && ec[1].trim() === urun.trim()) urun = urun.trim() + '#' + ec[2].trim();
-  var alan = sayi_(g.alan);
-  if (alan !== '' && alan < 0) return { ok: false, hata: 'Alan okunamadı.' };
-  var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
-  sh.appendRow([sezon, cf, parsel, urun, alan, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy'), 'Aktif',
-    g.giren ? 'Paylaşım: ' + g.giren : '']);
-  return { ok: true, urun: urun, mesaj: sezon + ' sezonuna kaydedildi: ' + parsel + ' · ' + urun.replace('#', ' · tohum: ') + (alan === '' ? '' : ' ' + alan + ' da') };
+}
+
+/** Uygulamaya giden biçim: [Sezon, Çiftlik, Parsel, Ürün(#tohum), Alan, Tarih, 'Aktif']. */
+function sezonParselOku_(tz) {
+  var sh;
+  try { sh = spSayfa_(); } catch (e) { return []; }
+  var son = sh.getLastRow();
+  if (son < 2) return [];
+  return sh.getRange(2, 1, son - 1, 7).getValues().filter(function (r) {
+    return String(r[0]).trim() !== '' && String(r[2]).trim() !== '' && String(r[3]).trim() !== '';
+  }).map(function (r) {
+    return [String(r[0]).trim(), String(r[1]).trim(), String(r[2]).trim(), spBirlestir_(r[3], r[4]),
+      r[5] === null ? '' : r[5], r[6] instanceof Date ? Utilities.formatDate(r[6], tz, 'dd.MM.yyyy') : String(r[6] || ''), 'Aktif'];
+  });
+}
+
+/** Tarla Haritası'nda bir parselin ürününü, tohumunu ve alanını kaydeder (satır varsa üzerine yazar)
+ * ya da girişi geri alır (satırı siler). */
+function sezonParsel_(g) {
+  var sezon = String(g.sezon || '').trim().slice(0, 20), cf = String(g.ciftlik || '').trim().slice(0, 60),
+    parsel = String(g.parsel || '').trim().slice(0, 80);
+  if (!sezon || !cf || !parsel) return { ok: false, hata: 'Sezon, çiftlik ya da parsel eksik.' };
+  var sh = spSayfa_(), kilit = LockService.getScriptLock();
+  kilit.waitLock(20000);
+  try {
+    var son = sh.getLastRow(), satir = -1, eski = '';
+    if (son >= 2) {
+      var v = sh.getRange(2, 1, son - 1, 5).getValues();
+      for (var i = v.length - 1; i >= 0; i--) {
+        if (String(v[i][0]).trim() === sezon && String(v[i][1]).trim() === cf && String(v[i][2]).trim() === parsel) {
+          satir = i + 2; eski = spBirlestir_(v[i][3], v[i][4]); break;
+        }
+      }
+    }
+    if (g.tur === 'sezonParselGeriAl') {
+      if (satir > 0) sh.deleteRow(satir);
+      return { ok: true, mesaj: 'Parsel girişi kaldırıldı.' };
+    }
+    // Bölünmüş parsel, tohum adı ve çizilen bölgeler için 400 karakter (uygulama sezonParselSiniri ile bilir).
+    var urun = String(g.urun || '').slice(0, 400);
+    if (!urun) return { ok: false, hata: 'Ürün eksik.' };
+    // Yalnızca dekar değiştirilirken girilmiş tohum / çeşit adı korunur.
+    var ec = /^([^#+@\/]+)#([^+@\/]+)$/.exec(eski.trim());
+    if (String(g.cesitKoru) === '1' && ec && /^[^#+@\/]+$/.test(urun) && ec[1].trim() === urun.trim()) urun = urun.trim() + '#' + ec[2].trim();
+    var alan = sayi_(g.alan);
+    if (alan !== '' && alan < 0) return { ok: false, hata: 'Alan okunamadı.' };
+    var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+    var b = spBol_(urun), deger = [[sezon, cf, parsel, b[0], b[1], alan, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm')]];
+    if (satir > 0) sh.getRange(satir, 1, 1, 7).setValues(deger);
+    else sh.appendRow(deger[0]);
+    return { ok: true, urun: urun, mesaj: sezon + ' · ' + parsel + ': ' + b[0] + (b[1] ? ' · tohum: ' + b[1] : '') +
+      (alan === '' ? '' : ' · ' + alan + ' da') + ' kaydedildi.' };
+  } finally {
+    kilit.releaseLock();
+  }
 }

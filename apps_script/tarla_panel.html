@@ -360,20 +360,16 @@ function bolgePoligon(k, b) {
 function merkez(k) { var x = 0, y = 0; k.forEach(function (p) { x += p[0]; y += p[1]; }); return [x / k.length, y / k.length]; }
 
 // ---------- Excel / ÇKS (uygulamadaki karşılaştırma mantığı) ----------
-var EXCEL2025 = [['Şekersüt','Silajlık mısır',670],['Şekersüt','Buğday',1700],['Şekersüt','Şeker pancarı',700],['Aslım','Silajlık mısır',140],
-  ['Aslım','Şeker pancarı',900],['Aslım','Arpa',1340],['Aslım','Buğday',520],['Aslım','Tritikale',200],['Aslım','Yonca',1360],
-  ['Taşağıl','Patates',400],['Ormanlık','Şeker pancarı',230],['Fidanlık','Buğday',130],['Fidanlık','Arpa',600]];
 function uretimYili(s) { return s.indexOf('-') >= 0 ? s.split('-').pop() : s; }
 function ekle(m, k, v) { m[k] = (m[k] || 0) + v; }
 function sezonExcel(s, cf) {
   var m = {};
   if (!s.giris) { S.ekim.forEach(function (r) { var pl = sayiOku(r[2]); if (ciftlikAnahtari(r[0]) === ciftlikAnahtari(cf) && pl > 0) ekle(m, urunAnahtari(String(r[1])), pl); }); return m; }
   S.ekimPlani.forEach(function (r) { var pl = sayiOku(r[3]); if (String(r[0]) === uretimYili(s.sezon) && ciftlikAnahtari(r[1]) === ciftlikAnahtari(cf) && pl > 0) ekle(m, urunAnahtari(String(r[2])), pl); });
-  if (Object.keys(m).length || uretimYili(s.sezon) !== '2025') return m;
-  EXCEL2025.forEach(function (x) { if (ciftlikAnahtari(x[0]) === ciftlikAnahtari(cf)) ekle(m, urunAnahtari(x[1]), x[2]); });
+  // 2024-2025 ve öncesi için Excel kaydı yoktur (30.11.2026): yalnızca haritadan girilenler.
   return m;
 }
-function excelKaynak(s) { return !s.giris ? '2026-2027 Ekim Planı (Excel)' : uretimYili(s.sezon) === '2025' ? 'Tarımsal Faaliyet › ÇİFTLİK BAZINDA, 2025 yılı (Excel)' : uretimYili(s.sezon) + ' Excel ekim planı'; }
+function excelKaynak(s) { return !s.giris ? '2026-2027 Ekim Planı (Excel)' : uretimYili(s.sezon) + ' Excel ekim planı'; }
 function urunToplami(c) { var m = {}; c.parseller.forEach(function (p) { p.urunler.forEach(function (u) { ekle(m, urunAnahtari(u[0]), u[1] || 0); }); }); return m; }
 function cksKayit(r) { return { sezon: String(r[0] || ''), ciftlik: String(r[1] || ''), mevki: String(r[2] || ''), ada: String(r[3] || ''), parsel: String(r[4] || ''),
   urun: String(r[5] || ''), alan: sayiOku(r[6]), eslesen: String(r[7] || '') }; }
