@@ -22,6 +22,7 @@ import 'arac_masraf.dart';
 import 'gecmis_ozet.dart';
 import 'hasat_durumu.dart';
 import 'ciftlik_rapor_tam.dart';
+import 'kritik.dart';
 
 export 'arac.dart';
 export 'bakim_onarim.dart';
@@ -1168,6 +1169,8 @@ class RaporVerisi {
     this.kaynakTarihleri = const [],
     this.suruHareketleri = const SuruHareketleri(),
     this.stokSayimi = const StokSayimi(),
+    this.stokSayimlari = const [],
+    this.takipGirisi = const [],
     this.gelenDosyalar = const [],
     this.eskKaynak = const EskKaynak(),
     this.eskEk = const EskEk(),
@@ -1263,6 +1266,10 @@ class RaporVerisi {
   final SuruHareketleri suruHareketleri;
   final StokSayimi stokSayimi;
 
+  /// Kritik Göstergeler: son dolu stok sayımları (dönem sırasıyla) ve Takip_Girişleri satırları.
+  final List<StokSayimi> stokSayimlari;
+  final List<TakipGirisi> takipGirisi;
+
   /// "Gelen Dosyalar" klasöründe işlenmeyi bekleyen dosyalar (ad, tür, tarih).
   final List<GelenDosya> gelenDosyalar;
 
@@ -1314,6 +1321,8 @@ class RaporVerisi {
       urunTeslimat: UrunTeslimat.json(j['urunTeslimat']),
       suruHareketleri: SuruHareketleri.json(j['suruHareketleri']),
       stokSayimi: StokSayimi.json(j['stokSayimi']),
+      stokSayimlari: [for (final x in _liste(j['stokSayimlari'])) StokSayimi.json(x)]..removeWhere((x) => x.bos),
+      takipGirisi: oku('takipGirisi', TakipGirisi.oku),
       eskKaynak: EskKaynak.json(j['eskKaynak']),
       eskEk: EskEk.json(j['eskEk']),
       gecmisOzet: GecmisOzet.json(j['gecmisOzet']),
