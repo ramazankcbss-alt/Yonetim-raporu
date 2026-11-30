@@ -2338,7 +2338,7 @@ class _KarsilastirmaState extends State<_Karsilastirma> {
       required IconData ikon,
       required List<(String, double?)> secenekler,
       bool ozelDeger = false}) {
-    final d = aktifDuzeltme(widget.v.ekimDuzeltme, widget.s.sezon, ciftlik, konu);
+    final d = aktifDuzeltme(VeriDeposu.ben.ekimDuzeltmeleri(widget.v), widget.s.sezon, ciftlik, konu);
     return Card(
       margin: const EdgeInsets.only(bottom: 6),
       child: Padding(
@@ -2380,8 +2380,8 @@ class _KarsilastirmaState extends State<_Karsilastirma> {
     final tablo = excelKarsilastir(s, v.ekim, v.resmiParsel, v.cks);
     final uyumlu = tablo.where((x) => x.uyumlu).toList();
     final farkTum = tablo.where((x) => !x.uyumlu).toList();
-    final duzeltilen = [for (final x in farkTum) if (aktifDuzeltme(v.ekimDuzeltme, s.sezon, x.ciftlik, x.urun) != null) x];
-    final fark = [for (final x in farkTum) if (aktifDuzeltme(v.ekimDuzeltme, s.sezon, x.ciftlik, x.urun) == null) x];
+    final duzeltilen = [for (final x in farkTum) if (aktifDuzeltme(VeriDeposu.ben.ekimDuzeltmeleri(v), s.sezon, x.ciftlik, x.urun) != null) x];
+    final fark = [for (final x in farkTum) if (aktifDuzeltme(VeriDeposu.ben.ekimDuzeltmeleri(v), s.sezon, x.ciftlik, x.urun) == null) x];
     // Yalnızca ürün cinsi çelişkileri; haritadaki dekar çelişkileri dikkate alınmaz.
     final dekarCeliskisi = RegExp(r'"\d+ da", alan çizimi "\d+ da"');
     final etiket = [

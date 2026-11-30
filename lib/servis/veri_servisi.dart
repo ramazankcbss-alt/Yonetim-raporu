@@ -80,6 +80,13 @@ class VeriDeposu extends ChangeNotifier {
   List<ParselSinir> parselSinirleri(RaporVerisi v) =>
       _yerelSinir.isEmpty ? v.parselSinir : [...v.parselSinir, for (final e in _yerelSinir) e.$2];
 
+  /// Karşılaştırmadan yapılan, sunucudan henüz geri gelmemiş düzeltmeler (anında görünsün diye).
+  final List<(DateTime, EkimDuzeltme)> _yerelDuzeltme = [];
+
+  /// Ekim düzeltmeleri: sunucudakiler ve bu oturumda kaydedilip henüz gelmeyenler (son kayıt geçerlidir).
+  List<EkimDuzeltme> ekimDuzeltmeleri(RaporVerisi v) =>
+      _yerelDuzeltme.isEmpty ? v.ekimDuzeltme : [...v.ekimDuzeltme, for (final e in _yerelDuzeltme) e.$2];
+
   List<SezonParsel> sezonParselleri(RaporVerisi v) =>
       _yerelParsel.isEmpty ? v.sezonParsel : [...v.sezonParsel, for (final e in _yerelParsel) e.$2];
   DateTime? sonAlinma;
@@ -242,6 +249,7 @@ class VeriDeposu extends ChangeNotifier {
     // Bu çekim başlamadan önce kaydedilen yerel girişler artık sunucu verisinde.
     _yerelParsel.removeWhere((e) => e.$1.isBefore(baslangic));
     _yerelSinir.removeWhere((e) => e.$1.isBefore(baslangic));
+    _yerelDuzeltme.removeWhere((e) => e.$1.isBefore(baslangic));
     _yerelSezonlar = null;
     final kanca = veriGeldi;
     if (kanca != null && v.paylasim == null) unawaited(kanca(v, ham));
@@ -487,37 +495,58 @@ class VeriDeposu extends ChangeNotifier {
   /// ve veriyi yeniler.
   Future<String> ekimDuzelt({required String sezon, required String ciftlik, required String urun,
       String secim = '', double? deger, String aciklama = '', bool geriAl = false}) async {
-    final j = await _islem(geriAl ? 'ekimDuzeltGeriAl' : 'ekimDuzelt', {
-      'sezon': sezon, 'ciftlik': ciftlik, 'urun': urun, 'secim': secim,
-      'deger': deger == null ? '' : '$deger'.replaceAll('.', ','), 'aciklama': aciklama,
-    });
-    await yenile();
-    return (j['mesaj'] ?? 'Kaydedildi.').toString();
+    // Ekran beklemeden değişsin: düzeltme önce yerelde işlenir, sunucuya sonra yazılır.
+    final yerel = (
+      DateTime.now(),
+      EkimDuzeltme(
+          sezon: sezon, ciftlik: ciftlik, urun: urun, secim: secim, deger: deger, aciklama: aciklama,
+          durum: geriAl ? 'Geri alındı' : 'Aktif'),
+    );
+    _yerelDuzeltme.add(yerel);
+    notifyListeners();
+    try {
+      final j = await _islem(geriAl ? 'ekimDuzeltGeriAl' : 'ekimDuzelt', {
+        'sezon': sezon, 'ciftlik': ciftlik, 'urun': urun, 'secim': secim,
+        'deger': deger == null ? '' : '$deger'.replaceAll('.', ','), 'aciklama': aciklama,
+      });
+      unawaited(yenile());
+      return (j['mesaj'] ?? 'Kaydedildi.').toString();
+    } catch (_) {
+      _yerelDuzeltme.remove(yerel);
+      notifyListeners();
+      rethrow;
+    }
   }
 
   /// Tarla Haritası'nda bir parselin yeni sezon ürününü ve alanını kaydeder
   /// (ya da girişi geri alır) ve veriyi yeniler.
   Future<String> sezonParselKaydet({required String sezon, required String ciftlik, required String parsel,
       String urun = '', double? alan, bool geriAl = false, bool yenilensin = true, bool cesitKoru = false}) async {
-    final j = await _islem(geriAl ? 'sezonParselGeriAl' : 'sezonParsel', {
-      'sezon': sezon, 'ciftlik': ciftlik, 'parsel': parsel, 'urun': urun,
-      'alan': alan == null ? '' : '$alan'.replaceAll('.', ','),
-      if (cesitKoru) 'cesitKoru': '1',
-    });
-    // Harita hemen güncellensin: kayıt yerelde de tutulur; tam yenileme arkada sürer.
-    _yerelParsel.add((
-      DateTime.now(),
-      SezonParsel(
-          sezon: sezon,
-          ciftlik: ciftlik,
-          parsel: parsel,
-          urun: (j['urun'] ?? urun).toString(),
-          alan: alan,
-          durum: geriAl ? 'Geri alındı' : 'Aktif'),
-    ));
+    // Harita beklemeden değişsin: giriş önce yerelde işlenir; sunucu yanıtı (ör. korunan tohum) gelince güncellenir.
+    SezonParsel kayit(String u) => SezonParsel(
+        sezon: sezon, ciftlik: ciftlik, parsel: parsel, urun: u, alan: alan, durum: geriAl ? 'Geri alındı' : 'Aktif');
+    var yerel = (DateTime.now(), kayit(urun));
+    _yerelParsel.add(yerel);
     notifyListeners();
-    if (yenilensin) unawaited(yenile());
-    return (j['mesaj'] ?? 'Kaydedildi.').toString();
+    try {
+      final j = await _islem(geriAl ? 'sezonParselGeriAl' : 'sezonParsel', {
+        'sezon': sezon, 'ciftlik': ciftlik, 'parsel': parsel, 'urun': urun,
+        'alan': alan == null ? '' : '$alan'.replaceAll('.', ','),
+        if (cesitKoru) 'cesitKoru': '1',
+      });
+      final sunucu = (j['urun'] ?? urun).toString();
+      if (!geriAl && sunucu != urun) {
+        final i = _yerelParsel.indexOf(yerel);
+        if (i >= 0) _yerelParsel[i] = yerel = (yerel.$1, kayit(sunucu));
+        notifyListeners();
+      }
+      if (yenilensin) unawaited(yenile());
+      return (j['mesaj'] ?? 'Kaydedildi.').toString();
+    } catch (_) {
+      _yerelParsel.remove(yerel);
+      notifyListeners();
+      rethrow;
+    }
   }
 
   /// Tarla Haritası: parsel sınırını kaydeder (yeni parsel de olabilir) ya da KMZ sınırına döndürür.
