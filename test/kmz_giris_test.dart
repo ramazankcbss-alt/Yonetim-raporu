@@ -26,6 +26,12 @@ void main() {
     expect(c.urunToplami.values.fold<double>(0, (a, b) => a + b), 350);
   });
 
+  test('üst üste çizim notu gösterilmez, diğer notlar kalır', () {
+    expect(kmzNotuTemizle('Aynı yerde "Örnek" çizimi de var.'), '');
+    expect(kmzNotuTemizle('İşaret "A", alan çizimleri "B" yazıyor (iki üst üste çizim).'), '');
+    expect(kmzNotuTemizle('Ürün teyit edilmeli.'), 'Ürün teyit edilmeli.');
+  });
+
   test('dekarı girilmemiş ürün düzeltmesinde haritadaki alan korunur', () {
     final s = kmzUzerine(kmz, const [
       SezonParsel(sezon: '2025-2026', ciftlik: 'Örnek', parsel: 'B', urun: 'Buğday', durum: 'Aktif'),
