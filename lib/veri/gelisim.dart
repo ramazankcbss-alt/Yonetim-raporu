@@ -19,6 +19,8 @@ const gelisimTurleri = [
   'Çiftlik ziyareti',
   'Tarla kontrolü',
   'Diğer birim ziyareti',
+  'Uzman görüşü',
+  'Paydaş görüşmesi',
   'Yetki devri',
   'Takdir / geri bildirim',
   'İş geliştirme / iyileştirme',
@@ -57,10 +59,71 @@ const boyutlar = [
   'Ekip çalışması',
   'Motivasyon ve takdir',
   'İş geliştirme',
+  'Uzman görüşü ve dış ilişkiler',
   'Personel memnuniyeti',
   'Üst yönetime raporlama',
   'Karar ve uygulama',
 ];
+
+/// Hayvancılık işletmeleri (haftalık ziyaret kapsamı).
+const hayvancilikCiftlikleri = ['Şekersüt', 'Pan-Gev'];
+
+/// Tarla haritasında sezon bilgisi yoksa kullanılan tarım işletmeleri.
+const varsayilanTarimCiftlikleri = ['Şekersüt', 'Aslım', 'Taşağıl', 'Fidanlık'];
+
+const ziyaretBolumleri = ['Hayvancılık', 'Tarım', 'Her ikisi'];
+
+/// Uzman görüşü: kişi adı değil, uzmanlık alanı.
+const uzmanliklar = [
+  'Veteriner hekim',
+  'Ziraat mühendisi',
+  'Beslenme / rasyon uzmanı',
+  'Zootekni / üreme uzmanı',
+  'Toprak ve sulama uzmanı',
+  'Bitki koruma uzmanı',
+  'Makine / teknik servis',
+  'Mali danışman',
+  'Hukuk danışmanı',
+  'Akademisyen / araştırma kurumu',
+];
+
+/// Dış paydaş türleri (ekstra görüşmeler).
+const paydaslar = ['Tedarikçi', 'Süt alıcısı / müşteri', 'Kooperatif / birlik', 'Kamu kurumu', 'Sektör / fuar / üretici ziyareti', 'Banka / finans kurumu'];
+
+/// Uyarıdaki göstergede görüş alınması önerilen uzmanlık.
+const _gostergeUzman = {
+  'Mastit': 'Veteriner hekim',
+  'Süt kalitesi': 'Veteriner hekim',
+  'Satılamayan süt': 'Veteriner hekim',
+  'Gebelik oranı': 'Zootekni / üreme uzmanı',
+  'Tekrarlayan tohumlama': 'Zootekni / üreme uzmanı',
+  'Tohumlamaya uygun düve': 'Zootekni / üreme uzmanı',
+  'Sağmal sayısı': 'Zootekni / üreme uzmanı',
+  'Süt başına yem maliyeti': 'Beslenme / rasyon uzmanı',
+  'Rasyon: yem tüketimi': 'Beslenme / rasyon uzmanı',
+  'Kaba yem stoku': 'Ziraat mühendisi',
+};
+
+/// Tarla haritasından içinde bulunulan sezonun ekili parselleri (işletme → parsel adları).
+class SahaKapsami {
+  const SahaKapsami(this.sezon, this.parseller);
+  final String sezon;
+  final Map<String, List<String>> parseller;
+  int get toplam => parseller.values.fold(0, (a, l) => a + l.length);
+}
+
+/// Tarım sezonu (1 Eylül – 31 Ağustos), ör. "2026-2027".
+String tarimSezonu(DateTime t) => t.month >= 9 ? '${t.year}-${t.year + 1}' : '${t.year - 1}-${t.year}';
+DateTime sezonBasi(DateTime t) => DateTime(t.month >= 9 ? t.year : t.year - 1, 9, 1);
+
+/// Haftalık rutin kontrol listesi maddesi.
+class RutinMadde {
+  const RutinMadde(this.baslik, this.tamam, this.aciklama);
+  final String baslik, aciklama;
+
+  /// null: bu hafta beklenmiyor / ölçülemiyor
+  final bool? tamam;
+}
 
 /// Eski adlar (önceki sürümün öz değerlendirmeleri) → yeni boyut.
 const _eskiAd = {'Saha varlığı': 'Çiftlik ziyaretleri', 'Ekip ve yetki devri': 'Ekip çalışması', 'Üst yönetimle ilişki': 'Üst yönetime raporlama'};
@@ -243,7 +306,9 @@ class GelisimDegerlendirme {
     this.ozTarih,
     this.anket,
     this.haftalikRaporSayisi = 0,
+    this.rutin = const [],
   });
+  final List<RutinMadde> rutin;
   final Duzey genel;
   final List<Boyut> boyutlar;
 
@@ -338,12 +403,44 @@ GelisimDegerlendirme gelisimDegerlendir({
   required DateTime bugun,
   AnketOzet? anket,
   List<HaftalikRaporDosyasi> haftalikRaporlar = const [],
+  SahaKapsami? saha,
 }) {
   final gun = DateTime(bugun.year, bugun.month, bugun.day);
   bool son(GelisimKaydi k, int g) => k.tarih != null && !k.tarih!.isBefore(gun.subtract(Duration(days: g))) && !k.tarih!.isAfter(gun);
   Iterable<GelisimKaydi> tur(String t) => kayitlar.where((k) => k.turNormal == t);
   int say(String t, int g) => tur(t).where((k) => son(k, g)).length;
   final gecikmis = [for (final k in kayitlar) if (k.acik && k.takip != null && k.takip!.isBefore(gun)) k];
+
+  final buPzt = gun.subtract(Duration(days: gun.weekday - 1));
+
+  // Çiftlik ziyaretleri: işletme × bölüm (hayvancılık / tarım) kapsamı
+  final tarimC = saha != null && saha.parseller.isNotEmpty ? saha.parseller.keys.toList() : varsayilanTarimCiftlikleri;
+  final birimler = [for (final c in hayvancilikCiftlikleri) (c, 'Hayvancılık'), for (final c in tarimC) (c, 'Tarım')];
+  String ck(String x) => x.toLowerCase().replaceAll(RegExp(r'[\s\-]'), '');
+  bool kapsar(GelisimKaydi k, String c, String bolum) {
+    final ad = k.alan('Çiftlik').isEmpty ? k.konu : k.alan('Çiftlik');
+    final b = k.alan('Bölüm');
+    return ck(ad).contains(ck(c)) && (b.isEmpty || b == 'Her ikisi' || b == bolum);
+  }
+  Set<int> haftaKapsam(DateTime bas) {
+    final son = bas.add(const Duration(days: 7));
+    final l = tur('Çiftlik ziyareti').where((k) => k.tarih != null && !k.tarih!.isBefore(bas) && k.tarih!.isBefore(son)).toList();
+    return {for (final (i, (c, b)) in birimler.indexed) if (l.any((k) => kapsar(k, c, b))) i};
+  }
+
+  // Tarla kontrolü: sezon içinde kontrol edilen parseller
+  final sBas = sezonBasi(gun);
+  final kontrol = <String, DateTime>{}; // "işletme|parsel" → son kontrol
+  for (final k in tur('Tarla kontrolü').where((k) => k.tarih != null && !k.tarih!.isBefore(sBas))) {
+    final c = k.alan('Çiftlik');
+    for (final p in k.alan('Parseller').split('|').map((x) => x.trim()).where((x) => x.isNotEmpty)) {
+      final a = '$c|$p';
+      if (kontrol[a] == null || kontrol[a]!.isBefore(k.tarih!)) kontrol[a] = k.tarih!;
+    }
+  }
+  final ekili = saha == null ? const <String>[] : [for (final e in saha.parseller.entries) for (final p in e.value) '${e.key}|$p'];
+  final kontrolEdilen = ekili.where(kontrol.containsKey).length;
+  final eskiKontrol = ekili.where((a) => kontrol[a] != null && gun.difference(kontrol[a]!).inDays > 30).length;
 
   final ozler = tur('Öz değerlendirme').where((k) => k.tarih != null).toList()..sort((a, b) => a.tarih!.compareTo(b.tarih!));
   final sonOz = ozler.isEmpty ? null : ozler.last;
@@ -411,21 +508,42 @@ GelisimDegerlendirme gelisimDegerlendir({
     'Kararlardan önce ekip yöneticilerinin görüşünü alın; en az bir işi sorumlusuna devredip kaydedin.',
   );
 
-  // 5–6. Tarla ve çiftlik
-  final tarla30 = say('Tarla kontrolü', 30), ciftlik30 = say('Çiftlik ziyareti', 30);
+  // 5. Tarla kontrolleri: sezondaki tüm ekili parseller
+  final tarla30 = say('Tarla kontrolü', 30);
+  final kapsamOran = ekili.isEmpty ? null : kontrolEdilen / ekili.length;
   ekle(
     'Tarla kontrolleri',
-    tarla30 >= 4 ? Duzey.guclu : tarla30 >= 2 ? Duzey.iyi : tarla30 == 1 ? Duzey.gelisiyor : Duzey.zayif,
-    [('Tarla kontrolü (son 30 gün)', '$tarla30')],
-    'Haftada bir tarla kontrolü (30 günde 4) güçlü sayılır.',
-    tarla30 >= 4 ? 'Kontrollerde gördüklerinizi karar ya da açık konu olarak kaydetmeye devam edin.' : 'Haftada bir gün tarla kontrolüne ayırın; özellikle ekim, sulama ve hasat dönemlerinde.',
+    kapsamOran != null
+        ? (kapsamOran >= 0.9 ? Duzey.guclu : kapsamOran >= 0.6 ? Duzey.iyi : kapsamOran >= 0.3 ? Duzey.gelisiyor : Duzey.zayif)
+        : (tarla30 >= 4 ? Duzey.guclu : tarla30 >= 2 ? Duzey.iyi : tarla30 == 1 ? Duzey.gelisiyor : Duzey.zayif),
+    [
+      ('${saha?.sezon ?? tarimSezonu(gun)} sezonu: kontrol edilen ekili parsel', ekili.isEmpty ? 'Ekiliş bilgisi yok' : '$kontrolEdilen / ${ekili.length}'),
+      ('Son kontrolü 30 günü geçen parsel', ekili.isEmpty ? '—' : '$eskiKontrol'),
+      ('Tarla kontrolü kaydı (son 30 gün)', '$tarla30'),
+    ],
+    'Sezon içinde tarla haritasındaki tüm ekili parsellerin en az bir kez kontrol edilmesi esas alınır: %90 ve üzeri güçlü, %60 iyi, %30 gelişiyor. '
+        'Ekiliş bilgisi yoksa haftada bir kontrol (30 günde 4) güçlü sayılır.',
+    ekili.isNotEmpty && kontrolEdilen < ekili.length
+        ? '${ekili.length - kontrolEdilen} ekili parsel bu sezon henüz kontrol edilmedi; tarla kontrolünü parsel seçerek kaydedin.'
+        : 'Gelişim dönemlerinde (çıkış, sulama, hasat öncesi) her parseli yeniden kontrol edin.',
   );
+
+  // 6. Çiftlik ziyaretleri: her hafta tüm işletmeler, hayvancılık ve tarım
+  final son4 = [for (var i = 1; i <= 4; i++) haftaKapsam(buPzt.subtract(Duration(days: 7 * i))).length];
+  final ort4 = son4.reduce((a, b) => a + b) / (4 * birimler.length);
+  final buHafta = haftaKapsam(buPzt);
   ekle(
     'Çiftlik ziyaretleri',
-    ciftlik30 >= 5 ? Duzey.guclu : ciftlik30 >= 3 ? Duzey.iyi : ciftlik30 >= 1 ? Duzey.gelisiyor : Duzey.zayif,
-    [('Çiftlik ziyareti (son 30 gün)', '$ciftlik30')],
-    'Haftada en az bir çiftlik ziyareti (30 günde 5) güçlü sayılır.',
-    ciftlik30 >= 5 ? 'Ziyaretlerde sağım, yemlik ve sürü sağlığı noktalarını sırayla kontrol edin.' : 'Haftada en az bir çiftlik ziyareti planlayın; sağımhane ve yemlik kontrolünü ziyaretin parçası yapın.',
+    tur('Çiftlik ziyareti').isEmpty ? Duzey.zayif : (ort4 >= 0.9 ? Duzey.guclu : ort4 >= 0.7 ? Duzey.iyi : ort4 >= 0.4 ? Duzey.gelisiyor : Duzey.zayif),
+    [
+      ('Bu hafta ziyaret edilen birim', '${buHafta.length} / ${birimler.length}'),
+      ('Son 4 hafta ortalama kapsam', '%${(ort4 * 100).round()}'),
+      ('Haftalık birimler', [for (final (c, b) in birimler) '$c ${b == 'Hayvancılık' ? '(H)' : '(T)'}'].join(', ')),
+    ],
+    'Her hafta tüm işletmelerin hem hayvancılık (H) hem tarım (T) tarafının ziyaret edilmesi beklenir. Son dört haftanın ortalaması: %90 güçlü, %70 iyi, %40 gelişiyor.',
+    buHafta.length < birimler.length
+        ? 'Bu hafta ziyaret edilmeyenler: ${[for (final (i, (c, b)) in birimler.indexed) if (!buHafta.contains(i)) '$c ($b)'].join(', ')}.'
+        : 'Bu haftanın ziyaretleri tamam; ziyaretlerde gördüklerinizi karar ya da açık konu olarak kaydedin.',
   );
 
   // 7. Birimler arası iş birliği
@@ -475,6 +593,27 @@ GelisimDegerlendirme gelisimDegerlendir({
     'Bir iyileştirme seçin (örneğin süt fiyat dökümü ya da sürü yenileme) ve rakamlı öneri olarak üst yönetime götürün.',
   );
 
+  // Uzman görüşü ve dış ilişkiler
+  final uzman90 = say('Uzman görüşü', 90), paydas90 = say('Paydaş görüşmesi', 90);
+  final uyarilar = kritik == null ? const <KGosterge>[] : kritik.gostergeler.where((x) => x.durum == KDurum.uyari).toList();
+  bool uzmanVar(String g) => tur('Uzman görüşü').any((k) => son(k, 60) && k.alan('Gösterge') == g);
+  final uzmanli = uyarilar.where((g) => uzmanVar(g.ad)).length;
+  final uo = uyarilar.isEmpty ? null : uzmanli / uyarilar.length;
+  final sayimD = uzman90 >= 3 && paydas90 >= 1 ? Duzey.guclu : uzman90 >= 2 ? Duzey.iyi : uzman90 + paydas90 >= 1 ? Duzey.gelisiyor : Duzey.zayif;
+  ekle(
+    'Uzman görüşü ve dış ilişkiler',
+    uo == null ? sayimD : _ort([sayimD, uo >= 0.8 ? Duzey.guclu : uo >= 0.5 ? Duzey.iyi : uo > 0 ? Duzey.gelisiyor : Duzey.zayif]),
+    [
+      ('Uzman görüşü (son 90 gün)', '$uzman90'),
+      ('Uyarıdaki göstergede uzman görüşü (60 gün)', uyarilar.isEmpty ? 'Uyarı yok' : '$uzmanli / ${uyarilar.length}'),
+      ('Dış paydaş görüşmesi (son 90 gün)', '$paydas90'),
+    ],
+    'Önemli konularda kararı uzman görüşüne dayandırmak esastır: uyarıdaki her gösterge için 60 gün içinde ilgili uzmandan görüş alınması ve üç ayda en az üç uzman, bir dış paydaş görüşmesi güçlü sayılır.',
+    uyarilar.isNotEmpty && uzmanli < uyarilar.length
+        ? 'Uyarıdaki göstergelerden ${uyarilar.length - uzmanli} tanesinde uzman görüşü yok; Yönlendirme sekmesinde hangi uzmana danışılacağı yazılıdır.'
+        : 'Ayda bir sektör ziyareti, tedarikçi ya da araştırma kurumuyla görüşme planlayın.',
+  );
+
   // 11. Personel memnuniyeti
   final a8 = anket?.soru(anketSorulari[7]), a6 = anket?.soru(anketSorulari[5]);
   ekle(
@@ -488,7 +627,6 @@ GelisimDegerlendirme gelisimDegerlendir({
   );
 
   // 12. Üst yönetime raporlama
-  final buPzt = gun.subtract(Duration(days: gun.weekday - 1));
   final sekizHafta = buPzt.subtract(const Duration(days: 56));
   final raporHaftalari = {
     for (final r in haftalikRaporlar)
@@ -548,6 +686,12 @@ GelisimDegerlendirme gelisimDegerlendir({
             '${g.deger} (${g.alt}). ${ilgili ? 'Açık konu olarak kayıtlı; ' : ''}bu konuda bir karar alıp "Karar" olarak kaydedin ve takip tarihi verin.'));
       }
     }
+    for (final g in uyarilar) {
+      final u = _gostergeUzman[g.ad];
+      if (u != null && !uzmanVar(g.ad)) {
+        o.add(GelisimOneri(2, '${g.ad}: uzman görüşü alın', '$u ile ${g.ad.toLowerCase()} konusunu rakamlarıyla değerlendirin; görüşmeyi "Uzman görüşü" olarak ilgili göstergeyi seçerek kaydedin.'));
+      }
+    }
     final hedefli = kritik.gostergeler.where((x) => x.hedef != null).length;
     if (hedefli < 5) {
       o.add(GelisimOneri(1, 'Göstergelere hedef koyun',
@@ -598,7 +742,36 @@ GelisimDegerlendirme gelisimDegerlendir({
     gruplar.add(GrupAnalizi(g, olumlu, gel.length, [for (final e in one) (e.key, e.value)], etk, oneriler));
   }
 
+  // Haftalık rutin
+  final koordlar = [
+    ...tur('Koordinasyon toplantısı'),
+    ...tur('Ekip toplantısı').where((k) => k.konu.toLowerCase().contains('koordinasyon')),
+  ].where((k) => k.tarih != null).toList()
+    ..sort((a, b) => a.tarih!.compareTo(b.tarih!));
+  final buHaftaKoord = koordlar.any((k) => !k.tarih!.isBefore(buPzt));
+  final sonKoord = koordlar.where((k) => k.tarih!.isBefore(buPzt)).lastOrNull;
+  final koordBekleniyor = sonKoord == null ? null : buPzt.difference(sonKoord.tarih!).inDays >= 10;
+  final raporBuHafta = haftalikRaporlar.any((r) => r.olusturma != null && !r.olusturma!.isBefore(buPzt));
+  final rutin = <RutinMadde>[
+    for (final (i, (c, b)) in birimler.indexed) RutinMadde('$c – $b ziyareti', buHafta.contains(i), ''),
+    RutinMadde('Haftalık faaliyet raporu (Pazartesi)', haftalikRaporlar.isEmpty ? null : raporBuHafta,
+        haftalikRaporlar.isEmpty ? 'Rapor dosyaları okunamadı' : (raporBuHafta ? 'Drive\'da bu haftanın dosyası var' : 'Bu haftanın dosyası bulunamadı')),
+    RutinMadde(
+        'Çiftlikler koordinasyon toplantısı (Çarşamba)',
+        buHaftaKoord ? true : koordBekleniyor == true ? false : null,
+        buHaftaKoord
+            ? 'Kaydedildi'
+            : sonKoord == null
+                ? 'Önceki toplantı kayıtlı değil; iki haftalık düzen ilk kayıttan sonra izlenir'
+                : koordBekleniyor!
+                    ? 'Bu hafta bekleniyor (önceki: ${_t(sonKoord.tarih!)})'
+                    : 'Gelecek hafta (önceki: ${_t(sonKoord.tarih!)})'),
+    if (ekili.isNotEmpty)
+      RutinMadde('Sezon parsel kontrolü', kontrolEdilen == ekili.length, '$kontrolEdilen / ${ekili.length} ekili parsel kontrol edildi'),
+  ];
+
   return GelisimDegerlendirme(
+    rutin: rutin,
     genel: _ort(b.map((x) => x.duzey)),
     boyutlar: b,
     teknik: o,

@@ -10,6 +10,7 @@ import '../veri/kritik.dart';
 import '../veri/model.dart';
 import '../veri/ozel.dart';
 import '../veri/sureme.dart';
+import '../veri/tarla.dart';
 import 'bilesenler.dart';
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
@@ -25,9 +26,35 @@ class GelisimEkran extends StatefulWidget {
 
 class _GelisimEkranState extends State<GelisimEkran> {
   late Future<(OzelVeri, KritikSonuc?)> _f = _yukle();
+  SahaKapsami? _saha;
+  List<String> _gostergeler = const [];
+
+  /// Tarla haritasından içinde bulunulan sezonun ekili parselleri (ekim dışı alanlar hariç).
+  Future<SahaKapsami?> _sahaYukle(RaporVerisi v) async {
+    try {
+      final paket = await TarlaSezonu.yukle();
+      final l = tarlaSezonlari(paket, VeriDeposu.ben.sezonParselleri(v),
+          sinirlar: VeriDeposu.ben.parselSinirleri(v), ekSezonlar: VeriDeposu.ben.tarlaEkSezonlari(v), adlar: v.parselAdi);
+      final ad = tarimSezonu(DateTime.now());
+      final s = l.where((x) => x.sezon == ad).firstOrNull;
+      if (s == null) return SahaKapsami(ad, const {});
+      final m = <String, List<String>>{};
+      for (final c in s.ciftlikler) {
+        final p = [
+          for (final x in c.parseller)
+            if (!x.girilmedi && x.urunler.isNotEmpty && x.urunler.any((u) => !ekimDisi(u.$1))) x.ad,
+        ];
+        if (p.isNotEmpty) m[c.ad] = p;
+      }
+      return SahaKapsami(ad, m);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<(OzelVeri, KritikSonuc?)> _yukle() async {
     final ozel = await VeriDeposu.ben.ozelGetir();
+    _saha = await _sahaYukle(VeriDeposu.ben.veri ?? widget.veri);
     KritikSonuc? k;
     try {
       final v = VeriDeposu.ben.veri ?? widget.veri;
@@ -45,6 +72,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
         mt: maliyetTakipVerisi(),
       );
     } catch (_) {}
+    _gostergeler = [for (final g in k?.gostergeler ?? const <KGosterge>[]) g.ad];
     return (ozel, k);
   }
 
@@ -56,7 +84,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => _KayitFormu(tur: tur),
+      builder: (_) => _KayitFormu(tur: tur, saha: _saha, gostergeler: _gostergeler),
     );
     if (tamam == true && mounted) {
       bildir(context, 'Kaydedildi.');
@@ -123,7 +151,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
               if (snap.hasError) return HataGovde(mesaj: '${snap.error}', yenile: _yenile);
               final (ozel, kritik) = snap.data!;
               final d = gelisimDegerlendir(
-                  kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now(), anket: ozel.anket, haftalikRaporlar: ozel.haftalikRapor);
+                  kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now(), anket: ozel.anket, haftalikRaporlar: ozel.haftalikRapor, saha: _saha);
               return TabBarView(children: [
                 _Durum(d, anketKur: _anketKur),
                 _Yonlendirme(d),
@@ -210,6 +238,30 @@ class _Durum extends StatelessWidget {
                 style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
           ]),
         ),
+        const Text('Bu haftanın rutini', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const SizedBox(height: 6),
+        _Kart(
+          child: Column(children: [
+            for (final r in d.rutin)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(r.tamam == true ? Icons.check_circle : r.tamam == false ? Icons.radio_button_unchecked : Icons.remove_circle_outline,
+                      size: 20, color: r.tamam == true ? Renk.yesil : r.tamam == false ? Renk.amber : Renk.soluk),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(r.baslik, style: const TextStyle(fontSize: 13.5)),
+                      if (r.aciklama.isNotEmpty) Text(r.aciklama, style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+                    ]),
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 4),
+        const Text('Liderlik boyutları', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const SizedBox(height: 6),
         for (final x in d.boyutlar) _BoyutKart(x),
         const SizedBox(height: 4),
         const Text('Ekip görüş anketi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -387,8 +439,10 @@ class _Kayitlar extends StatelessWidget {
 String _tarihMetin(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 class _KayitFormu extends StatefulWidget {
-  const _KayitFormu({this.tur = 'Karar'});
+  const _KayitFormu({this.tur = 'Karar', this.saha, this.gostergeler = const []});
   final String tur;
+  final SahaKapsami? saha;
+  final List<String> gostergeler;
   @override
   State<_KayitFormu> createState() => _KayitFormuState();
 }
@@ -405,6 +459,19 @@ class _KayitFormuState extends State<_KayitFormu> {
 
   bool get _oz => _tur == 'Öz değerlendirme';
   bool get _oe => _tur == 'Öz eleştiri';
+  bool get _cz => _tur == 'Çiftlik ziyareti';
+  bool get _tk => _tur == 'Tarla kontrolü';
+  bool get _uz => _tur == 'Uzman görüşü';
+  bool get _pd => _tur == 'Paydaş görüşmesi';
+  late final List<String> _ciftlikler = {
+    ...hayvancilikCiftlikleri,
+    ...(widget.saha?.parseller.keys ?? varsayilanTarimCiftlikleri),
+  }.toList();
+  late final List<String> _tarimCiftlikleri =
+      widget.saha != null && widget.saha!.parseller.isNotEmpty ? widget.saha!.parseller.keys.toList() : varsayilanTarimCiftlikleri;
+  late String _ciftlik = _ciftlikler.first, _tarla = _tarimCiftlikleri.first;
+  String _bolum = 'Her ikisi', _uzman = uzmanliklar.first, _paydas = paydaslar.first, _gosterge = '';
+  final Set<String> _parseller = {};
   bool get _gb => _tur == 'Alınan geri bildirim';
   bool get _etkilesim => !(_tur == 'Karar' || _tur == 'Açık konu' || _tur == 'Üst yönetime öneri' || _tur == 'Üst yönetim talebi' || _gb);
 
@@ -414,6 +481,10 @@ class _KayitFormuState extends State<_KayitFormu> {
     final simdi = DateTime.now();
     if (_oz && _konu.text.trim().isEmpty) _konu.text = 'Öz değerlendirme – ${_aylar[simdi.month - 1]} ${simdi.year}';
     if (_oe && _konu.text.trim().isEmpty) _konu.text = '$_grup · $_alan';
+    if (_cz && _konu.text.trim().isEmpty) _konu.text = '$_ciftlik · $_bolum';
+    if (_tk && _konu.text.trim().isEmpty) _konu.text = '$_tarla · ${_parseller.isEmpty ? 'genel kontrol' : '${_parseller.length} parsel'}';
+    if (_uz && _konu.text.trim().isEmpty) _konu.text = '$_uzman${_gosterge.isEmpty ? '' : ' · $_gosterge'}';
+    if (_pd && _konu.text.trim().isEmpty) _konu.text = _paydas;
     if (_konu.text.trim().isEmpty) {
       setState(() => _hata = 'Konuyu yazın.');
       return;
@@ -433,7 +504,15 @@ class _KayitFormuState extends State<_KayitFormu> {
             ? [for (final e in _puan.entries) '${e.key}=${e.value}'].join('; ')
             : _oe
                 ? 'Grup=$_grup; Yön=$_oeYon; Alan=$_alan'
-                : (_gb ? '$_kaynak · $_yon' : ''),
+                : _cz
+                    ? 'Çiftlik=$_ciftlik; Bölüm=$_bolum'
+                    : _tk
+                        ? 'Çiftlik=$_tarla; Parseller=${_parseller.join('|')}'
+                        : _uz
+                            ? 'Uzman=$_uzman; Gösterge=$_gosterge'
+                            : _pd
+                                ? 'Paydaş=$_paydas'
+                                : (_gb ? '$_kaynak · $_yon' : ''),
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -481,6 +560,87 @@ class _KayitFormuState extends State<_KayitFormu> {
                   ),
                 ),
               ]),
+              const SizedBox(height: 10),
+            ],
+            if (_cz) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _ciftlik,
+                decoration: const InputDecoration(labelText: 'İşletme', border: OutlineInputBorder()),
+                items: [for (final c in _ciftlikler) DropdownMenuItem(value: c, child: Text(c))],
+                onChanged: (v) => setState(() => _ciftlik = v ?? _ciftlik),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<String>(
+                segments: [for (final b in ziyaretBolumleri) ButtonSegment(value: b, label: Text(b))],
+                selected: {_bolum},
+                onSelectionChanged: (v) => setState(() => _bolum = v.first),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (_tk) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _tarla,
+                decoration: const InputDecoration(labelText: 'İşletme', border: OutlineInputBorder()),
+                items: [for (final c in _tarimCiftlikleri) DropdownMenuItem(value: c, child: Text(c))],
+                onChanged: (v) => setState(() {
+                  _tarla = v ?? _tarla;
+                  _parseller.clear();
+                }),
+              ),
+              const SizedBox(height: 8),
+              if ((widget.saha?.parseller[_tarla] ?? const []).isEmpty)
+                Text('${widget.saha?.sezon ?? 'Bu'} sezonu için tarla haritasında ekili parsel girilmemiş; kontrol genel olarak kaydedilir.',
+                    style: const TextStyle(fontSize: 12, color: Renk.soluk))
+              else ...[
+                Row(children: [
+                  Expanded(child: Text('Kontrol edilen parseller (${_parseller.length})', style: const TextStyle(fontSize: 12.5, color: Renk.soluk))),
+                  TextButton(
+                      onPressed: () => setState(() => _parseller.length == widget.saha!.parseller[_tarla]!.length
+                          ? _parseller.clear()
+                          : _parseller.addAll(widget.saha!.parseller[_tarla]!)),
+                      child: const Text('Tümü')),
+                ]),
+                Wrap(spacing: 6, runSpacing: 2, children: [
+                  for (final p in widget.saha!.parseller[_tarla]!)
+                    FilterChip(
+                      label: Text(p),
+                      selected: _parseller.contains(p),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (x) => setState(() => x ? _parseller.add(p) : _parseller.remove(p)),
+                    ),
+                ]),
+              ],
+              const SizedBox(height: 10),
+            ],
+            if (_uz) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _uzman,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Uzmanlık alanı', border: OutlineInputBorder()),
+                items: [for (final u in uzmanliklar) DropdownMenuItem(value: u, child: Text(u))],
+                onChanged: (v) => setState(() => _uzman = v ?? _uzman),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _gosterge,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'İlgili gösterge', border: OutlineInputBorder()),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Genel / diğer')),
+                  for (final g in widget.gostergeler) DropdownMenuItem(value: g, child: Text(g)),
+                ],
+                onChanged: (v) => setState(() => _gosterge = v ?? ''),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (_pd) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _paydas,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Paydaş türü', border: OutlineInputBorder()),
+                items: [for (final p in paydaslar) DropdownMenuItem(value: p, child: Text(p))],
+                onChanged: (v) => setState(() => _paydas = v ?? _paydas),
+              ),
               const SizedBox(height: 10),
             ],
             if (_oe) ...[
@@ -544,6 +704,10 @@ class _KayitFormuState extends State<_KayitFormu> {
                       ? 'Notunuz (isteğe bağlı)'
                       : _oe
                           ? 'Kendi davranışınız: ne yaptınız, bundan sonra ne yapacaksınız'
+                          : _cz || _tk
+                              ? 'Gözlem ve tespitler (rakamlarıyla)'
+                              : _uz
+                                  ? 'Alınan görüş ve uygulanacak öneri'
                           : _gb ? 'Ne yapacaksınız / ne yaptınız' : 'Açıklama (rakamlarıyla)',
                   border: const OutlineInputBorder()),
             ),
@@ -564,6 +728,8 @@ class _KayitFormuState extends State<_KayitFormu> {
             Text(
                 _oe
                     ? 'KVKK: kişi adı yazmayın ve karşı tarafı değerlendirmeyin; yalnızca kendi davranışınızı yazın.'
+                    : _uz || _pd
+                    ? 'KVKK: görüşülen kişinin adını ve iletişim bilgisini yazmayın; yalnızca uzmanlık alanını ve konuyu yazın.'
                     : _gb
                     ? 'KVKK: geri bildirimi verenin adını ve söylediği sözü yazmayın; yalnızca konuyu ve sizin aksiyonunuzu yazın.'
                     : 'KVKK: kişi adı yazmayın; konuyu ve sonucu süreç olarak yazın.',

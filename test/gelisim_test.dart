@@ -18,6 +18,7 @@ void main() {
     expect(b(d, 'Personel memnuniyeti').duzey, Duzey.veriYok);
     expect(d.teknik.first.baslik, contains('Mastit'));
     expect(d.teknik.any((o) => o.baslik.contains('hedef')), isTrue);
+    expect(d.teknik.any((o) => o.baslik == 'Mastit: uzman görüşü alın'), isTrue);
     expect(d.gruplar.length, 4);
   });
 
@@ -38,7 +39,6 @@ void main() {
     expect(d.teknik.any((o) => o.baslik.startsWith('Mastit')), isFalse);
     expect(d.teknik.any((o) => o.baslik.contains('Düve tohumlama takvimi')), isTrue);
     expect(b(d, 'Tarla kontrolleri').duzey, Duzey.iyi);
-    expect(b(d, 'Çiftlik ziyaretleri').duzey, Duzey.gelisiyor); // eski "Saha ziyareti" sayılır
     expect(b(d, 'Ekip çalışması').duzey, Duzey.guclu);
     expect(b(d, 'Dikkat ve özen').duzey, Duzey.gelisiyor);
     expect(d.haftalikRaporSayisi, 6);
@@ -87,5 +87,31 @@ void main() {
     expect(b(d, 'İletişim ve samimiyet').duzey, Duzey.iyi);
     expect(b(d, 'Öz gelişim').oz, 4);
     expect(b(d, 'Çiftlik ziyaretleri').oz, 5); // eski ad eşleşir
+  });
+
+  test('haftalık çiftlik turu, sezon parsel kapsamı ve uzman görüşü', () {
+    const saha = SahaKapsami('2029-2030', {'Aslım': ['P1', 'P2'], 'Taşağıl': ['P3']});
+    GelisimKaydi z(DateTime t, String c, String bolum) =>
+        GelisimKaydi(tarih: t, tur: 'Çiftlik ziyareti', konu: c, durum: 'Tamamlandı', etiket: 'Çiftlik=$c; Bölüm=$bolum');
+    final kayitlar = [
+      for (final p in [DateTime(2030, 6, 10), DateTime(2030, 6, 3), DateTime(2030, 5, 27), DateTime(2030, 5, 20)]) ...[
+        z(p, 'Şekersüt', 'Her ikisi'),
+        z(p.add(const Duration(days: 1)), 'Pan-Gev', 'Hayvancılık'),
+        z(p.add(const Duration(days: 2)), 'Aslım', 'Tarım'),
+      ],
+      z(DateTime(2030, 6, 18), 'Şekersüt', 'Her ikisi'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 1), tur: 'Tarla kontrolü', konu: 'Aslım', durum: 'Tamamlandı', etiket: 'Çiftlik=Aslım; Parseller=P1|P2'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 10), tur: 'Uzman görüşü', konu: 'Veteriner', durum: 'Tamamlandı', etiket: 'Uzman=Veteriner hekim; Gösterge=Mastit'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 5), tur: 'Koordinasyon toplantısı', konu: 'Koordinasyon', durum: 'Tamamlandı'),
+    ];
+    final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun, saha: saha);
+    expect(b(d, 'Çiftlik ziyaretleri').duzey, Duzey.iyi); // 4 birimin 3'ü her hafta
+    expect(b(d, 'Çiftlik ziyaretleri').olcumler.first.$2, '1 / 4');
+    expect(b(d, 'Tarla kontrolleri').duzey, Duzey.iyi); // 2 / 3 parsel
+    expect(b(d, 'Uzman görüşü ve dış ilişkiler').duzey, Duzey.iyi);
+    expect(d.teknik.any((o) => o.baslik == 'Mastit: uzman görüşü alın'), isFalse);
+    expect(d.rutin.where((r) => r.baslik.endsWith('ziyareti')).length, 4);
+    expect(d.rutin.firstWhere((r) => r.baslik.startsWith('Çiftlikler koordinasyon')).tamam, isFalse); // 12 gün önce
+    expect(d.rutin.last.aciklama, '2 / 3 ekili parsel kontrol edildi');
   });
 }

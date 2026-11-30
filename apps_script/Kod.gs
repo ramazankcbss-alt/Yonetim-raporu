@@ -485,7 +485,7 @@ function gelisimSayfasi_(ss) {
 function gelisimYaz_(ss, govde, bugun) {
   var sh = gelisimSayfasi_(ss);
   var turler = ['Karar', 'Açık konu', 'Üst yönetime öneri', 'Üst yönetim toplantısı', 'Üst yönetim talebi', 'Koordinasyon toplantısı',
-    'Ekip toplantısı', 'Çiftlik ziyareti', 'Saha ziyareti', 'Tarla kontrolü', 'Diğer birim ziyareti', 'Yetki devri', 'Takdir / geri bildirim',
+    'Ekip toplantısı', 'Çiftlik ziyareti', 'Saha ziyareti', 'Tarla kontrolü', 'Diğer birim ziyareti', 'Uzman görüşü', 'Paydaş görüşmesi', 'Yetki devri', 'Takdir / geri bildirim',
     'İş geliştirme / iyileştirme', 'Eğitim / gelişim', 'Alınan geri bildirim', 'Öz eleştiri', 'Öz değerlendirme'];
   var durumlar = ['Açık', 'Uygulanıyor', 'Tamamlandı', 'Sonuç alındı', 'Onaylandı', 'Reddedildi', 'İptal'];
   if (govde.tur === 'gelisimEkle') {
