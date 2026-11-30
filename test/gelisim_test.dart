@@ -105,12 +105,12 @@ void main() {
       GelisimKaydi(tarih: DateTime(2030, 6, 5), tur: 'Koordinasyon toplantısı', konu: 'Koordinasyon', durum: 'Tamamlandı'),
     ];
     final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun, saha: saha);
-    expect(b(d, 'Çiftlik ziyaretleri').duzey, Duzey.iyi); // 4 birimin 3'ü her hafta
-    expect(b(d, 'Çiftlik ziyaretleri').olcumler.first.$2, '1 / 4');
+    expect(b(d, 'Çiftlik ziyaretleri').duzey, Duzey.gelisiyor); // 6 birimin 3'ü her hafta
+    expect(b(d, 'Çiftlik ziyaretleri').olcumler.first.$2, '1 / 6');
     expect(b(d, 'Tarla kontrolleri').duzey, Duzey.iyi); // 2 / 3 parsel
     expect(b(d, 'Uzman görüşü ve dış ilişkiler').duzey, Duzey.iyi);
     expect(d.teknik.any((o) => o.baslik == 'Mastit: uzman görüşü alın'), isFalse);
-    expect(d.rutin.where((r) => r.baslik.endsWith('ziyareti')).length, 4);
+    expect(d.rutin.where((r) => r.baslik.endsWith('ziyareti')).length, 6);
     expect(d.rutin.firstWhere((r) => r.baslik.startsWith('Çiftlikler koordinasyon')).tamam, isFalse); // 12 gün önce
     expect(d.rutin.last.aciklama, '2 / 3 ekili parsel kontrol edildi');
   });

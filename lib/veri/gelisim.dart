@@ -66,7 +66,7 @@ const boyutlar = [
 ];
 
 /// Hayvancılık işletmeleri (haftalık ziyaret kapsamı).
-const hayvancilikCiftlikleri = ['Şekersüt', 'Pan-Gev'];
+const hayvancilikCiftlikleri = ['Şekersüt', 'Pan-Gev', 'Taşağıl', 'Aslım'];
 
 /// Tarla haritasında sezon bilgisi yoksa kullanılan tarım işletmeleri.
 const varsayilanTarimCiftlikleri = ['Şekersüt', 'Aslım', 'Taşağıl', 'Fidanlık'];
