@@ -24,7 +24,7 @@ class TakipGirisi {
     String m(int i) => i < v.length ? '${v[i] ?? ''}'.trim() : '';
     if (m(2).isEmpty) return null;
     return TakipGirisi(
-        tarih: tarihOku(v.isNotEmpty ? v[0] : null),
+        tarih: tarihEsnek(v.isNotEmpty ? v[0] : null),
         ciftlik: m(1),
         gosterge: m(2),
         deger: v.length > 3 ? sayiOku(v[3]) : null,
