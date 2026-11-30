@@ -740,8 +740,8 @@ bool cokYillik(String urun) => cokYillikUrunler.contains(urunAnahtari(urun));
   return (n, o == null);
 }
 
-/// KMZ sezonunda haritadan yapılan bölme / ayırma çizgisi kayıtları (aynı sezon için)
-/// KMZ parselinin üzerine uygulanır; kaydı olmayan parsel KMZ'deki gibi kalır.
+/// KMZ sezonunda haritadan yapılan girişler (ürün, dekar, tohum, bölme / ayırma çizgisi; aynı sezon için)
+/// KMZ parselinin üzerine uygulanır ve tüm uygulamada geçerlidir; kaydı olmayan parsel KMZ'deki gibi kalır.
 TarlaSezonu kmzUzerine(TarlaSezonu kmz, List<SezonParsel> l, {TarlaSezonu? onceki}) {
   return TarlaSezonu(
     sezon: kmz.sezon,
@@ -754,10 +754,15 @@ TarlaSezonu kmzUzerine(TarlaSezonu kmz, List<SezonParsel> l, {TarlaSezonu? oncek
       for (final c in kmz.ciftlikler)
         TarlaCiftlik(ad: c.ad, tesis: c.tesis, notlar: c.notlar, gorseller: c.gorseller, parseller: [
           for (final p in c.parseller)
-            if (parselGirisi(l, kmz.sezon, c.ad, p.ad) case final g? when ParselIcerik.oku(g.urun).bolunmus || p.girilmedi)
+            if (parselGirisi(l, kmz.sezon, c.ad, p.ad) case final g?)
               () {
                 final y = _girisParseli(p, g, const []);
-                return TarlaParsel(ad: p.ad, tip: p.girilmedi ? y.tip : p.tip, urunler: y.urunler, beyan: p.beyan ?? y.beyan, olculen: p.olculen,
+                // Dekarı girilmemiş tek ürün kaydında haritadaki (KMZ) alan korunur.
+                final kmzAlan = p.urunler.fold<double>(0, (a, u) => a + u.$2);
+                final urunler = y.urunler.length == 1 && y.urunler.first.$2 == 0 && ParselIcerik.oku(g.urun).birlesik == null
+                    ? [(y.urunler.first.$1, kmzAlan > 0 ? kmzAlan : (p.beyan ?? 0))]
+                    : y.urunler;
+                return TarlaParsel(ad: p.ad, tip: p.girilmedi ? y.tip : p.tip, urunler: urunler, beyan: y.beyan ?? p.beyan, olculen: p.olculen,
                     etiket: p.etiket, not: p.not, koord: p.koord, bolme: y.bolme, baglar: y.baglar, cesitler: y.cesitler,
                     bolgeler: y.bolgeler);
               }()

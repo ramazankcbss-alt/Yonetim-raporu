@@ -1,0 +1,35 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/veri/model.dart';
+import 'package:yonetim_raporu/veri/tarla.dart';
+
+// Sentetik veri: haritada yapılan dekar / tohum düzeltmesi o sezonun parselinde geçerlidir.
+void main() {
+  const kare = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)];
+  final kmz = TarlaSezonu(sezon: '2025-2026', kaynak: 'KMZ', tarih: '', ciftlikler: [
+    TarlaCiftlik(ad: 'Örnek', parseller: [
+      TarlaParsel(ad: 'A', tip: 'ekili', urunler: const [('Şeker pancarı', 300)], koord: kare),
+      TarlaParsel(ad: 'B', tip: 'ekili', urunler: const [('Arpa', 120)], koord: kare),
+    ]),
+  ]);
+
+  test('dekar ve tohum düzeltmesi KMZ parseline uygulanır', () {
+    final s = kmzUzerine(kmz, const [
+      SezonParsel(sezon: '2025-2026', ciftlik: 'Örnek', parsel: 'A', urun: 'Şeker pancarı#Örnek tohum', alan: 230, durum: 'Aktif'),
+      SezonParsel(sezon: '2026-2027', ciftlik: 'Örnek', parsel: 'B', urun: 'Buğday', alan: 50, durum: 'Aktif'),
+    ]);
+    final c = s.ciftlikler.first;
+    expect(c.parseller[0].urunler, [('Şeker pancarı', 230.0)]);
+    expect(c.parseller[0].cesit(0), 'Örnek tohum');
+    expect(c.parseller[0].urunYazi, contains('230 da'));
+    // Başka sezonun kaydı bu haritayı değiştirmez.
+    expect(c.parseller[1].urunler, [('Arpa', 120.0)]);
+    expect(c.urunToplami.values.fold<double>(0, (a, b) => a + b), 350);
+  });
+
+  test('dekarı girilmemiş ürün düzeltmesinde haritadaki alan korunur', () {
+    final s = kmzUzerine(kmz, const [
+      SezonParsel(sezon: '2025-2026', ciftlik: 'Örnek', parsel: 'B', urun: 'Buğday', durum: 'Aktif'),
+    ]);
+    expect(s.ciftlikler.first.parseller[1].urunler, [('Buğday', 120.0)]);
+  });
+}
