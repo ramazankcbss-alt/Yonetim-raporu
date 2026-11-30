@@ -280,7 +280,8 @@ List<NedenBolumu> sutMaliyetNedenleri({
         .toList();
     double dL(BirimAy x) => (x.bilesen['Direkt işçilik'] ?? 0) / x.miktar;
     final direkt = dL(b), direktOrt = once.isEmpty ? null : once.fold(0.0, (s, x) => s + dL(x)) / once.length;
-    final ledgerSabit = ort > 0 && (top / ort - 1).abs() <= 0.05;
+    // Muhasebedeki personel gideri artmamışken (±%5 içinde ya da azalmış) rapordaki direkt işçilik belirgin artmışsa dağıtım farkıdır.
+    final ledgerSabit = ort > 0 && top <= ort * 1.05;
     final dagitim = ledgerSabit && direktOrt != null && direkt - direktOrt > 0.3;
     out.add(NedenBolumu(
       'İşçilik',
@@ -294,7 +295,7 @@ List<NedenBolumu> sutMaliyetNedenleri({
               yon: e.value.$1 > e.value.$2 ? 1 : -1),
       ],
       olasi: dagitim,
-      not: '${dagitim ? 'Muhasebedeki personel gideri değişmediği hâlde rapor işçiliğin daha büyük kısmını direkt işçilik olarak dağıtmış; olası dağıtım farkı. ' : ''}'
+      not: '${dagitim ? 'Muhasebedeki personel gideri ${top < ort * 0.95 ? 'azaldığı' : 'değişmediği'} hâlde rapor işçiliğin daha büyük kısmını direkt işçilik olarak dağıtmış; olası dağıtım farkı. ' : ''}'
           'Kişi bazında bilgi gösterilmez.',
     ));
   }

@@ -69,4 +69,19 @@ void main() {
     expect(ge.tur, NedenTuru.gercek);
     expect(ge.not, contains('3,0 kat'));
   });
+
+  test('personel gideri azalmışken direkt işçilik artışı da dağıtım farkı; personel taşıma araç bölümünde', () {
+    final gider = <CrGider>[
+      for (var a = 1; a <= 3; a++) ...[
+        CrGider(2026, a, '1613', '2.İşçi Ücret ve Giderleri', '', a == 3 ? 850 : 1000),
+        CrGider(2026, a, '1613', '2.İşçi Ücret ve Giderleri', '7303033010 PERSONEL TAŞIMA GİDERLERİ', a == 3 ? 200 : 100),
+      ],
+    ];
+    final l = sutMaliyetNedenleri(c: c, yil: 2026, ay: 3, muhasebe: muhasebe, suru: suru, mt: mt, tam: CiftlikRaporTam(gider: gider));
+    final is_ = l.firstWhere((b) => b.baslik == 'İşçilik');
+    expect(is_.tur, NedenTuru.dagitimFarki);
+    expect(is_.not, contains('azaldığı'));
+    final ar = l.firstWhere((b) => b.baslik == 'Araç kaynaklı');
+    expect(ar.satirlar.first.etiket, contains('taşıma'));
+  });
 }
