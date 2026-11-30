@@ -182,7 +182,7 @@ function tarlaSezon_(g) {
     PropertiesService.getScriptProperties().setProperty('TARLA_SEZONLARI', JSON.stringify(l));
     return { ok: true, mesaj: sezon + ' sezonu açıldı.', tarlaSezonlari: l };
   }
-  var kayit = basitOku_('Sezon_Parselleri', 7, 'Europe/Istanbul').some(function (r) { return String(r[0]) === sezon; });
+  var kayit = sezonParselOku_('Europe/Istanbul').some(function (r) { return String(r[0]) === sezon; });
   if (kayit) return { ok: false, hata: sezon + ' sezonunda parsel kaydı var; sezon kaldırılamaz.' };
   l = l.filter(function (x) { return x !== sezon; });
   PropertiesService.getScriptProperties().setProperty('TARLA_SEZONLARI', JSON.stringify(l));
@@ -204,7 +204,7 @@ function tarlaPanelVeri(anahtar) {
   var menuler = paylasimMenuleri_(pay), tarla = menuler.indexOf('tarla') >= 0;
   if (!tarla && menuler.indexOf('ziraat') < 0) ekim = [];
   return { ok: true, etiket: pay.etiket, yetki: pay.yetki, menuler: menuler, sezonParselSiniri: 400, tarlaSezonlari: tarla ? tarlaSezonlari_() : [],
-    sezonParsel: tarla ? basitOku_('Sezon_Parselleri', 7, tz) : [], parselSinir: tarla ? basitOku_('Parsel_Sınırları', 5, tz) : [],
+    sezonParsel: tarla ? sezonParselOku_(tz) : [], parselSinir: tarla ? basitOku_('Parsel_Sınırları', 5, tz) : [],
     ekim: ekim, ekimPlani: tarla ? (function () { try { return ekimPlaniOku_(); } catch (e) { return []; } })() : [],
     cks: tarla ? basitOku_('ÇKS_Parseller', 10, tz) : [], dosyalar: tarla ? uygulamaDosyalari_(TARLA_DOSYALARI_) : {} };
 }
@@ -266,7 +266,7 @@ function tarlaPanelKaydet(anahtar, g) {
     if (!r.ok) break;
   }
   var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
-  r.sezonParsel = basitOku_('Sezon_Parselleri', 7, tz);
+  r.sezonParsel = sezonParselOku_(tz);
   r.parselSinir = basitOku_('Parsel_Sınırları', 5, tz);
   r.tarlaSezonlari = tarlaSezonlari_();
   return r;
