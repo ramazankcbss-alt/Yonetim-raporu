@@ -236,12 +236,12 @@ List<String> planYillari(List<EkimPlanSatir> l) => ({for (final x in l) x.yil}.t
 /// Karşılaştırma satırı için geçerli (aktif) düzeltme.
 EkimDuzeltme? aktifDuzeltme(List<EkimDuzeltme> l, String sezon, String ciftlik, String urun) {
   EkimDuzeltme? d;
+  // Son kayıt geçerlidir: sonradan gelen "Geri alındı" kaydı önceki düzeltmeyi kaldırır.
   for (final x in l) {
-    if (x.aktif &&
-        (x.sezon.isEmpty || x.sezon == sezon) &&
+    if ((x.sezon.isEmpty || x.sezon == sezon) &&
         ciftlikAnahtari(x.ciftlik) == ciftlikAnahtari(ciftlik) &&
         (x.urun.contains(':') || urun.contains(':') ? x.urun == urun : urunAnahtari(x.urun) == urunAnahtari(urun))) {
-      d = x;
+      d = x.aktif ? x : null;
     }
   }
   return d;

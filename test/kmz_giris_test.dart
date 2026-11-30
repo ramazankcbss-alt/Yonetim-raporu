@@ -26,6 +26,13 @@ void main() {
     expect(c.urunToplami.values.fold<double>(0, (a, b) => a + b), 350);
   });
 
+  test('son düzeltme kaydı geçerli; geri alma kaydı düzeltmeyi kaldırır', () {
+    const d = EkimDuzeltme(sezon: '2025-2026', ciftlik: 'Örnek', urun: 'Arpa', secim: 'Excel doğru', deger: 10, durum: 'Aktif');
+    expect(aktifDuzeltme(const [d], '2025-2026', 'Örnek', 'Arpa')?.secim, 'Excel doğru');
+    const g = EkimDuzeltme(sezon: '2025-2026', ciftlik: 'Örnek', urun: 'Arpa', secim: '', durum: 'Geri alındı');
+    expect(aktifDuzeltme(const [d, g], '2025-2026', 'Örnek', 'Arpa'), isNull);
+  });
+
   test('üst üste çizim notu gösterilmez, diğer notlar kalır', () {
     expect(kmzNotuTemizle('Aynı yerde "Örnek" çizimi de var.'), '');
     expect(kmzNotuTemizle('İşaret "A", alan çizimleri "B" yazıyor (iki üst üste çizim).'), '');
