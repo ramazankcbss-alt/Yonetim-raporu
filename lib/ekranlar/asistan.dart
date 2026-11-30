@@ -18,6 +18,7 @@ import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
 import 'kritik.dart';
+import 'gelisim.dart';
 import 'gunce.dart';
 import 'kilit.dart';
 import 'mali.dart';
@@ -64,6 +65,16 @@ class AsistanEkran extends StatelessWidget {
             aciklama: 'Satılamayan süt, sağmal sayısı, mastit, üreme, rasyon, yem stoku, süt kalitesi; kayıtların çapraz kontrolü — size özel',
             renk: Renk.kirmizi,
             ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KritikEkran(veri: veri))),
+          ),
+        // Yönetici Gelişimi: yalnızca sahibine; PIN arkasında, paylaşılmaz.
+        if (VeriDeposu.ben.paylasim == null)
+          _Bolum(
+            ikon: Icons.trending_up_outlined,
+            baslik: 'Yönetici Gelişimi',
+            aciklama: 'Başarı durumunuz, eksikler, göz ardı edilenler, üst yönetim ve ekip ilişkileri, ilerleme ve öneriler — size özel',
+            renk: Renk.anaKoyu,
+            ac: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => KilitKapisi(baslik: 'Yönetici Gelişimi', child: GelisimEkran(veri: veri)))),
           ),
         if (VeriDeposu.ben.paylasim == null)
           ListenableBuilder(

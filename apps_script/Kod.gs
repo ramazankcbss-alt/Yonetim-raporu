@@ -147,6 +147,9 @@ var OZEL_SAYFALAR = {
   danismanlik: { ad: 'Danışmanlık', sutun: 6 },
   toplanti: { ad: 'Toplantı Notları', sutun: 7 },
   gunluk: { ad: 'Günlük', sutun: 4 },
+  // Yönetici Gelişimi (yalnızca sahibi): Tarih | Tür | Konu | Açıklama | Takip tarihi | Durum | Sonuç
+  // KVKK: kişi adı yazılmaz; üst yönetim ve ekip ilişkileri yalnızca etkileşim türü ve sonucu olarak tutulur.
+  gelisim: { ad: 'Yönetici Gelişimi', sutun: 7 },
   // Kişi bazlı olaylar: Tarih, Kişi, Tür, Konu, Açıklama, Durum
   // (Olumsuz/Olumlu), Düzeltilme tarihi, Kaynak, Kimlik
   kisiOlaylari: { ad: 'Kişi_Olaylar', sutun: 9 }
@@ -427,6 +430,56 @@ function islerOku_(tz) {
     });
 }
 
+/** Yönetici Gelişimi sayfası yoksa başlık ve 30.11.2026 değerlendirmesindeki açık konularla oluşturur. */
+function gelisimSayfasi_(ss) {
+  var ad = OZEL_SAYFALAR.gelisim.ad, sh = ss.getSheetByName(ad);
+  if (sh) return sh;
+  sh = ss.insertSheet(ad);
+  var t = '30.11.2026';
+  sh.getRange(1, 1, 1, 7).setValues([['Tarih', 'Tür', 'Konu', 'Açıklama', 'Takip tarihi', 'Durum', 'Sonuç']]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  var l = [
+    ['Süt satış fiyatı farkı', 'Şekersüt sütü Pan-Gev\'den litre başına 2,26 ₺ düşük fiyatla satılıyor (Ocak–Eylül 2026; yaklaşık 6,6 mn ₺). Fiyat dökümü (baz fiyat, kalite primleri, kesintiler) istenmeli.', '07.12.2026'],
+    ['Sağmal sayısında düşüş', 'Şekersüt sağmal sayısı Ocak 2025\'te 521, 28.11.2026\'da 410. Sürü yenileme planı ve üst yönetime yatırım önerisi hazırlanmalı.', '31.12.2026'],
+    ['Uygun düvelerin tohumlanması', '28.11.2026 itibarıyla 52 düve tohumlanmayı bekliyor (1 Kasım: 14).', '14.12.2026'],
+    ['Mastit artışı', 'Kasım 2026\'da 81 vaka; Ocak–Ekim ortalaması 50. Süt analizi ve sağım hijyeni değerlendirilmeli.', '14.12.2026'],
+    ['Göstergelere hedef konması', 'Kritik Göstergeler\'de hedefi girilmiş gösterge yok; en az beş göstergeye hedef girilmeli.', '07.12.2026'],
+    ['Kayıt düzeninin kaynağında düzeltilmesi', 'Çiftlikler arası sevkler nakil tablosuna işlenmiyor; meme tüpü tüketiminde tedavi/kurutma ayrımı yok; Şekersüt sayımında yonca kalemi yok.', '31.12.2026'],
+    ['Pan-Gev mısır silajı stoku', 'Ekim sonu stoku yaklaşık 2,7 aylık tüketime yetiyor; takviye planı yapılmalı.', '15.12.2026'],
+    ['Aslım ve Pankent çiftliklerinin yeniden doldurulması', 'Belirlenen hedef bir aydır gündeme alınmadı.', '31.12.2026'],
+    ['Bekleyen çalışmalar: bütçe ve hedef, soğan maliyeti', 'Bütçe ve hedef bölümü ile soğan maliyet çalışması bekliyor.', '31.12.2026']
+  ].map(function (x) { return [t, 'Açık konu', x[0], x[1], x[2], 'Açık', '']; });
+  sh.getRange(2, 1, l.length, 7).setValues(l);
+  sh.getRange('A:A').setNumberFormat('@');
+  sh.getRange('E:E').setNumberFormat('@');
+  return sh;
+}
+
+/** Uygulamadan Yönetici Gelişimi kaydı ekler ya da durum/sonuç günceller (yalnızca sahibi). */
+function gelisimYaz_(ss, govde, bugun) {
+  var sh = gelisimSayfasi_(ss);
+  var turler = ['Karar', 'Açık konu', 'Üst yönetime öneri', 'Üst yönetim toplantısı', 'Ekip toplantısı', 'Saha ziyareti',
+    'Yetki devri', 'Takdir / geri bildirim', 'Eğitim / gelişim'];
+  var durumlar = ['Açık', 'Uygulanıyor', 'Tamamlandı', 'Sonuç alındı', 'Onaylandı', 'Reddedildi', 'İptal'];
+  if (govde.tur === 'gelisimEkle') {
+    if (turler.indexOf(govde.kayitTuru) < 0) return { ok: false, hata: 'Geçersiz kayıt türü.' };
+    if (!String(govde.konu || '').trim()) return { ok: false, hata: 'Konu boş olamaz.' };
+    var durum = durumlar.indexOf(govde.durum) >= 0 ? govde.durum : 'Açık';
+    sh.appendRow([govde.tarih || bugun, govde.kayitTuru, govde.konu, govde.aciklama || '', govde.takip || '', durum, govde.sonuc || '']);
+    return { ok: true, mesaj: 'Kaydedildi.' };
+  }
+  var no = parseInt(govde.satir, 10);
+  if (!(no >= 2) || no > sh.getLastRow()) return { ok: false, hata: 'Kayıt bulunamadı; listeyi yenileyip tekrar deneyin.' };
+  if (String(sh.getRange(no, 3).getValue()).trim() !== String(govde.eskiKonu || '').trim()) {
+    return { ok: false, hata: 'Tablo bu arada değişmiş; listeyi yenileyip tekrar deneyin.' };
+  }
+  if (govde.durum && durumlar.indexOf(govde.durum) < 0) return { ok: false, hata: 'Geçersiz durum.' };
+  if (govde.durum) sh.getRange(no, 6).setValue(govde.durum);
+  if (govde.sonuc !== undefined) sh.getRange(no, 7).setValue(govde.sonuc);
+  if (govde.takip !== undefined) sh.getRange(no, 5).setValue(govde.takip);
+  return { ok: true, mesaj: 'Güncellendi.' };
+}
+
 /** Özel dosyadaki bölümleri okur (Danışmanlık, Toplantı, Özel Notlar, Günlük). */
 function ozelTopla_() {
   var ss = SpreadsheetApp.openById(OZEL_DOSYA_ID);
@@ -458,6 +511,7 @@ function ozelTopla_() {
     danismanlik: [], // KVKK: Danışmanlık uygulamadan kaldırıldı
     toplanti: oku(OZEL_SAYFALAR.toplanti.ad, OZEL_SAYFALAR.toplanti.sutun),
     gunluk: oku(OZEL_SAYFALAR.gunluk.ad, OZEL_SAYFALAR.gunluk.sutun),
+    gelisim: (function () { try { gelisimSayfasi_(ss); return oku(OZEL_SAYFALAR.gelisim.ad, OZEL_SAYFALAR.gelisim.sutun, true); } catch (err) { return []; } })(),
     kisiOlaylari: [] // KVKK: kişi olayları uygulamadan kaldırıldı
   };
 }
@@ -497,6 +551,7 @@ function doPost(e) {
     var ss = SpreadsheetApp.openById(OZEL_DOSYA_ID);
     var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
     var bugun = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy');
+    if (govde.tur === 'gelisimEkle' || govde.tur === 'gelisimGuncelle') return json_(gelisimYaz_(ss, govde, bugun));
     function ekle(ad, satir) {
       var sh = ss.getSheetByName(ad);
       if (!sh) throw new Error(ad + ' sayfası bulunamadı.');

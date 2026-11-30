@@ -2,6 +2,7 @@
 // Danışmanlık, Toplantı Notları, Özel Notlar ve Günlük. Veri Apps Script'in
 // ?bolum=ozel ucundan gelir; cihazda diske yazılmaz, bellekte tutulur.
 
+import 'gelisim.dart';
 import 'model.dart' show tarihEsnek;
 
 String _m(Object? v) => (v ?? '').toString().trim();
@@ -209,6 +210,7 @@ class OzelVeri {
     this.toplanti = const [],
     this.gunce = const [],
     this.kisiOlaylari = const [],
+    this.gelisim = const [],
   });
 
   final List<OzelNot> ozelNotlar;
@@ -216,6 +218,9 @@ class OzelVeri {
   final List<ToplantiNotu> toplanti;
   final List<GunceGiris> gunce;
   final List<KisiOlayi> kisiOlaylari;
+
+  /// Yönetici Gelişimi kayıtları (karar, açık konu, üst yönetim ve ekip etkileşimleri).
+  final List<GelisimKaydi> gelisim;
 
   factory OzelVeri.json(Map<String, dynamic> j) {
     List<T> oku<T extends Object>(String alan, T? Function(Object?) f) =>
@@ -226,6 +231,7 @@ class OzelVeri {
       toplanti: oku('toplanti', ToplantiNotu.oku),
       gunce: oku('gunluk', GunceGiris.oku),
       kisiOlaylari: oku('kisiOlaylari', KisiOlayi.oku),
+      gelisim: oku('gelisim', GelisimKaydi.oku),
     );
   }
 }

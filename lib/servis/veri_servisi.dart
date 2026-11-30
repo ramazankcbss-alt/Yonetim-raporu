@@ -358,6 +358,15 @@ class VeriDeposu extends ChangeNotifier {
         'soru': soru,
       });
 
+  /// Yönetici Gelişimi: yeni kayıt (karar, açık konu, üst yönetim / ekip etkileşimi, saha ziyareti…).
+  /// KVKK: kişi adı gönderilmez.
+  Future<void> gelisimEkle({required String tur, required String konu, String aciklama = '', String takip = '', String durum = 'Açık'}) =>
+      _islem('gelisimEkle', {'kayitTuru': tur, 'konu': konu, 'aciklama': aciklama, 'takip': takip, 'durum': durum});
+
+  /// Yönetici Gelişimi: kaydın durumunu, sonucunu ve takip tarihini günceller. [eskiKonu] yanlış satırı değiştirmemek içindir.
+  Future<void> gelisimGuncelle(int satir, String eskiKonu, {required String durum, String sonuc = '', String takip = ''}) =>
+      _islem('gelisimGuncelle', {'satir': '$satir', 'eskiKonu': eskiKonu, 'durum': durum, 'sonuc': sonuc, 'takip': takip});
+
   /// Danışmanlık sorusunu tablodan siler.
   Future<void> danismaSil(int satir, String eskiSoru) =>
       _islem('danismanlikSil', {'satir': '$satir', 'eskiSoru': eskiSoru});
