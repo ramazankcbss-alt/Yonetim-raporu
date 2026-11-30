@@ -64,7 +64,7 @@ class TarlaParsel {
         beyan: (j['beyan'] as num?)?.toDouble(),
         olculen: (j['olculen'] as num?)?.toDouble(),
         etiket: j['etiket'] ?? '',
-        not: j['not_'] ?? '',
+        not: kmzNotuTemizle(j['not_'] ?? ''),
         koord: [for (final c in (j['koord'] as List? ?? [])) ((c[0] as num).toDouble(), (c[1] as num).toDouble())],
         cesitler: [for (final c in (j['cesitler'] as List? ?? [])) c as String?],
         bolgeler: [
@@ -804,3 +804,10 @@ String sezonExcelKaynak(TarlaSezonu s) => !s.giris
     : s.uretimYili == '2025'
         ? 'Tarımsal Faaliyet › ÇİFTLİK BAZINDA, 2025 yılı (Excel)'
         : '${s.uretimYili} Excel ekim planı';
+
+/// KMZ dosyasında aynı yere çizilmiş eski şekillerle ilgili notlar uyarı olarak gösterilmez
+/// (kullanıcı kararı, 30.11.2026); ürün cinsi çelişkisi gibi diğer notlar kalır.
+String kmzNotuTemizle(String not) {
+  if (RegExp(r'çizimi de var|üst üste çizim', caseSensitive: false).hasMatch(not)) return '';
+  return not;
+}
