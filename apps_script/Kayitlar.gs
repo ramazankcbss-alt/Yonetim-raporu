@@ -677,6 +677,9 @@ function spSayfa_() {
     sh.getRange(1, 1, 1, SP_BASLIK_.length).setValues([SP_BASLIK_]).setFontWeight('bold');
     if (satirlar.length) sh.getRange(2, 1, satirlar.length, SP_BASLIK_.length).setValues(satirlar);
     sh.setFrozenRows(1);
+    // Eski düzende F sütunu tarih biçimliydi; alan sayı, son değişiklik tarih olarak gösterilsin.
+    sh.getRange('F2:F').setNumberFormat('#,##0');
+    sh.getRange('G2:G').setNumberFormat('dd.mm.yyyy');
     return sh;
   } finally {
     kilit.releaseLock();
@@ -693,7 +696,9 @@ function sezonParselOku_(tz) {
     return String(r[0]).trim() !== '' && String(r[2]).trim() !== '' && String(r[3]).trim() !== '';
   }).map(function (r) {
     return [String(r[0]).trim(), String(r[1]).trim(), String(r[2]).trim(), spBirlestir_(r[3], r[4]),
-      r[5] === null ? '' : r[5], r[6] instanceof Date ? Utilities.formatDate(r[6], tz, 'dd.MM.yyyy') : String(r[6] || ''), 'Aktif'];
+      // Hücre yanlışlıkla tarih biçimli olsa da alan sayı olarak gider.
+      r[5] instanceof Date ? Math.round((r[5].getTime() - Date.UTC(1899, 11, 30)) / 864e5) : (r[5] === null ? '' : r[5]),
+      r[6] instanceof Date ? Utilities.formatDate(r[6], tz, 'dd.MM.yyyy') : String(r[6] || ''), 'Aktif'];
   });
 }
 
