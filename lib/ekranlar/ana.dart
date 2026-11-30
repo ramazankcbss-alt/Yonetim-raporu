@@ -34,7 +34,7 @@ class Kapi extends StatelessWidget {
           // Paylaşım linkiyle açıldıysa yalnızca paylaşımda açık menüler görünür.
           : VeriDeposu.ben.paylasimLinki
               ? const PaylasimKabugu(guncellemeKontrolu: !kIsWeb)
-              : const AnaEkran(),
+              : const AnaEkran(guncellemeKontrolu: !kIsWeb),
     );
   }
 }

@@ -186,6 +186,8 @@ function doGet(e) {
   if (p.panel === 'veteriner') return vetPanelAcik_() ? vetPanel_() : vetPanelKapali_();
   // Tarla Haritası web paneli: paylaşım linkiyle açılır (uygulama kurmadan).
   if (p.panel === 'tarla') return tarlaPanel_(p.anahtar, p.eski === '1');
+  // Sahibin bilgisayardan açtığı tam görünüm (yalnızca kendi hesabıyla).
+  if (p.panel === 'sahip') return sahipMi_() ? webSayfasi_('sahip', true) : json_({ ok: false, hata: 'Bu görünüm yalnızca uygulamanın sahibine açılır.' });
   var anahtar = PropertiesService.getScriptProperties().getProperty('ANAHTAR');
   if (!anahtar) {
     return json_({ ok: false, hata: 'Kurulum yapılmamış: Apps Script\'te "kurulum" fonksiyonunu çalıştırın.' });

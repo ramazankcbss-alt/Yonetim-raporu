@@ -41,6 +41,24 @@ function sirketKullanicisi_() {
   } catch (err) { return ''; }
 }
 
+/** Uygulamanın sahibi mi: sayfayı açan hesap, kodu çalıştıran hesapla aynı (sahibin kendi hesabı; test adresi /dev ya da
+ * "Ben olarak yürüt" dağıtımında sahibin kendisi). Başka kullanıcıda ve girişsiz erişimde her zaman false. */
+function sahipMi_() {
+  try {
+    var a = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+    var e = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+    return !!a && a === e;
+  } catch (err) { return false; }
+}
+
+/** Sahip için web köprüsü: uygulamadaki istekler sahibin anahtarıyla doGet / doPost'a aynen iletilir. */
+function sahipSunucu_(islem, govde) {
+  var k = PropertiesService.getScriptProperties().getProperty('ANAHTAR');
+  if (islem === 'veri') return doGet({ parameter: { anahtar: k, gun: '400' } }).getContent();
+  if (islem === 'ozel') return doGet({ parameter: { anahtar: k, bolum: 'ozel' } }).getContent();
+  return doPost({ parameter: { anahtar: k }, postData: { contents: String(govde || '{}') } }).getContent();
+}
+
 /** Erişim kaydı (madde 3): yalnızca paylaşımın son açılış zamanı ve açılış sayısı tutulur; kişi bilgisi tutulmaz. */
 function erisimKaydet_(pay) {
   var kilit = LockService.getScriptLock();
@@ -90,6 +108,8 @@ function webSurumAdresi_() {
 
 /** Paylaşım paneli: şirket hesabı zorunlu. Sayfa veri içermez; veri anahtarla google.script.run üzerinden gelir. */
 function tarlaPanel_(anahtar, eski) {
+  // Sahibi kendi hesabıyla açtıysa paylaşım aranmaz: uygulamanın tamamı açılır.
+  if (sahipMi_()) return webSayfasi_('sahip', true);
   function sayfa(icerik) {
     return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<div style="font-family:sans-serif;padding:24px;font-size:16px;line-height:1.5">' + icerik + '</div>')
@@ -109,18 +129,23 @@ function tarlaPanel_(anahtar, eski) {
       .setTitle('Tarım ve Hayvancılık').addMetaTag('viewport', 'width=device-width, initial-scale=1')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   }
+  return webSayfasi_(pay.anahtar, false);
+}
+
+/** Web sürümü sayfası. Sahip için YR_SAHIP tanımlanır ve köprü anahtarı "sahip" olur. */
+function webSayfasi_(anahtar, sahip) {
   // Web sürümünün en son sürüm adı (wN) depodaki küçük bir dosyadan tarayıcıda okunur; dosyalar o değişmez
   // sürümden jsDelivr üzerinden yüklenir. Böylece web sürümü güncellenince Apps Script'i yeniden dağıtmak gerekmez.
-  var yedekLink = paylasimAdresi_() + '?panel=tarla&anahtar=' + encodeURIComponent(pay.anahtar) + '&eski=1';
+  var yedekLink = sahip ? '' : paylasimAdresi_() + '?panel=tarla&anahtar=' + encodeURIComponent(anahtar) + '&eski=1';
   var html = '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><base target="_top">' +
     '<meta name="robots" content="noindex, nofollow"><title>Tarım ve Hayvancılık</title>' +
     '<style>html,body{margin:0;height:100%;background:#f8fafc;font-family:sans-serif}#yukl{padding:40px;text-align:center;color:#64748b}</style>' +
-    '<script>var YR_ANAHTAR=' + JSON.stringify(pay.anahtar) + ';' +
+    '<script>var YR_ANAHTAR=' + JSON.stringify(anahtar) + ';' + (sahip ? 'var YR_SAHIP=true;' : '') +
     'window.yrSunucu=function(islem,govde){return new Promise(function(ok,hata){google.script.run' +
     '.withSuccessHandler(function(r){ok(String(r));}).withFailureHandler(function(e){hata(e&&e.message?e.message:String(e));})' +
     '.paylasimSunucu(YR_ANAHTAR,String(islem),String(govde||""));});};' +
     'function yrYedek(){var y=document.getElementById("yukl");if(y)y.innerHTML=' +
-    JSON.stringify('Görünüm yüklenemedi. <a target="_top" href="' + yedekLink + '">Klasik görünümle açın</a>') + ';}' +
+    JSON.stringify(sahip ? 'Görünüm yüklenemedi. Sayfayı yenileyin.' : 'Görünüm yüklenemedi. <a target="_top" href="' + yedekLink + '">Klasik görünümle açın</a>') + ';}' +
     'setTimeout(function(){if(document.getElementById("yukl"))yrYedek();},40000);' +
     'fetch("https://raw.githubusercontent.com/' + WEB_DEPO_ + '/web-yayin/surum.txt",{cache:"no-store"})' +
     '.then(function(r){return r.ok?r.text():"";}).catch(function(){return "";}).then(function(t){' +
@@ -147,6 +172,10 @@ function yetkiVer() {
 /** google.script.run (web sürümü): veri ('veri') ya da paylaşım işlemi. Şirket hesabı ve açık paylaşım zorunlu.
  * Sonuç JSON metni olarak döner. */
 function paylasimSunucu(anahtar, islem, govde) {
+  if (anahtar === 'sahip') {
+    if (!sahipMi_()) return JSON.stringify({ ok: false, hata: 'Bu görünüm yalnızca uygulamanın sahibine açılır.' });
+    try { return sahipSunucu_(islem, govde); } catch (err) { return JSON.stringify({ ok: false, hata: 'İşlem yapılamadı: ' + err }); }
+  }
   if (!sirketKullanicisi_()) return JSON.stringify({ ok: false, hata: 'Bu panel yalnızca şirket hesabıyla açılır.' });
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return JSON.stringify({ ok: false, paylasimKapali: true, hata: 'Bu paylaşım kapatıldı.' });
