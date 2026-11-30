@@ -318,6 +318,10 @@ function veriTopla_(gun) {
     // Sürü hareketleri (çiftlik × ay sayılar) ve en yeni stok sayımı (not sütunları okunmaz)
     suruHareketleri: (function () { try { return suruHareketleriOku_(); } catch (err) { return null; } })(),
     stokSayimi: (function () { try { return stokSayimiOku_(); } catch (err) { return null; } })(),
+    // Kritik Göstergeler (yalnızca sahibine): son dolu stok sayımları ve elle takip girişleri
+    stokSayimlari: (function () { try { return stokSayimlariOku_(); } catch (err) { return []; } })(),
+    // Takip_Girişleri: Tarih | Çiftlik | Gösterge | Değer | Birim | Not (yem stoku, süt dağılımı, süt analizi, hedefler)
+    takipGirisi: basitOku_('Takip_Girişleri', 6, tz),
     // "Yönetim Raporu – Gelen Dosyalar" klasöründe işlenmeyi bekleyen dosyaların adı ve tarihi (içerik okunmaz)
     gelenDosyalar: (function () { try { return gelenDosyalar_(); } catch (err) { return []; } })(),
     // ESK kaynak dosyaları: aylık bakım hizmet tablosu toplamları, parti listesi, aylık yem girişi (plaka/şoför yok)

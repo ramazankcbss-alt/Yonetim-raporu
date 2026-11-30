@@ -108,29 +108,62 @@ function suruHareketleriOku_() {
 var STOK_BASLIKLARI_ = ['ÜY', 'DY', 'MALZ KOD', 'MALZ', 'ÖB', 'STOK', 'SAYIM', 'ANAÇ TÜKETİM', 'GENÇ TÜKETİM'];
 
 function stokSayimiOku_() {
-  return onbellekli_('stokSayimi_v1', 1800, function () {
+  var l = stokSayimlariOku_();
+  return l.length ? l[l.length - 1] : null;
+}
+
+/** Ay adı → ay numarası (dosya adındaki "2026 Ekim" için). */
+function stokDonem_(ad) {
+  var aylar = ['OCAK', 'ŞUBAT', 'MART', 'NİSAN', 'MAYIS', 'HAZİRAN', 'TEMMUZ', 'AĞUSTOS', 'EYLÜL', 'EKİM', 'KASIM', 'ARALIK'];
+  var m = String(ad).toLocaleUpperCase('tr').match(/(20\d\d)\s+(\S+)/);
+  if (!m) return 0;
+  var a = aylar.indexOf(m[2]);
+  return a < 0 ? 0 : Number(m[1]) * 100 + a + 1;
+}
+
+/**
+ * Sayımı yapılmış (SAYIM sütununda en az bir sayı olan) stok sayım dosyaları, dönem sırasıyla; en fazla son 4 ay.
+ * Çapraz kontroller (ardışık iki sayımın farkı ile tüketim) için kullanılır. Henüz doldurulmamış yeni ayın
+ * dosyası alınmaz; böylece uygulama son dolu sayımı gösterir.
+ */
+function stokSayimlariOku_() {
+  return onbellekli_('stokSayimlari_v2', 1800, function () {
     var it = DriveApp.searchFiles("title contains 'Stok Sayımları' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
-    var en = null;
+    var gorulen = {}, adaylar = [];
     while (it.hasNext()) {
-      var f = it.next();
-      if (!en || f.getLastUpdated() > en.getLastUpdated()) en = f;
+      var f = it.next(), d = stokDonem_(f.getName());
+      if (gorulen[f.getId()] || !d) continue;
+      gorulen[f.getId()] = true;
+      adaylar.push({ f: f, d: d });
     }
-    if (!en) return null;
-    var ss = SpreadsheetApp.openById(en.getId()), sayfalar = {};
-    ss.getSheets().forEach(function (sh) {
-      var ad = sh.getName();
-      if (!/^16\d\d$/.test(ad) || sh.getLastRow() < 2) return;
-      var lc = sh.getLastColumn();
-      var baslik = sh.getRange(1, 1, 1, lc).getValues()[0].map(function (x) { return String(x).trim().toLocaleUpperCase('tr'); });
-      var son = -1;
-      baslik.forEach(function (b, i) { if (STOK_BASLIKLARI_.indexOf(b) >= 0) son = i; });
-      if (son < 0) return;
-      var n = sh.getLastRow();
-      sayfalar[ad] = sh.getRange(1, 1, n, son + 1).getValues().map(function (r) {
-        return r.map(function (x) { return x instanceof Date ? '' : x; });
+    adaylar.sort(function (a, b) { return a.d - b.d || a.f.getLastUpdated() - b.f.getLastUpdated(); });
+    var out = [], donemler = {};
+    for (var k = adaylar.length - 1; k >= 0 && out.length < 4; k--) {
+      var a = adaylar[k];
+      if (donemler[a.d]) continue;
+      var ss = SpreadsheetApp.openById(a.f.getId()), sayfalar = {}, dolu = false;
+      ss.getSheets().forEach(function (sh) {
+        var ad = sh.getName();
+        if (!/^16\d\d$/.test(ad) || sh.getLastRow() < 2) return;
+        var lc = sh.getLastColumn();
+        var baslik = sh.getRange(1, 1, 1, lc).getValues()[0].map(function (x) { return String(x).trim().toLocaleUpperCase('tr'); });
+        var son = -1;
+        baslik.forEach(function (b, i) { if (STOK_BASLIKLARI_.indexOf(b) >= 0) son = i; });
+        if (son < 0) return;
+        var iSay = baslik.indexOf('SAYIM');
+        var n = sh.getLastRow();
+        sayfalar[ad] = sh.getRange(1, 1, n, son + 1).getValues().map(function (r) {
+          return r.map(function (x) { return x instanceof Date ? '' : x; });
+        });
+        if (iSay >= 0) sayfalar[ad].slice(1).forEach(function (r) {
+          if (String(r[iSay]).trim() !== '' && !isNaN(Number(String(r[iSay]).replace(',', '.')))) dolu = true;
+        });
       });
-    });
-    return { dosya: en.getName(), guncelleme: Utilities.formatDate(en.getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss"), sayfalar: sayfalar };
+      if (!dolu) continue;
+      donemler[a.d] = true;
+      out.unshift({ dosya: a.f.getName(), donem: a.d, guncelleme: Utilities.formatDate(a.f.getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss"), sayfalar: sayfalar });
+    }
+    return out;
   });
 }
 

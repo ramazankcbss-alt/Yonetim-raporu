@@ -133,12 +133,17 @@ class StokKalemi {
 }
 
 class StokSayimi {
-  const StokSayimi({this.dosya = '', this.guncelleme, this.sayfalar = const {}});
+  const StokSayimi({this.dosya = '', this.guncelleme, this.sayfalar = const {}, this.donemNo = 0});
   final String dosya;
   final DateTime? guncelleme;
 
   /// Üretim yeri kodu → kalemler.
   final Map<String, List<StokKalemi>> sayfalar;
+
+  /// Dönem: yıl × 100 + ay (ör. 202610); sunucu vermezse dosya adından.
+  final int donemNo;
+  int get yil => donemNo ~/ 100;
+  int get ay => donemNo % 100;
 
   bool get bos => sayfalar.isEmpty;
 
@@ -191,6 +196,14 @@ class StokSayimi {
       }
       if (l.isNotEmpty) out['${e.key}'] = l;
     }
-    return StokSayimi(dosya: '${v['dosya'] ?? ''}', guncelleme: DateTime.tryParse('${v['guncelleme'] ?? ''}'), sayfalar: out);
+    final dosya = '${v['dosya'] ?? ''}';
+    var donem = v['donem'] is num ? (v['donem'] as num).toInt() : 0;
+    if (donem == 0) {
+      const aylar = ['OCAK', 'ŞUBAT', 'MART', 'NİSAN', 'MAYIS', 'HAZİRAN', 'TEMMUZ', 'AĞUSTOS', 'EYLÜL', 'EKİM', 'KASIM', 'ARALIK'];
+      final m = RegExp(r'(20\d\d)\s+(\S+)').firstMatch(dosya);
+      final a = m == null ? -1 : aylar.indexOf(m.group(2)!.replaceAll('i', 'İ').toUpperCase());
+      if (m != null && a >= 0) donem = int.parse(m.group(1)!) * 100 + a + 1;
+    }
+    return StokSayimi(dosya: dosya, guncelleme: DateTime.tryParse('${v['guncelleme'] ?? ''}'), sayfalar: out, donemNo: donem);
   }
 }

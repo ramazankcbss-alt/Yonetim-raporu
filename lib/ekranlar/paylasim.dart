@@ -128,7 +128,7 @@ class _PaylasimEkraniState extends State<PaylasimEkrani> {
                       'hemen kapanır. Süre dolunca link kendiliğinden kapanır, "Linki yenile" eski linki geçersiz kılar.\n\n'
                       'Yetki: Düzenleme yalnızca Tarla Haritası\'nda geçerlidir (ürün/dekar/tohum, bölme, birleştirme, bölge, sınır, '
                       'yeni parsel); diğer menüler yalnızca görüntülenir. Girişler tabloda paylaşım adıyla işaretlenir.\n\n'
-                      'Paylaşılmayan bölümler: Yönetim Özeti, Bildirimler, Duyarlılık Analizi, Veri Kalitesi, Soru Sor, '
+                      'Paylaşılmayan bölümler: Yönetim Özeti, Kritik Göstergeler, Bildirimler, Duyarlılık Analizi, Veri Kalitesi, Soru Sor, '
                       'Veteriner Kontrol Paneli, Toplantı Notları ve Günlük.\n\n'
                       'Mali Raporlar ve Ürün Takibi açıldığında net sonuç ve kârlılık hesabı için çiftlik bazında muhasebe ve '
                       'maliyet toplamları da gider (ticari gizli bilgi; yalnızca ilgili göreve açın).\n\n'

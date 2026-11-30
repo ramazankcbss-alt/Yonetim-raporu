@@ -17,6 +17,7 @@ import 'bildirimler.dart';
 import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
+import 'kritik.dart';
 import 'gunce.dart';
 import 'kilit.dart';
 import 'mali.dart';
@@ -55,6 +56,15 @@ class AsistanEkran extends StatelessWidget {
           renk: Renk.anaKoyu,
           ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => YonetimOzetiEkran(veri: veri))),
         ),
+        // Kritik Göstergeler: yalnızca sahibine; paylaşımla açılan uygulamada gösterilmez.
+        if (VeriDeposu.ben.paylasim == null)
+          _Bolum(
+            ikon: Icons.monitor_heart_outlined,
+            baslik: 'Kritik Göstergeler',
+            aciklama: 'Satılamayan süt, sağmal sayısı, mastit, üreme, rasyon, yem stoku, süt kalitesi; kayıtların çapraz kontrolü — size özel',
+            renk: Renk.kirmizi,
+            ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KritikEkran(veri: veri))),
+          ),
         if (VeriDeposu.ben.paylasim == null)
           ListenableBuilder(
             listenable: BildirimServisi.ben,
