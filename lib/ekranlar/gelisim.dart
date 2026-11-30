@@ -129,6 +129,105 @@ class _GelisimEkranState extends State<GelisimEkran> {
     }
   }
 
+  String _bugunMetin() => _tarihMetin(DateTime.now());
+
+  Future<void> _rutin(RutinMadde r, {bool kaldir = false}) async {
+    // Kişisel görevi listeden kaldır
+    if (kaldir && r.tanim != null) {
+      final ok = await _onay('Görevi kaldır', '"${r.baslik}" haftalık görev listesinden kaldırılsın mı? Geçmiş işaretler silinmez.', 'Kaldır');
+      if (ok != true) return;
+      return _calistir(() => VeriDeposu.ben.gelisimGuncelle(r.tanim!.satir, r.tanim!.konu, durum: 'İptal', sonuc: r.tanim!.sonuc), 'Görev kaldırıldı.');
+    }
+    if (r.tamam == true) {
+      if (r.kayitlar.isEmpty) {
+        bildir(context, r.tur == RutinTur.rapor ? 'Drive\'daki rapor dosyasından otomatik işaretlendi.' : 'Bu madde kayıtlardan otomatik işaretlendi.');
+        return;
+      }
+      final ok = await _onay('İşareti kaldır', '"${r.baslik}" için bu haftaki ${r.kayitlar.length} kayıt iptal edilecek.', 'İşareti kaldır');
+      if (ok != true) return;
+      return _calistir(() async {
+        for (final k in r.kayitlar.where((k) => k.satir > 0)) {
+          await VeriDeposu.ben.gelisimGuncelle(k.satir, k.konu,
+              durum: 'İptal', sonuc: k.sonuc, takip: k.takip == null ? '' : _tarihMetin(k.takip!));
+        }
+      }, 'İşaret kaldırıldı.');
+    }
+    if (r.tur == RutinTur.parsel) return _ekle('Tarla kontrolü');
+    final not = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(r.baslik),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Bugün (${_bugunMetin()}) yapıldı olarak işaretlenecek.', style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: not,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Gözlem / not (isteğe bağlı)', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 6),
+          const Text('KVKK: kişi adı yazmayın.', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('İşaretle')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _calistir(
+        () => VeriDeposu.ben.gelisimEkle(tur: r.kayitTuru, konu: r.konu, aciklama: not.text.trim(), durum: 'Tamamlandı', etiket: r.etiket),
+        'İşaretlendi.');
+  }
+
+  Future<void> _gorevEkle() async {
+    final ad = TextEditingController(), ack = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Haftalık görev ekle'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: ad, decoration: const InputDecoration(labelText: 'Görev (ör. Sağımhane hijyen kontrolü)', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          TextField(controller: ack, decoration: const InputDecoration(labelText: 'Açıklama (isteğe bağlı)', border: OutlineInputBorder())),
+          const SizedBox(height: 6),
+          const Text('Görev her hafta listede çıkar; yaptığınız hafta işaretlersiniz. KVKK: kişi adı yazmayın.',
+              style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ekle')),
+        ],
+      ),
+    );
+    if (ok != true || ad.text.trim().isEmpty) return;
+    await _calistir(() => VeriDeposu.ben.gelisimEkle(tur: 'Haftalık görev', konu: ad.text.trim(), aciklama: ack.text.trim(), durum: 'Açık'), 'Görev eklendi.');
+  }
+
+  Future<bool?> _onay(String baslik, String metin, String dugme) => showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(baslik),
+          content: Text(metin),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(dugme)),
+          ],
+        ),
+      );
+
+  Future<void> _calistir(Future<void> Function() f, String mesaj) async {
+    try {
+      await f();
+      if (mounted) bildir(context, mesaj);
+      _yenile();
+    } catch (e) {
+      if (mounted) bildir(context, '$e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => DefaultTabController(
         length: 4,
@@ -153,7 +252,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
               final d = gelisimDegerlendir(
                   kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now(), anket: ozel.anket, haftalikRaporlar: ozel.haftalikRapor, saha: _saha);
               return TabBarView(children: [
-                _Durum(d, anketKur: _anketKur),
+                _Durum(d, anketKur: _anketKur, rutin: _rutin, gorevEkle: _gorevEkle),
                 _Yonlendirme(d),
                 _OzElestiri(d, ekle: () => _ekle('Öz eleştiri')),
                 _Kayitlar(ozel.gelisim, onTap: _guncelle),
@@ -212,9 +311,10 @@ class _Satir extends StatelessWidget {
 }
 
 class _Durum extends StatelessWidget {
-  const _Durum(this.d, {required this.anketKur});
+  const _Durum(this.d, {required this.anketKur, required this.rutin, required this.gorevEkle});
   final GelisimDegerlendirme d;
-  final VoidCallback anketKur;
+  final VoidCallback anketKur, gorevEkle;
+  final void Function(RutinMadde, {bool kaldir}) rutin;
 
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
@@ -238,13 +338,25 @@ class _Durum extends StatelessWidget {
                 style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
           ]),
         ),
-        const Text('Bu haftanın rutini', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        Row(children: [
+          Expanded(
+            child: Text('Bu haftanın rutini (${d.rutin.where((r) => r.tamam == true).length} / ${d.rutin.where((r) => r.tamam != null).length})',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          ),
+          TextButton.icon(onPressed: gorevEkle, icon: const Icon(Icons.add_task, size: 18), label: const Text('Görev ekle')),
+        ]),
+        const Text('Yaptığınızı işaretlemek için maddeye dokunun; işareti kaldırmak için tekrar dokunun. Kendi görevinizi kaldırmak için basılı tutun.',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
         const SizedBox(height: 6),
         _Kart(
           child: Column(children: [
             for (final r in d.rutin)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
+              InkWell(
+                onTap: () => rutin(r),
+                onLongPress: r.tanim == null ? null : () => rutin(r, kaldir: true),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(r.tamam == true ? Icons.check_circle : r.tamam == false ? Icons.radio_button_unchecked : Icons.remove_circle_outline,
                       size: 20, color: r.tamam == true ? Renk.yesil : r.tamam == false ? Renk.amber : Renk.soluk),
@@ -255,7 +367,9 @@ class _Durum extends StatelessWidget {
                       if (r.aciklama.isNotEmpty) Text(r.aciklama, style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
                     ]),
                   ),
+                  if (r.tur == RutinTur.gorev) const Icon(Icons.repeat, size: 16, color: Renk.soluk),
                 ]),
+              ),
               ),
           ]),
         ),
@@ -533,7 +647,7 @@ class _KayitFormuState extends State<_KayitFormu> {
             DropdownButtonFormField<String>(
               initialValue: _tur,
               decoration: const InputDecoration(labelText: 'Tür', border: OutlineInputBorder()),
-              items: [for (final t in gelisimTurleri) DropdownMenuItem(value: t, child: Text(t))],
+              items: [for (final t in gelisimTurleri) if (!rutinTurleri.contains(t)) DropdownMenuItem(value: t, child: Text(t))],
               onChanged: (v) => setState(() => _tur = v ?? _tur),
             ),
             const SizedBox(height: 10),
