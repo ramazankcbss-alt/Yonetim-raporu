@@ -30,9 +30,9 @@ class GostergeKarti extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
-        color: Renk.kart,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Renk.cizgi),
+        color: Color.alphaBlend(renk.withValues(alpha: 0.07), Colors.white),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: renk.withValues(alpha: 0.28)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -40,12 +40,12 @@ class GostergeKarti extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: renk.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  color: renk,
+                  borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(ikon, size: 18, color: renk),
+                child: Icon(ikon, size: 18, color: Colors.white),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -92,29 +92,29 @@ class BolumBasligi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Ana menüdeki grup kartı başlıklarıyla aynı düzen: dolu renkli küçük ikon ve kalın başlık.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+      padding: const EdgeInsets.fromLTRB(2, 16, 2, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             if (ikon != null) ...[
-              Icon(ikon, size: 20, color: renk),
-              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(color: renk, borderRadius: BorderRadius.circular(9)),
+                child: Icon(ikon, size: 16, color: Colors.white),
+              ),
+              const SizedBox(width: 8),
             ],
             Expanded(
-              child: Text(baslik,
-                  style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700, color: renk)),
+              child: Text(baslik, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: renk)),
             ),
           ]),
           if (aciklama != null) ...[
-            const SizedBox(height: 2),
-            Text(aciklama!,
-                style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+            const SizedBox(height: 3),
+            Text(aciklama!, style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
           ],
-          const SizedBox(height: 4),
-          Divider(height: 1, color: renk.withValues(alpha: 0.35)),
         ],
       ),
     );
@@ -429,7 +429,7 @@ class Secici<T> extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Renk.kart,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Renk.cizgi),
       ),
       child: Row(
@@ -671,6 +671,114 @@ class TabloGuncelleButonu extends StatelessWidget {
               icon: const Icon(Icons.sync),
               onPressed: () => _guncelle(context),
             ),
+    );
+  }
+}
+
+/// Grup kartı renkleri: açık zemin, kenar ve koyu yazı (aynı renk ailesinden).
+class GrupPaleti {
+  const GrupPaleti(this.zemin, this.kenar, this.yazi);
+  final Color zemin, kenar, yazi;
+
+  static const yesil = GrupPaleti(Color(0xFFE1F5EE), Color(0xFF9FE1CB), Color(0xFF085041));
+  static const amber = GrupPaleti(Color(0xFFFAEEDA), Color(0xFFFAC775), Color(0xFF633806));
+  static const cimen = GrupPaleti(Color(0xFFEAF3DE), Color(0xFFC0DD97), Color(0xFF27500A));
+  static const mavi = GrupPaleti(Color(0xFFE6F1FB), Color(0xFFB5D4F4), Color(0xFF0C447C));
+  static const gri = GrupPaleti(Color(0xFFF1EFE8), Color(0xFFD3D1C7), Color(0xFF444441));
+  static const mor = GrupPaleti(Color(0xFFEEEDFE), Color(0xFFCECBF6), Color(0xFF3C3489));
+}
+
+/// Menü ikonu: dolu renkli yuvarlak köşeli kare, beyaz simge, altında ad; isteğe bağlı sayı rozeti.
+class MenuIkonu {
+  const MenuIkonu(this.ad, this.ikon, this.renk, this.ac, {this.rozet});
+  final String ad;
+  final IconData ikon;
+  final Color renk;
+  final VoidCallback ac;
+
+  /// Rozet metni (null: rozet yok). Her çizimde yeniden okunur.
+  final String? Function()? rozet;
+}
+
+/// Renkli zeminli grup kartı: başlık ve telefon ana ekranı gibi sıralı ikonlar (telefonda satırda 4).
+class GrupKarti extends StatelessWidget {
+  const GrupKarti({super.key, required this.baslik, required this.ikon, required this.palet, required this.ogeler});
+  final String baslik;
+  final IconData ikon;
+  final GrupPaleti palet;
+  final List<MenuIkonu> ogeler;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+        decoration: BoxDecoration(
+          color: palet.zemin,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: palet.kenar),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+            child: Row(children: [
+              Icon(ikon, size: 19, color: palet.yazi),
+              const SizedBox(width: 7),
+              Text(baslik, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palet.yazi)),
+            ]),
+          ),
+          LayoutBuilder(builder: (context, c) {
+            final sutun = c.maxWidth >= 640 ? 6 : c.maxWidth >= 460 ? 5 : 4;
+            final w = c.maxWidth / sutun;
+            return Wrap(runSpacing: 6, children: [
+              for (final o in ogeler) SizedBox(width: w, child: _MenuIkonuGorunum(o, palet.yazi)),
+            ]);
+          }),
+        ]),
+      );
+}
+
+class _MenuIkonuGorunum extends StatelessWidget {
+  const _MenuIkonuGorunum(this.o, this.yazi);
+  final MenuIkonu o;
+  final Color yazi;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = o.rozet?.call();
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: o.ac,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        child: Column(children: [
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(color: o.renk, borderRadius: BorderRadius.circular(16)),
+              child: Icon(o.ikon, color: Colors.white, size: 27),
+            ),
+            if (r != null)
+              Positioned(
+                right: -6,
+                top: -6,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFC62828), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)),
+                  child: Text(r, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 6),
+          Text(o.ad,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, color: yazi)),
+        ]),
+      ),
     );
   }
 }

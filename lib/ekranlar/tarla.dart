@@ -1694,7 +1694,7 @@ class _HaritaGorunumState extends State<_HaritaGorunum> {
               bottom: 8,
               child: Material(
                 elevation: 3,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 color: Colors.white,
                 child: Padding(
                   padding: const EdgeInsets.all(10),
@@ -2303,7 +2303,7 @@ class _ParselKarti extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 6),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         onTap: () => tarlaSayfaAc(context, ilk, '${c.ad} · ${p.ad}', 'Tarla Haritası ${s.sezon} – ${c.ad} ${p.ad}',
             (v) => ListView(children: [_ParselKarti(c: c, p: p, s: s, v: v, ilk: ilk, ayrinti: true)])),
         child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 10), child: icerik),

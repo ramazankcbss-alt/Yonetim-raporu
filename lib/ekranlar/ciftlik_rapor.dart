@@ -330,7 +330,7 @@ class _DegerKarti extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Renk.kart,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: Renk.cizgi),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

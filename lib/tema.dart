@@ -47,11 +47,11 @@ ThemeData temaOlustur() {
     error: Renk.kirmizi,
   );
   final kenar = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(14),
     borderSide: const BorderSide(color: Color(0xFFCBD5DC)),
   );
   final yuvarlak =
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
   return ThemeData(
     // Web sürümü: yazı tipi uygulamayla gelir (dış yazı tipi sunucusuna bağlı kalmaz).
     fontFamily: _yazi,
@@ -132,7 +132,7 @@ ThemeData temaOlustur() {
       selectedColor: Renk.anaAcik,
       side: const BorderSide(color: Renk.cizgi),
       labelStyle: const TextStyle(fontFamily: _yazi, color: Renk.yazi, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       showCheckmark: false,
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
@@ -141,13 +141,18 @@ ThemeData temaOlustur() {
         selectedForegroundColor: Renk.anaKoyu,
       ),
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+    dialogTheme: DialogThemeData(backgroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+    cardTheme: CardThemeData(
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
     popupMenuTheme: const PopupMenuThemeData(color: Colors.white),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: Renk.yazi,
       contentTextStyle: const TextStyle(fontFamily: _yazi, color: Colors.white, fontSize: 15),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: Renk.ana),
   );
@@ -182,7 +187,7 @@ class Panel extends StatelessWidget {
       margin: margin ?? const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Renk.kart,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Renk.cizgi),
       ),
       child: Padding(
