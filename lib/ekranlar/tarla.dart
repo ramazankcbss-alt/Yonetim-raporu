@@ -549,7 +549,7 @@ class _HaritaState extends State<_Harita> {
       Padding(
         padding: const EdgeInsets.only(top: 2, bottom: 6),
         child: Text(
-            'Parsele dokunarak ${giris ? widget.s.sezon : sonrakiSezon(widget.s.sezon)} sezonu için ürün ve dekar girebilirsiniz. '
+            'Parsele dokunarak ${widget.s.sezon} sezonu için ürün, dekar ve tohum girebilirsiniz; düzeltmeler tüm uygulamada geçerlidir. '
             'İki parmakla yakınlaştırabilir, sağ üstteki düğmeyle tam ekran açabilirsiniz. '
             'Ürün rengini değiştirmek için aşağıdaki renk kutusuna dokunun.',
             style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
@@ -2153,7 +2153,8 @@ class _Parseller extends StatelessWidget {
             child: ListTile(
               leading: const CircleAvatar(backgroundColor: Renk.anaAcik, child: Icon(Icons.grid_view, color: Renk.ana)),
               title: Text(c.ad, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('${c.parseller.length} parsel · ${s.giris ? 'Girilen' : 'Excel'}: ${sayi((s.giris ? c.urunToplami : excelAlanlari(v.ekim, c.ad)).values.fold<double>(0, (a, b) => a + b))} da ekili'
+              subtitle: Text('${c.parseller.length} parsel · Harita: ${sayi(c.urunToplami.values.fold<double>(0, (a, b) => a + b))} da ekili'
+                  '${s.giris ? '' : ' · Excel: ${sayi(excelAlanlari(v.ekim, c.ad).values.fold<double>(0, (a, b) => a + b))} da'}'
                   '${_cksSay(c) > 0 ? ' · ${_cksSay(c)} parsel ÇKS\'de bildirildi' : ''}'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _ac(context, '${c.ad} parselleri', 'Tarla Haritası ${s.sezon} – ${c.ad} parselleri',
@@ -2241,14 +2242,14 @@ class _ParselKarti extends StatelessWidget {
         Expanded(child: Text(p.ad, style: const TextStyle(fontWeight: FontWeight.w800))),
       ]),
       const SizedBox(height: 2),
-      Text(s.giris && (p.beyan ?? 0) > 0 ? p.urunYazi : p.urunCinsi),
+      Text(p.urunYazi),
       if (ayrinti && p.tip != 'diger')
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: OutlinedButton.icon(
             onPressed: () => _parselIslem(context, s, c, p),
             icon: const Icon(Icons.edit_outlined, size: 18),
-            label: Text('${s.giris ? s.sezon : sonrakiSezon(s.sezon)}: ürün / dekar değiştir'),
+            label: Text('${s.sezon}: ürün / dekar değiştir'),
           ),
         ),
       if (cks.isNotEmpty)
@@ -2910,9 +2911,10 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
     bildir(context, '${p.ad}: ekim alanı değil, ürün girilemez.');
     return;
   }
-  final hedef = s.giris ? s.sezon : sonrakiSezon(s.sezon);
+  // Giriş, bakılan haritanın kendi sezonuna kaydedilir ve tüm uygulamada geçerlidir.
+  final hedef = s.sezon;
   // Bölünmüş parselde parçaya dokunulduysa doğrudan o parçanın ürün/dekar/tohum girişi açılır.
-  if (parca != null && s.giris) {
+  if (parca != null) {
     final v0 = VeriDeposu.ben.veri;
     final g0 = v0 == null ? null : parselGirisi(VeriDeposu.ben.sezonParselleri(v0), hedef, c.ad, p.ad);
     final ic0 = g0 == null ? null : ParselIcerik.oku(g0.urun);
@@ -2939,8 +2941,8 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                   when x.ad != p.ad && ParselIcerik.oku(h.urun).birlesik == p.ad)
                 x.ad
         ];
-        final once = s.giris ? oncekiUrunler(s, c.ad, p.ad) : [for (final u in p.urunler) urunAnahtari(u.$1)];
-        final onceSezon = s.giris ? s.onceki?.sezon : s.sezon;
+        final once = oncekiUrunler(s, c.ad, p.ad);
+        final onceSezon = s.onceki?.sezon;
         final ayni = ic != null &&
             ic.parcalar.any((x) => once.contains(urunAnahtari(x.$1)) && !cokYillik(x.$1) && !ekimDisi(x.$1));
         final cokYil = ic == null
@@ -2959,16 +2961,6 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                 Text('$onceSezon: ${once.isEmpty ? 'ürün yok' : once.join(' + ')}', style: const TextStyle(color: Renk.soluk)),
               Text('$hedef: ${g == null ? 'girilmedi' : _girisYazi(g, ic!, bagli)}',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
-              if (!s.giris)
-                Container(
-                  margin: const EdgeInsets.only(top: 6),
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Renk.amber.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-                  child: Text(
-                      'Bu harita ${s.sezon} sezonunu gösterir ve değişmez. Yapılan giriş $hedef sezonuna kaydedilir; '
-                      'sonucu "$hedef sezonu haritasını aç" düğmesiyle görebilirsiniz.',
-                      style: const TextStyle(fontSize: 12.5)),
-                ),
               if (ayni)
                 const Padding(
                   padding: EdgeInsets.only(top: 4),
@@ -2980,7 +2972,7 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                       () {
-                        final hs = s.giris ? s : null;
+                        final hs = s;
                         if (hs == null) return '$u: çok yıllık bitki.';
                         final (n, bas) = ardisikYil(hs, c.ad, p.ad, u);
                         return '$u: ${bas ? 'en az ' : ''}${n < 2 ? 2 : n}. yıl (çok yıllık bitki).';
@@ -2992,7 +2984,7 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                 onPressed: () async {
                   final u = await showDialog<String>(context: context, builder: (_) => _UrunSec(secili: g?.urun));
                   if (u == null || !context.mounted) return;
-                  await _kaydet(context, hedef, c, p, u, g?.alan, gecmisHarita: !s.giris);
+                  await _kaydet(context, hedef, c, p, u, g?.alan);
                 },
                 icon: const Icon(Icons.grass),
                 label: const Text('Ürün değiştir'),
@@ -3015,7 +3007,7 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                   if (a == null || !context.mounted) return;
                   await _kaydet(context, hedef, c, p,
                       ic != null && ic.birlesik == null && ic.urun == urun ? ParselIcerik.urunMetni(urun, ic.cesit(0)) : urun, a,
-                      cesitKoru: true, gecmisHarita: !s.giris);
+                      cesitKoru: true);
                 },
                 icon: const Icon(Icons.straighten),
                 label: const Text('Dekar değiştir'),
@@ -3505,7 +3497,7 @@ Future<bool> _sinirKaydet(
     final cizili = {for (final x in c.parseller) if (x.koord.length > 2) x.ad};
     final r = await showDialog<(String, String?, double?)>(
         context: context,
-        builder: (_) => _YeniParselAdi(cizilmemis: cizilmemis, cizili: cizili, dekar: da, kapsam: kapsam, sezon: s.giris ? s.sezon : sonrakiSezon(s.sezon)));
+        builder: (_) => _YeniParselAdi(cizilmemis: cizilmemis, cizili: cizili, dekar: da, kapsam: kapsam, sezon: s.sezon));
     if (r == null || !context.mounted) return false;
     (ad, urun, dekar) = r;
   } else {
@@ -3526,7 +3518,7 @@ Future<bool> _sinirKaydet(
     final m = await VeriDeposu.ben.parselSinirKaydet(ciftlik: c.ad, parsel: _sinirAnahtari(s, ad), koord: k);
     if (urun != null) {
       await VeriDeposu.ben.sezonParselKaydet(
-          sezon: s.giris ? s.sezon : sonrakiSezon(s.sezon), ciftlik: c.ad, parsel: ad, urun: urun, alan: dekar);
+          sezon: s.sezon, ciftlik: c.ad, parsel: ad, urun: urun, alan: dekar);
     }
     if (context.mounted) bildir(context, '$m Çizilen alan ≈ ${sayi(da)} da.');
     return true;
@@ -3740,12 +3732,11 @@ bool _sigarMi(BuildContext context, String metin) {
 }
 
 Future<void> _kaydet(BuildContext context, String sezon, TarlaCiftlik c, TarlaParsel p, String urun, double? alan,
-    {bool cesitKoru = false, bool gecmisHarita = false}) async {
+    {bool cesitKoru = false}) async {
   try {
     final m = await VeriDeposu.ben.sezonParselKaydet(
         sezon: sezon, ciftlik: c.ad, parsel: p.ad, urun: urun, alan: alan, cesitKoru: cesitKoru);
-    // Geçmiş sezon haritası değişmez; giriş bir sonraki sezonun haritasında görünür.
-    if (context.mounted) bildir(context, gecmisHarita ? '$m. Bu harita değişmez; giriş $sezon haritasında görünür.' : m);
+    if (context.mounted) bildir(context, m);
   } catch (e) {
     if (context.mounted) bildir(context, '$e');
   }
