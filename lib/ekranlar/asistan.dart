@@ -29,8 +29,8 @@ import 'toplanti.dart';
 import 'uretim_karlilik.dart';
 import 'veteriner.dart';
 
-/// Asistan sekmesi: sekreterlik, danışmanlık, toplantı notları, özel notlar
-/// ve günlük bölümlerine açılan hub. Hazır olmayan bölümler "Yakında".
+/// Asistan sekmesi: bütün bölümlere açılan ana menü. Üstte günün özet göstergeleri,
+/// altında gruplara ayrılmış renkli bölüm kutuları.
 class AsistanEkran extends StatelessWidget {
   const AsistanEkran({super.key, required this.veri});
 
@@ -38,193 +38,246 @@ class AsistanEkran extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sahip = VeriDeposu.ben.paylasim == null;
+    void ac(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
+    final eskiKaynak = veri.kaynakTarihleri.where((k) => k.eski).length;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 2, bottom: 8),
-          child: Text(
-            'Sorularınızı cevaplar; toplantılarını kaydeder, ESK, geçmiş yıllar, araç, bakım onarım ve hastalık '
-            'verilerini tek yerde toplar.',
-            style: TextStyle(fontSize: 13.5, color: Renk.soluk, height: 1.4),
-          ),
-        ),
+        _Ust(veri: veri),
+        const SizedBox(height: 12),
         const _AnlikGuncelle(),
-        _Bolum(
-          ikon: Icons.dashboard_outlined,
-          baslik: 'Yönetim Özeti',
-          aciklama: 'Konsolide net sonuç, ziraat ve hayvancılık, verimlilik karnesi, sapmalar ve alarmlar — tek ekranda',
-          renk: Renk.anaKoyu,
-          ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => YonetimOzetiEkran(veri: veri))),
-        ),
-        // Kritik Göstergeler: yalnızca sahibine; paylaşımla açılan uygulamada gösterilmez.
-        if (VeriDeposu.ben.paylasim == null)
-          _Bolum(
-            ikon: Icons.monitor_heart_outlined,
-            baslik: 'Kritik Göstergeler',
-            aciklama: 'Satılamayan süt, sağmal sayısı, mastit, üreme, rasyon, yem stoku, süt kalitesi; kayıtların çapraz kontrolü — size özel',
-            renk: Renk.kirmizi,
-            ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KritikEkran(veri: veri))),
-          ),
-        // Yönetici Gelişimi: yalnızca sahibine; PIN arkasında, paylaşılmaz.
-        if (VeriDeposu.ben.paylasim == null)
-          _Bolum(
-            ikon: Icons.trending_up_outlined,
-            baslik: 'Yönetici Gelişimi',
-            aciklama: 'Başarı durumunuz, eksikler, göz ardı edilenler, üst yönetim ve ekip ilişkileri, ilerleme ve öneriler — size özel',
-            renk: Renk.anaKoyu,
-            ac: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => KilitKapisi(baslik: 'Yönetici Gelişimi', child: GelisimEkran(veri: veri)))),
-          ),
-        if (VeriDeposu.ben.paylasim == null)
-          ListenableBuilder(
-            listenable: BildirimServisi.ben,
-            builder: (context, _) => _Bolum(
-              ikon: Icons.notifications_none,
-              baslik: BildirimServisi.ben.okunmamis > 0 ? 'Bildirimler (${BildirimServisi.ben.okunmamis})' : 'Bildirimler',
-              aciklama: BildirimServisi.ben.kritikOkunmamis > 0
-                  ? '${BildirimServisi.ben.kritikOkunmamis} kritik uyarı · sapmalar, eksik dönemler, aylık rapor'
-                  : 'Kritik uyarılar, sapmalar, eksik dönemler ve aylık rapor hatırlatması',
-              renk: BildirimServisi.ben.kritikOkunmamis > 0 ? Renk.kirmizi : Renk.mavi,
-              ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BildirimlerEkran(veri: veri))),
-            ),
-          ),
-        _Bolum(
-          ikon: Icons.question_answer_outlined,
-          baslik: 'Soru Sor',
-          aciklama: 'Merak ettiğiniz konuyu sorun; cevap uygulamadaki tüm verilerden, kaynağıyla birlikte hazırlanır',
-          renk: Renk.anaKoyu,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => GenelSoruEkran(veri: veri))),
-        ),
-        if (VeriDeposu.ben.paylasim == null)
-          _Bolum(
-            ikon: Icons.fact_check_outlined,
-            baslik: 'Veri Kalitesi',
-            aciklama: veri.kaynakTarihleri.any((k) => k.eski)
-                ? '${veri.kaynakTarihleri.where((k) => k.eski).length} kaynakta veri eski · eksik dönemler ve dosyalar arası açık konular'
-                : 'Kaynakların güncelliği, eksik dönemler ve personelde bekleyen düzeltmeler',
-            renk: Renk.turuncu,
-            ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VeriKalitesiEkran(veri: veri))),
-          ),
-        // Paylaşımla açılan uygulamada paylaşım yönetimi gösterilmez.
-        if (VeriDeposu.ben.paylasim == null)
-          _Bolum(
-            ikon: Icons.share_outlined,
-            baslik: 'Tarım ve Hayvancılık Paylaşımı',
-            aciklama: 'İş arkadaşınızla paylaşın: kişiye göre menü seçimi (Ziraat, Hayvancılık, Tarla Haritaları), '
-                'görüntüleme / düzenleme yetkisi, istediğiniz zaman kapatma',
-            renk: Renk.ana,
-            ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaylasimEkrani())),
-          ),
+        const _Grup('Yönetim'),
+        _Izgara([
+          _Kutu('📊', 'Yönetim Özeti', 'Net sonuç · karne', _Paleti.yesil, () => ac(YonetimOzetiEkran(veri: veri))),
+          if (sahip) _Kutu('🎯', 'Kritik Göstergeler', 'Size özel takip', _Paleti.kirmizi, () => ac(KritikEkran(veri: veri))),
+          if (sahip)
+            _Kutu('🧭', 'Yönetici Gelişimi', 'Rutin · öz eleştiri', _Paleti.mor,
+                () => ac(KilitKapisi(baslik: 'Yönetici Gelişimi', child: GelisimEkran(veri: veri)))),
+          if (sahip)
+            _BildirimKutusu(ac: () => ac(BildirimlerEkran(veri: veri))),
+          _Kutu('💬', 'Soru Sor', 'Veriden cevap', _Paleti.lacivert, () => ac(GenelSoruEkran(veri: veri))),
+          if (sahip)
+            _Kutu('✅', 'Veri Kalitesi', eskiKaynak > 0 ? '$eskiKaynak kaynak eski' : 'Kaynaklar güncel', _Paleti.turuncu,
+                () => ac(VeriKalitesiEkran(veri: veri)),
+                rozet: eskiKaynak > 0 ? '$eskiKaynak' : null),
+          if (sahip) _Kutu('🤝', 'Paylaşım', 'Menü · yetki', _Paleti.camgobegi, () => ac(const PaylasimEkrani())),
+        ]),
         const _Grup('Mali'),
-        _Bolum(
-          ikon: Icons.account_balance_outlined,
-          baslik: 'Mali Raporlar',
-          aciklama: _maliOzet(veri),
-          renk: Renk.amber,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => MaliEkran(veri: veri))),
-        ),
+        _Izgara([
+          _Kutu('💰', 'Mali Raporlar', veri.mali.bos ? 'Fatura · bakiye' : '${veri.mali.faturalar.length} fatura', _Paleti.altin,
+              () => ac(MaliEkran(veri: veri)),
+              rozet: veri.mali.kontrol.where((k) => k.bolum == 'Tutarsızlık' || k.bolum == 'Uyarı').isEmpty
+                  ? null
+                  : '${veri.mali.kontrol.where((k) => k.bolum == 'Tutarsızlık' || k.bolum == 'Uyarı').length} uyarı'),
+        ]),
         const _Grup('Ziraat'),
-        _Bolum(
-          ikon: Icons.insights_outlined,
-          baslik: 'Ürün Takibi',
-          aciklama: veri.tarimsalUretim.bos
-              ? 'Ekim alanı, maliyet, teslimat, satış ve net kazanç — ürün ve çiftlik bazında'
-              : '${sayi(veri.tarimsalUretim.genelToplam.dekar)} da · teslimat, satış, maliyet, net kazanç',
-          renk: Renk.yesil,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => UretimKarlilikEkran(veri: veri))),
-        ),
-        _Bolum(
-          ikon: Icons.map_outlined,
-          baslik: 'Tarla Haritası',
-          aciklama: '2025-2026 sezonu parseller, ekiliş ve tarım icmaliyle karşılaştırma',
-          renk: Renk.yesil,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => TarlaEkran(veri: veri))),
-        ),
+        _Izgara([
+          _Kutu('🌾', 'Ürün Takibi', veri.tarimsalUretim.bos ? 'Ekim · satış' : '${sayi(veri.tarimsalUretim.genelToplam.dekar)} da',
+              _Paleti.yesilAcik, () => ac(UretimKarlilikEkran(veri: veri))),
+          _Kutu('🗺️', 'Tarla Haritası', 'Parsel · ekiliş', _Paleti.yesil, () => ac(TarlaEkran(veri: veri))),
+        ]),
         const _Grup('Hayvancılık'),
-        _Bolum(
-          ikon: Icons.query_stats_outlined,
-          baslik: 'Çiftlik Sonuçları',
-          aciklama: '2025, 2026 ve 2027 yılları: kâr/zarar ile süt, et ve tarım birim maliyetleri — artış ve azalış nedenleriyle',
-          renk: Renk.mavi,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CiftlikRaporEkran())),
-        ),
-        _Bolum(
-          ikon: Icons.inventory_2_outlined,
-          baslik: 'Stok ve Sürü',
-          aciklama: veri.suruHareketleri.bos && veri.stokSayimi.bos
-              ? 'Sürü hareketleri (çiftlik × ay) ve stok sayımı'
-              : 'Sürü hareketleri${veri.stokSayimi.donem.isEmpty ? '' : ' · ${veri.stokSayimi.donem} stok sayımı'}',
-          renk: Renk.anaKoyu,
-          ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StokSuruEkran(veri: veri))),
-        ),
-        _Bolum(
-          ikon: Icons.child_friendly_outlined,
-          baslik: 'Sürü Sağlığı ve Üreme',
-          aciklama: 'Doğum, tohumlama, gebelik muayenesi, senkronizasyon, sürü durumu, aşı, gelen hayvan, satış ve süt analizi',
-          renk: Renk.yesil,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SuremeEkran())),
-        ),
-        _Bolum(
-          ikon: Icons.vaccines_outlined,
-          baslik: 'Sağlık ve Veteriner',
-          aciklama: 'Hastalık dağılımı ve Veteriner Kontrol Paneli',
-          renk: Renk.kirmizi,
-          ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SaglikVeteriner(veri: veri))),
-        ),
-        _Bolum(
-          ikon: Icons.agriculture_outlined,
-          baslik: 'ESK – Et ve Süt Kurumu',
-          aciklama: _eskOzet(veri),
-          renk: Renk.kirmizi,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => EskEkran(veri: veri))),
-        ),
+        _Izgara([
+          _Kutu('📈', 'Çiftlik Sonuçları', 'Kâr · birim maliyet', _Paleti.mavi, () => ac(const CiftlikRaporEkran())),
+          _Kutu('📦', 'Stok ve Sürü', veri.stokSayimi.donem.isEmpty ? 'Sürü · sayım' : '${veri.stokSayimi.donem} sayımı', _Paleti.lacivert,
+              () => ac(StokSuruEkran(veri: veri))),
+          _Kutu('🐄', 'Sürü Sağlığı ve Üreme', 'Doğum · tohumlama', _Paleti.yesilAcik, () => ac(const SuremeEkran())),
+          _Kutu('💉', 'Sağlık ve Veteriner', 'Hastalık · panel', _Paleti.kirmizi, () => ac(_SaglikVeteriner(veri: veri))),
+          _Kutu('🥩', 'ESK', 'Et ve Süt Kurumu', _Paleti.bordo, () => ac(EskEkran(veri: veri))),
+        ]),
         const _Grup('Ortak'),
-        _Bolum(
-          ikon: Icons.agriculture_outlined,
-          baslik: 'Makine ve Bakım',
-          aciklama: 'Araç kullanımı, arıza ve bakım onarım kayıtları',
-          renk: Renk.anaKoyu,
-          ac: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _MakineBakim(veri: veri))),
-        ),
+        _Izgara([
+          _Kutu('🚜', 'Makine ve Bakım', 'Araç · arıza', _Paleti.toprak, () => ac(_MakineBakim(veri: veri))),
+        ]),
         const _Grup('Arşiv ve notlar'),
-        _Bolum(
-          ikon: Icons.history_edu_outlined,
-          baslik: 'Geçmiş Yıllar',
-          aciklama: veri.gecmis.isEmpty
-              ? 'Bilgi Bankası: 2018–2026 sürü, süt, kesim, maliyet, tarım ve kâr/zarar'
-              : '${veri.gecmis.length} kayıt · ${veri.dersler.length} ders (2018–2026)',
-          renk: Renk.ana,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => GecmisEkran(veri: veri))),
-        ),
-        _Bolum(
-          ikon: Icons.groups_outlined,
-          baslik: 'Toplantı Notları',
-          aciklama: 'Toplantıları kaydet; zamanla birleştirip analiz et',
-          renk: Renk.yesil,
-          ac: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ToplantiEkran())),
-        ),
-        _Bolum(
-          ikon: Icons.menu_book_outlined,
-          baslik: 'Günlük',
-          aciklama: 'Aklından geçenler; kimseyle paylaşılmaz',
-          renk: Renk.amber,
-          ac: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) =>
-                  const KilitKapisi(baslik: 'Günlük', child: GunceEkran()))),
-        ),
+        _Izgara([
+          _Kutu('📚', 'Geçmiş Yıllar', veri.gecmis.isEmpty ? '2018–2026' : '${veri.gecmis.length} kayıt', _Paleti.camgobegi,
+              () => ac(GecmisEkran(veri: veri))),
+          _Kutu('👥', 'Toplantı Notları', 'Kayıt · analiz', _Paleti.mor, () => ac(const ToplantiEkran())),
+          _Kutu('📔', 'Günlük', 'Yalnızca size', _Paleti.altin, () => ac(const KilitKapisi(baslik: 'Günlük', child: GunceEkran()))),
+        ]),
       ],
     );
   }
+}
+
+/// Renk çiftleri (degrade: açık → koyu).
+class _Paleti {
+  static const yesil = [Color(0xFF3F8F5F), Color(0xFF2E6B47)];
+  static const yesilAcik = [Color(0xFF7BA548), Color(0xFF5C8436)];
+  static const kirmizi = [Color(0xFFC65A55), Color(0xFF9E3F3B)];
+  static const bordo = [Color(0xFFA34B5C), Color(0xFF7A3242)];
+  static const mor = [Color(0xFF8B63C9), Color(0xFF6A47A6)];
+  static const lacivert = [Color(0xFF55688F), Color(0xFF3C4C6E)];
+  static const mavi = [Color(0xFF4F86C6), Color(0xFF3566A0)];
+  static const camgobegi = [Color(0xFF3F9A8F), Color(0xFF2C7469)];
+  static const turuncu = [Color(0xFFD08446), Color(0xFFA8622B)];
+  static const altin = [Color(0xFFB59A3C), Color(0xFF8E7628)];
+  static const toprak = [Color(0xFF7D6A4C), Color(0xFF5E4F37)];
+}
+
+/// Üst bölüm: başlık ve son günün göstergeleri (Hayvan_Günlük; yoksa "—").
+class _Ust extends StatelessWidget {
+  const _Ust({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = veri.gunluk.where((x) => x.sut > 0).lastOrNull;
+    final satilamayan = g == null || g.sut <= 0 ? null : (g.sut - g.satilan) / g.sut * 100;
+    String t(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
+    return Column(children: [
+      const SizedBox(height: 4),
+      const Text('TARIM VE HAYVANCILIK',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 3, color: Renk.anaKoyu)),
+      const SizedBox(height: 2),
+      Text('YÖNETİM · ÜRETİM · ANALİZ${g == null ? '' : '  ·  ${t(g.tarih)}'}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 2, color: Renk.soluk)),
+      const SizedBox(height: 12),
+      ListenableBuilder(
+        listenable: BildirimServisi.ben,
+        builder: (context, _) => Row(children: [
+          _Gosterge('🥛', g == null ? '—' : sayi(g.sut), 'SÜT (L)', const Color(0xFF3566A0)),
+          const SizedBox(width: 8),
+          _Gosterge('🐄', g == null ? '—' : sayi(g.sagmal), 'SAĞMAL', Renk.ana),
+          const SizedBox(width: 8),
+          _Gosterge('⚠️', satilamayan == null ? '—' : '%${satilamayan.toStringAsFixed(1).replaceAll('.', ',')}', 'SATILAMAYAN',
+              Renk.turuncu),
+          const SizedBox(width: 8),
+          _Gosterge('🔔', '${BildirimServisi.ben.kritikOkunmamis}', 'KRİTİK',
+              BildirimServisi.ben.kritikOkunmamis > 0 ? Renk.kirmizi : Renk.soluk),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _Gosterge extends StatelessWidget {
+  const _Gosterge(this.emoji, this.deger, this.etiket, this.renk);
+  final String emoji, deger, etiket;
+  final Color renk;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: renk.withValues(alpha: 0.7), width: 2),
+          ),
+          child: Column(children: [
+            Text(emoji, style: const TextStyle(fontSize: 22)),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(deger, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Renk.yazi)),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(etiket, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: renk)),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Üç sütunlu kutu ızgarası.
+class _Izgara extends StatelessWidget {
+  const _Izgara(this.kutular);
+  final List<Widget> kutular;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        const ara = 10.0;
+        final sutun = c.maxWidth >= 720 ? 5 : c.maxWidth >= 520 ? 4 : 3;
+        final w = (c.maxWidth - ara * (sutun - 1)) / sutun;
+        return Wrap(spacing: ara, runSpacing: ara, children: [
+          for (final k in kutular) SizedBox(width: w, height: w * 1.12, child: k),
+        ]);
+      });
+}
+
+class _Kutu extends StatelessWidget {
+  const _Kutu(this.emoji, this.baslik, this.alt, this.renkler, this.ac, {this.rozet});
+  final String emoji, baslik, alt;
+  final List<Color> renkler;
+  final VoidCallback ac;
+  final String? rozet;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: renkler),
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [BoxShadow(color: renkler.last.withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 3))],
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: ac,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(13)),
+                    child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                  ),
+                  const Spacer(),
+                  if (rozet != null)
+                    Flexible(
+                      flex: 3,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFC62828), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)),
+                        child: Text(rozet!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                    ),
+                ]),
+                const Spacer(),
+                Text(baslik,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white)),
+                const SizedBox(height: 2),
+                Text(alt,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.88))),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _BildirimKutusu extends StatelessWidget {
+  const _BildirimKutusu({required this.ac});
+  final VoidCallback ac;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: BildirimServisi.ben,
+        builder: (context, _) {
+          final b = BildirimServisi.ben;
+          return _Kutu('🔔', 'Bildirimler', b.kritikOkunmamis > 0 ? '${b.kritikOkunmamis} kritik uyarı' : 'Uyarı · hatırlatma',
+              b.kritikOkunmamis > 0 ? _Paleti.kirmizi : _Paleti.mavi, ac,
+              rozet: b.okunmamis > 0 ? '${b.okunmamis}' : null);
+        },
+      );
 }
 
 
@@ -315,14 +368,6 @@ class _AnlikGuncelleState extends State<_AnlikGuncelle> {
   }
 }
 
-String _maliOzet(RaporVerisi veri) {
-  final m = veri.mali;
-  if (m.bos) return 'Gelen faturalar, açık bakiyeler ve dosyalar arası kontrol';
-  final top = m.faturalar.fold(0.0, (t, f) => t + f.tutar);
-  final acik = m.acik.fold(0.0, (t, a) => t + a.tutar);
-  final sorun = m.kontrol.where((k) => k.bolum == 'Tutarsızlık' || k.bolum == 'Uyarı').length;
-  return '2026 faturalar ${tl(top)}${m.kdv.isEmpty ? '' : ' (KDV ${m.kdv})'}${m.acik.isNotEmpty ? ' · ödenmemiş ${tl(acik)}' : ''}${sorun > 0 ? ' · $sorun uyarı' : ''}';
-}
 
 String _vetOzet(RaporVerisi veri) {
   if (!veri.vetPanelAcik) return 'Panel erişime kapalı · açmak için dokunun';
@@ -334,15 +379,6 @@ String _vetOzet(RaporVerisi veri) {
   return '${yeni > 0 ? '$yeni yeni bildirim · ' : ''}${veri.vetBildirimleri.length} bildirim · $aktif aktif kod';
 }
 
-String _eskOzet(RaporVerisi veri) {
-  final min = eskBasabas(veri.eskBilgi);
-  final aylar = veri.eskAylik.where((a) => a.ortBas != null).toList();
-  if (min == null || aylar.isEmpty) {
-    return 'Taşağıl bakım besleme: aylık kâr/zarar, başabaş, öneriler';
-  }
-  final son = aylar.last;
-  return 'Başabaş ${sayi(min)} baş/gün · ${son.ay}: ort. ${sayi(son.ortBas)} baş';
-}
 
 
 
