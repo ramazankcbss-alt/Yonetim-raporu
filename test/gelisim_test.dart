@@ -4,39 +4,46 @@ import 'package:yonetim_raporu/veri/gelisim.dart';
 import 'package:yonetim_raporu/veri/kritik.dart';
 
 void main() {
-  final bugun = DateTime(2030, 6, 20);
-  const mastit = KGosterge(
-      ad: 'Mastit', siklik: '', kaynak: '', deger: '40', alt: 'Haziran', durum: KDurum.uyari);
-  const sagmal = KGosterge(
-      ad: 'Sağmal sayısı', siklik: '', kaynak: '', deger: '100', alt: '', durum: KDurum.izleniyor, hedef: 110);
+  final bugun = DateTime(2030, 6, 20); // Perşembe
+  const mastit = KGosterge(ad: 'Mastit', siklik: '', kaynak: '', deger: '40', alt: 'Haziran', durum: KDurum.uyari);
+  const sagmal = KGosterge(ad: 'Sağmal sayısı', siklik: '', kaynak: '', deger: '100', alt: '', durum: KDurum.izleniyor, hedef: 110);
   const kritik = KritikSonuc([mastit, sagmal], []);
+  Boyut b(GelisimDegerlendirme d, String ad) => d.boyutlar.firstWhere((x) => x.ad == ad);
 
-  test('kayıt yokken zayıf alanlar ve temel öneriler', () {
+  test('kayıt yokken boyutlar zayıf, teknik takip mastit ve hedef önerir', () {
     final d = gelisimDegerlendir(kayitlar: const [], kritik: kritik, bugun: bugun);
-    expect(d.alanlar.firstWhere((a) => a.ad == 'Karar ve uygulama').duzey, Duzey.zayif);
-    expect(d.alanlar.firstWhere((a) => a.ad == 'Hedef yönetimi').duzey, Duzey.gelisiyor);
-    expect(d.oneriler.first.baslik, contains('Mastit'));
-    expect(d.oneriler.any((o) => o.baslik.contains('Üst yönetime')), isTrue);
+    expect(d.boyutlar.length, boyutlar.length);
+    expect(b(d, 'Karar ve uygulama').duzey, Duzey.zayif);
+    expect(b(d, 'Tarla kontrolleri').duzey, Duzey.zayif);
+    expect(b(d, 'Personel memnuniyeti').duzey, Duzey.veriYok);
+    expect(d.teknik.first.baslik, contains('Mastit'));
+    expect(d.teknik.any((o) => o.baslik.contains('hedef')), isTrue);
+    expect(d.gruplar.length, 4);
   });
 
-  test('kararlar, gecikme, ilişkiler ve göz ardı edilenler', () {
+  test('saha, koordinasyon, karar ve haftalık rapor düzeni', () {
     final kayitlar = [
       GelisimKaydi(tarih: DateTime(2030, 6, 18), tur: 'Karar', konu: 'Mastit için sağım hijyeni denetimi', takip: DateTime(2030, 6, 25)),
       GelisimKaydi(tarih: DateTime(2030, 6, 1), tur: 'Karar', konu: 'Düve tohumlama takvimi', takip: DateTime(2030, 6, 10)),
       GelisimKaydi(tarih: DateTime(2030, 5, 1), tur: 'Açık konu', konu: 'Süt fiyat farkı'),
-      GelisimKaydi(tarih: DateTime(2030, 6, 5), tur: 'Üst yönetime öneri', konu: 'Sürü yenileme', durum: 'Onaylandı'),
-      GelisimKaydi(tarih: DateTime(2030, 6, 10), tur: 'Saha ziyareti', konu: 'Şekersüt', durum: 'Tamamlandı'),
+      for (final g in [3, 10, 17]) GelisimKaydi(tarih: DateTime(2030, 6, g), tur: 'Tarla kontrolü', konu: 'Parsel', durum: 'Tamamlandı'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 10), tur: 'Saha ziyareti', konu: 'Çiftlik A', durum: 'Tamamlandı'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 5), tur: 'Koordinasyon toplantısı', konu: 'Koordinasyon', durum: 'Tamamlandı'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 19), tur: 'Koordinasyon toplantısı', konu: 'Koordinasyon', durum: 'Tamamlandı'),
     ];
-    final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun);
-    // Mastit kararı var → mastit önerisi yok
-    expect(d.oneriler.any((o) => o.baslik.startsWith('Mastit')), isFalse);
-    // Takip tarihi geçen karar önerilir
-    expect(d.oneriler.any((o) => o.baslik.contains('Düve tohumlama takvimi')), isTrue);
-    expect(d.alanlar.firstWhere((a) => a.ad == 'Üst yönetimle ilişki').duzey, Duzey.guclu);
-    expect(d.alanlar.firstWhere((a) => a.ad == 'Saha varlığı').duzey, Duzey.gelisiyor);
+    final raporlar = [
+      for (var i = 0; i < 6; i++) HaftalikRaporDosyasi(2030, 20 + i, DateTime(2030, 6, 17).subtract(Duration(days: 7 * i))),
+    ];
+    final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun, haftalikRaporlar: raporlar);
+    expect(d.teknik.any((o) => o.baslik.startsWith('Mastit')), isFalse);
+    expect(d.teknik.any((o) => o.baslik.contains('Düve tohumlama takvimi')), isTrue);
+    expect(b(d, 'Tarla kontrolleri').duzey, Duzey.iyi);
+    expect(b(d, 'Çiftlik ziyaretleri').duzey, Duzey.gelisiyor); // eski "Saha ziyareti" sayılır
+    expect(b(d, 'Ekip çalışması').duzey, Duzey.guclu);
+    expect(b(d, 'Dikkat ve özen').duzey, Duzey.gelisiyor);
+    expect(d.haftalikRaporSayisi, 6);
+    expect(b(d, 'Üst yönetime raporlama').duzey, Duzey.iyi);
     expect(d.gozArdi.first.$1, 'Süt fiyat farkı');
-    expect(d.haftalar.length, 8);
-    expect(d.haftalar.last.karar, 1);
   });
 
   test('özel dosya satırı okunur', () {
@@ -46,23 +53,39 @@ void main() {
     expect(k.acik, isTrue);
   });
 
-  test('öz değerlendirme farkı, tekrarlayan eleştiri, talep yanıtı ve anket', () {
+  test('öz eleştiri grup analizi, öz puan ve anket', () {
     final kayitlar = [
-      GelisimKaydi(tarih: DateTime(2030, 6, 15), tur: 'Öz değerlendirme', konu: 'Öz değerlendirme – Haziran 2030', durum: 'Tamamlandı',
-          etiket: 'Saha varlığı=5; Ekip ve yetki devri=2'),
-      GelisimKaydi(tarih: DateTime(2030, 5, 1), tur: 'Alınan geri bildirim', konu: 'Geç raporlama', etiket: 'Üst yönetim · Geliştirilecek'),
-      GelisimKaydi(tarih: DateTime(2030, 6, 1), tur: 'Alınan geri bildirim', konu: 'geç raporlama ', etiket: 'Üst yönetim · Geliştirilecek'),
-      GelisimKaydi(tarih: DateTime(2030, 6, 2), tur: 'Üst yönetim talebi', konu: 'Maliyet raporu', takip: DateTime(2030, 6, 5), durum: 'Tamamlandı', etiket: 'Yanıt: 04.06.2030'),
-      GelisimKaydi(tarih: DateTime(2030, 6, 3), tur: 'Üst yönetim talebi', konu: 'Bütçe', takip: DateTime(2030, 6, 6), durum: 'Tamamlandı', etiket: 'Yanıt: 09.06.2030'),
+      GelisimKaydi(tarih: DateTime(2030, 6, 15), tur: 'Öz değerlendirme', konu: 'Öz', durum: 'Tamamlandı', etiket: 'Öz gelişim=4; Saha varlığı=5'),
+      for (final g in [2, 9])
+        GelisimKaydi(
+            tarih: DateTime(2030, 6, g),
+            tur: 'Öz eleştiri',
+            konu: 'Ekip yöneticileri · Sabır',
+            durum: 'Tamamlandı',
+            etiket: 'Grup=Ekip yöneticileri; Yön=Geliştirilecek; Alan=Sabır ve öfke yönetimi'),
+      GelisimKaydi(
+          tarih: DateTime(2030, 6, 12),
+          tur: 'Öz eleştiri',
+          konu: 'Üst yönetim',
+          durum: 'Tamamlandı',
+          etiket: 'Grup=Üst yönetim; Yön=Olumlu; Alan=İletişim'),
+      GelisimKaydi(
+          tarih: DateTime(2030, 6, 13),
+          tur: 'Öz eleştiri',
+          konu: 'Ekip',
+          durum: 'Tamamlandı',
+          etiket: 'Grup=Ekip yöneticileri; Yön=Geliştirilecek; Alan=Katılımcılık (otoriter tutumdan kaçınma)'),
     ];
-    const anket = AnketOzet(url: 'x', sorular: ['a', 'b', 'c', 'd', 'e'], donemler: [AnketDonem('2030-Ç2', 6, [4, 4, 4, 4, 4])]);
+    final anket = AnketOzet(url: 'x', sorular: anketSorulari, donemler: const [AnketDonem('2030-Ç2', 6, [4, 4, 4, 4, 4, 4, 4, 4])]);
     final d = gelisimDegerlendir(kayitlar: kayitlar, kritik: kritik, bugun: bugun, anket: anket);
-    // Saha: kendine 5, kayıt yok → zayıf → fark önerisi
-    expect(d.oneriler.any((o) => o.baslik.startsWith('Saha varlığı: algı')), isTrue);
-    expect(d.ozKarsilastirma.firstWhere((x) => x.$1 == 'Saha varlığı').$2, 5);
-    expect(d.oneriler.any((o) => o.baslik.contains('Tekrarlayan eleştiri')), isTrue);
-    final talep = d.alanlar.firstWhere((a) => a.ad == 'Üst yönetim taleplerine yanıt');
-    expect(talep.durum, contains('%50'));
-    expect(d.alanlar.firstWhere((a) => a.ad == 'Ekip algısı (anket)').duzey, Duzey.iyi);
+    final ekip = d.gruplar.firstWhere((g) => g.grup == 'Ekip yöneticileri');
+    expect(ekip.gelistirilecek, 3);
+    expect(ekip.oneAlanlar.first, ('Sabır ve öfke yönetimi', 2));
+    expect(ekip.oneriler.first, contains('nedenini sorun'));
+    expect(d.gruplar.firstWhere((g) => g.grup == 'Üst yönetim').olumlu, 1);
+    expect(b(d, 'Personel memnuniyeti').duzey, Duzey.iyi);
+    expect(b(d, 'İletişim ve samimiyet').duzey, Duzey.iyi);
+    expect(b(d, 'Öz gelişim').oz, 4);
+    expect(b(d, 'Çiftlik ziyaretleri').oz, 5); // eski ad eşleşir
   });
 }

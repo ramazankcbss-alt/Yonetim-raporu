@@ -13,8 +13,8 @@ import '../veri/sureme.dart';
 import 'bilesenler.dart';
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
-/// Yönetici Gelişimi: başarı durumu, eksikler, göz ardı edilenler, üst yönetim ve ekip ilişkileri,
-/// ilerleme ve öneriler. Yalnızca sahibine özeldir; PIN arkasındadır, paylaşılmaz ve gönderilmez.
+/// Yönetici Gelişimi: kişisel liderlik boyutları (Durum), teknik konuların takibi (Yönlendirme), gruplara göre
+/// öz eleştiri ve kayıtlar. Yalnızca sahibine özeldir; PIN arkasındadır, paylaşılmaz ve gönderilmez.
 class GelisimEkran extends StatefulWidget {
   const GelisimEkran({super.key, required this.veri});
   final RaporVerisi veri;
@@ -50,13 +50,13 @@ class _GelisimEkranState extends State<GelisimEkran> {
 
   void _yenile() => setState(() => _f = _yukle());
 
-  Future<void> _ekle() async {
+  Future<void> _ekle([String tur = 'Karar']) async {
     final tamam = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => const _KayitFormu(),
+      builder: (_) => _KayitFormu(tur: tur),
     );
     if (tamam == true && mounted) {
       bildir(context, 'Kaydedildi.');
@@ -103,24 +103,31 @@ class _GelisimEkranState extends State<GelisimEkran> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 3,
+        length: 4,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Yönetici Gelişimi'),
             actions: [IconButton(tooltip: 'Yenile', onPressed: _yenile, icon: const Icon(Icons.refresh))],
-            bottom: const TabBar(tabs: [Tab(text: 'Durum'), Tab(text: 'Yönlendirme'), Tab(text: 'Kayıtlar')]),
+            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+              Tab(text: 'Durum'),
+              Tab(text: 'Yönlendirme'),
+              Tab(text: 'Öz eleştiri'),
+              Tab(text: 'Kayıtlar'),
+            ]),
           ),
-          floatingActionButton: FloatingActionButton.extended(onPressed: _ekle, icon: const Icon(Icons.add), label: const Text('Kayıt ekle')),
+          floatingActionButton: FloatingActionButton.extended(onPressed: () => _ekle(), icon: const Icon(Icons.add), label: const Text('Kayıt ekle')),
           body: FutureBuilder<(OzelVeri, KritikSonuc?)>(
             future: _f,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
               if (snap.hasError) return HataGovde(mesaj: '${snap.error}', yenile: _yenile);
               final (ozel, kritik) = snap.data!;
-              final d = gelisimDegerlendir(kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now(), anket: ozel.anket);
+              final d = gelisimDegerlendir(
+                  kayitlar: ozel.gelisim, kritik: kritik, bugun: DateTime.now(), anket: ozel.anket, haftalikRaporlar: ozel.haftalikRapor);
               return TabBarView(children: [
                 _Durum(d, anketKur: _anketKur),
                 _Yonlendirme(d),
+                _OzElestiri(d, ekle: () => _ekle('Öz eleştiri')),
                 _Kayitlar(ozel.gelisim, onTap: _guncelle),
               ]);
             },
@@ -182,87 +189,71 @@ class _Durum extends StatelessWidget {
   final VoidCallback anketKur;
 
   @override
-  Widget build(BuildContext context) {
-    final enb = d.haftalar.fold(1, (m, h) => h.toplam > m ? h.toplam : m);
-    return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
-      _Kart(
-        child: Row(children: [
-          const Expanded(child: Text('Genel düzey', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-          _Rozet(d.genel),
-        ]),
-      ),
-      for (final a in d.alanlar)
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
         _Kart(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Expanded(child: Text(a.ad, style: const TextStyle(fontWeight: FontWeight.w700))), _Rozet(a.duzey)]),
+            Row(children: [
+              const Expanded(child: Text('Genel liderlik düzeyi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+              _Rozet(d.genel),
+            ]),
             const SizedBox(height: 4),
-            Text(a.durum, style: const TextStyle(fontSize: 13.5)),
-            const SizedBox(height: 2),
-            Text('Ölçüt: ${a.olcut}', style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+            Text(
+                'Güçlü ${d.boyutlar.where((x) => x.duzey == Duzey.guclu).length} · İyi ${d.boyutlar.where((x) => x.duzey == Duzey.iyi).length} · '
+                'Gelişiyor ${d.boyutlar.where((x) => x.duzey == Duzey.gelisiyor).length} · Zayıf ${d.boyutlar.where((x) => x.duzey == Duzey.zayif).length} · '
+                'Ölçülmedi ${d.boyutlar.where((x) => x.duzey == Duzey.veriYok).length}',
+                style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+            const SizedBox(height: 4),
+            Text(
+                d.ozTarih == null
+                    ? 'Öz değerlendirme yok. "Kayıt ekle" › "Öz değerlendirme" ile ayda bir her boyuta 1–5 puan verin.'
+                    : 'Son öz değerlendirme: ${d.ozTarih!.day}.${d.ozTarih!.month}.${d.ozTarih!.year}. Öz puan her boyutta ölçülen düzeyin yanında gösterilir.',
+                style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
           ]),
         ),
-      const SizedBox(height: 6),
-      const Text('Üst yönetimle ilişki', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      const SizedBox(height: 6),
-      _Kart(child: Column(children: [for (final (a, b) in d.ustYonetim) _Satir(a, b)])),
-      const Text('Ekiple ilişki', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      const SizedBox(height: 6),
-      _Kart(child: Column(children: [for (final (a, b) in d.ekip) _Satir(a, b)])),
-      const Text('Alınan geri bildirimler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      const SizedBox(height: 6),
-      _Kart(child: Column(children: [for (final (a, b) in d.geriBildirim) _Satir(a, b)])),
-      const Text('Öz değerlendirme ve ölçülen düzey', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      const SizedBox(height: 4),
-      Text(
-          d.ozTarih == null
-              ? 'Henüz öz değerlendirme yok. "Kayıt ekle" › "Öz değerlendirme" ile ayda bir kendinize puan verin.'
-              : 'Son öz değerlendirme: ${d.ozTarih!.day}.${d.ozTarih!.month}.${d.ozTarih!.year}. Puanlar 1–5; ölçülen düzey kayıtlardan hesaplanır.',
-          style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
-      const SizedBox(height: 6),
-      _Kart(
-        child: Column(children: [
-          for (final (alan, oz, olc) in d.ozKarsilastirma)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                Expanded(child: Text(alan, style: const TextStyle(fontSize: 13))),
-                SizedBox(width: 44, child: Text(oz == null ? '—' : '$oz/5', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))),
-                _Rozet(olc),
-              ]),
+        for (final x in d.boyutlar) _BoyutKart(x),
+        const SizedBox(height: 4),
+        const Text('Ekip görüş anketi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const SizedBox(height: 6),
+        _Kart(child: _Anket(d.anket, anketKur: anketKur)),
+        const SizedBox(height: 6),
+        const Text('KVKK: kişi adı tutulmaz; ilişkiler yalnızca etkileşim türü, sayısı ve sonucu olarak izlenir. Anket isimsizdir ve 5 yanıttan azsa sonuç gösterilmez.',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+      ]);
+}
+
+class _BoyutKart extends StatelessWidget {
+  const _BoyutKart(this.b);
+  final Boyut b;
+  @override
+  Widget build(BuildContext context) => _Kart(
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            dense: true,
+            title: Row(children: [
+              Expanded(child: Text(b.ad, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5))),
+              if (b.oz != null) Padding(padding: const EdgeInsets.only(right: 6), child: Text('Öz ${b.oz}/5', style: const TextStyle(fontSize: 11.5, color: Renk.soluk))),
+              _Rozet(b.duzey),
+            ]),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(b.oneri, style: const TextStyle(fontSize: 12.5, height: 1.3, color: Renk.anaKoyu)),
             ),
-        ]),
-      ),
-      const Text('Ekip görüş anketi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      const SizedBox(height: 6),
-      _Kart(child: _Anket(d.anket, anketKur: anketKur)),
-      const Text('İlerleme (son 8 hafta)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      const SizedBox(height: 4),
-      const Text('Haftalık yönetim faaliyeti: karar, üst yönetim, ekip ve saha kayıtları. Koyu bölüm sonuçlanan karar ve konular.',
-          style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
-      const SizedBox(height: 8),
-      SizedBox(
-        height: 140,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (final h in d.haftalar)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  Text('${h.toplam}', style: const TextStyle(fontSize: 10, color: Renk.soluk)),
-                  Container(height: 90 * h.toplam / enb + 1, color: Renk.ana.withValues(alpha: 0.35)),
-                  Container(height: 90 * h.tamamlanan / enb, color: Renk.anaKoyu),
-                  const SizedBox(height: 4),
-                  Text('${h.bas.day}.${h.bas.month}', style: const TextStyle(fontSize: 9.5, color: Renk.soluk)),
-                ]),
+            children: [
+              for (final (e, v) in b.olcumler) _Satir(e, v),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Ölçüt: ${b.olcut}${b.yalnizOz ? ' Kayıt olmadığından düzey öz değerlendirmeden alınmıştır.' : ''}',
+                    style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
               ),
-            ),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      const Text('KVKK: kişi adı tutulmaz; ilişkiler yalnızca etkileşim türü, sayısı ve sonucu olarak izlenir.',
-          style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
-    ]);
-  }
+              const SizedBox(height: 4),
+            ],
+          ),
+        ),
+      );
 }
 
 class _Yonlendirme extends StatelessWidget {
@@ -271,10 +262,13 @@ class _Yonlendirme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
-        const Text('Yapmanız gerekenler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const Text('Teknik takip', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const SizedBox(height: 4),
+        const Text('Mastit, süt, yem, üreme ve stok göstergelerinden uyarıda olup karar alınmayanlar, takip tarihi geçen konular.',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
         const SizedBox(height: 6),
-        if (d.oneriler.isEmpty) const Text('Şu an öneri yok.', style: TextStyle(color: Renk.soluk)),
-        for (final o in d.oneriler)
+        if (d.teknik.isEmpty) const Text('Şu an bekleyen teknik konu yok.', style: TextStyle(color: Renk.soluk)),
+        for (final o in d.teknik)
           _Kart(
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(o.oncelik == 1 ? Icons.priority_high : o.oncelik == 2 ? Icons.arrow_upward : Icons.lightbulb_outline,
@@ -304,6 +298,53 @@ class _Yonlendirme extends StatelessWidget {
               Text(a, style: const TextStyle(fontSize: 13, height: 1.35)),
             ]),
           ),
+      ]);
+}
+
+class _OzElestiri extends StatelessWidget {
+  const _OzElestiri(this.d, {required this.ekle});
+  final GelisimDegerlendirme d;
+  final VoidCallback ekle;
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
+        _Kart(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Kime nasıl davranmalıyım?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 4),
+            const Text(
+                'Kendi davranışınızı gruplara göre kaydedin: olumlu bulduğunuz ya da geliştirmeniz gereken bir tutum. '
+                'Son 90 günün kayıtları analiz edilir; en sık geliştirilecek alanlara göre öneri sunulur.',
+                style: TextStyle(fontSize: 13, height: 1.35)),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(onPressed: ekle, icon: const Icon(Icons.edit_note), label: const Text('Öz eleştiri yaz')),
+          ]),
+        ),
+        for (final g in d.gruplar)
+          _Kart(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(g.grup, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                Text('Olumlu ${g.olumlu} · Geliştirilecek ${g.gelistirilecek}', style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+              ]),
+              _Satir('Kayıtlı etkileşim (son 30 gün)', '${g.etkilesim}'),
+              for (final (a, n) in g.oneAlanlar.take(3)) _Satir('Geliştirilecek: $a', '$n'),
+              const SizedBox(height: 4),
+              for (final o in g.oneriler)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.arrow_right, size: 18, color: Renk.anaKoyu),
+                    Expanded(child: Text(o, style: const TextStyle(fontSize: 13, height: 1.35))),
+                  ]),
+                ),
+            ]),
+          ),
+        const SizedBox(height: 6),
+        const Text(
+            'KVKK: Öz eleştiri kişi bazında değil, grup bazında tutulur ve yalnızca sizin davranışınızı içerir. '
+            'Kişi adı, karşı tarafın kişiliği veya davranışı hakkında değerlendirme yazmayın.',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
       ]);
 }
 
@@ -346,21 +387,24 @@ class _Kayitlar extends StatelessWidget {
 String _tarihMetin(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 class _KayitFormu extends StatefulWidget {
-  const _KayitFormu();
+  const _KayitFormu({this.tur = 'Karar'});
+  final String tur;
   @override
   State<_KayitFormu> createState() => _KayitFormuState();
 }
 
 class _KayitFormuState extends State<_KayitFormu> {
-  String _tur = 'Karar';
+  late String _tur = widget.tur;
   final _konu = TextEditingController(), _aciklama = TextEditingController();
   DateTime? _takip;
   bool _gonderiliyor = false;
   String? _hata;
   String _kaynak = 'Üst yönetim', _yon = 'Geliştirilecek';
-  final Map<String, int> _puan = {for (final a in ozAlanlari) a: 3};
+  final Map<String, int> _puan = {for (final a in boyutlar) a: 3};
+  String _grup = ozElestiriGruplari.first, _alan = davranisAlanlari.first, _oeYon = 'Geliştirilecek';
 
   bool get _oz => _tur == 'Öz değerlendirme';
+  bool get _oe => _tur == 'Öz eleştiri';
   bool get _gb => _tur == 'Alınan geri bildirim';
   bool get _etkilesim => !(_tur == 'Karar' || _tur == 'Açık konu' || _tur == 'Üst yönetime öneri' || _tur == 'Üst yönetim talebi' || _gb);
 
@@ -369,6 +413,7 @@ class _KayitFormuState extends State<_KayitFormu> {
   Future<void> _gonder() async {
     final simdi = DateTime.now();
     if (_oz && _konu.text.trim().isEmpty) _konu.text = 'Öz değerlendirme – ${_aylar[simdi.month - 1]} ${simdi.year}';
+    if (_oe && _konu.text.trim().isEmpty) _konu.text = '$_grup · $_alan';
     if (_konu.text.trim().isEmpty) {
       setState(() => _hata = 'Konuyu yazın.');
       return;
@@ -384,7 +429,11 @@ class _KayitFormuState extends State<_KayitFormu> {
         aciklama: _aciklama.text.trim(),
         takip: _takip == null ? '' : _tarihMetin(_takip!),
         durum: _gb ? (_yon == 'Olumlu' ? 'Tamamlandı' : 'Açık') : (_etkilesim ? 'Tamamlandı' : 'Açık'),
-        etiket: _oz ? [for (final e in _puan.entries) '${e.key}=${e.value}'].join('; ') : (_gb ? '$_kaynak · $_yon' : ''),
+        etiket: _oz
+            ? [for (final e in _puan.entries) '${e.key}=${e.value}'].join('; ')
+            : _oe
+                ? 'Grup=$_grup; Yön=$_oeYon; Alan=$_alan'
+                : (_gb ? '$_kaynak · $_yon' : ''),
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -434,9 +483,35 @@ class _KayitFormuState extends State<_KayitFormu> {
               ]),
               const SizedBox(height: 10),
             ],
+            if (_oe) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _grup,
+                decoration: const InputDecoration(labelText: 'Grup', border: OutlineInputBorder()),
+                items: [for (final g in ozElestiriGruplari) DropdownMenuItem(value: g, child: Text(g))],
+                onChanged: (v) => setState(() => _grup = v ?? _grup),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _alan,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Davranış alanı', border: OutlineInputBorder()),
+                items: [for (final a in davranisAlanlari) DropdownMenuItem(value: a, child: Text(a, overflow: TextOverflow.ellipsis))],
+                onChanged: (v) => setState(() => _alan = v ?? _alan),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'Olumlu', label: Text('Olumlu')),
+                  ButtonSegment(value: 'Geliştirilecek', label: Text('Geliştirilecek')),
+                ],
+                selected: {_oeYon},
+                onSelectionChanged: (v) => setState(() => _oeYon = v.first),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (_oz) ...[
               const Text('Her alanda kendinize 1 (zayıf) – 5 (güçlü) arası puan verin.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
-              for (final a in ozAlanlari)
+              for (final a in boyutlar)
                 Row(children: [
                   Expanded(child: Text(a, style: const TextStyle(fontSize: 13))),
                   for (var p = 1; p <= 5; p++)
@@ -465,7 +540,11 @@ class _KayitFormuState extends State<_KayitFormu> {
               minLines: 2,
               maxLines: 5,
               decoration: InputDecoration(
-                  labelText: _oz ? 'Notunuz (isteğe bağlı)' : _gb ? 'Ne yapacaksınız / ne yaptınız' : 'Açıklama (rakamlarıyla)',
+                  labelText: _oz
+                      ? 'Notunuz (isteğe bağlı)'
+                      : _oe
+                          ? 'Kendi davranışınız: ne yaptınız, bundan sonra ne yapacaksınız'
+                          : _gb ? 'Ne yapacaksınız / ne yaptınız' : 'Açıklama (rakamlarıyla)',
                   border: const OutlineInputBorder()),
             ),
             const SizedBox(height: 10),
@@ -483,7 +562,9 @@ class _KayitFormuState extends State<_KayitFormu> {
               ),
             const SizedBox(height: 6),
             Text(
-                _gb
+                _oe
+                    ? 'KVKK: kişi adı yazmayın ve karşı tarafı değerlendirmeyin; yalnızca kendi davranışınızı yazın.'
+                    : _gb
                     ? 'KVKK: geri bildirimi verenin adını ve söylediği sözü yazmayın; yalnızca konuyu ve sizin aksiyonunuzu yazın.'
                     : 'KVKK: kişi adı yazmayın; konuyu ve sonucu süreç olarak yazın.',
                 style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
@@ -577,7 +658,7 @@ class _Anket extends StatelessWidget {
     final a = this.a;
     if (a == null || a.url.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Ekibin sizi nasıl gördüğünü ölçen isimsiz, beş soruluk anket. Üç ayda bir paylaşılması önerilir.',
+        const Text('Ekibin sizi nasıl gördüğünü ölçen isimsiz, sekiz soruluk anket. Üç ayda bir paylaşılması önerilir.',
             style: TextStyle(fontSize: 13, height: 1.35)),
         const SizedBox(height: 8),
         OutlinedButton.icon(onPressed: anketKur, icon: const Icon(Icons.add_chart_outlined), label: const Text('Anketi oluştur')),

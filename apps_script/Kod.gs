@@ -484,8 +484,9 @@ function gelisimSayfasi_(ss) {
 /** Uygulamadan Yönetici Gelişimi kaydı ekler ya da durum/sonuç günceller (yalnızca sahibi). */
 function gelisimYaz_(ss, govde, bugun) {
   var sh = gelisimSayfasi_(ss);
-  var turler = ['Karar', 'Açık konu', 'Üst yönetime öneri', 'Üst yönetim toplantısı', 'Üst yönetim talebi', 'Ekip toplantısı',
-    'Saha ziyareti', 'Yetki devri', 'Takdir / geri bildirim', 'Alınan geri bildirim', 'Öz değerlendirme', 'Eğitim / gelişim'];
+  var turler = ['Karar', 'Açık konu', 'Üst yönetime öneri', 'Üst yönetim toplantısı', 'Üst yönetim talebi', 'Koordinasyon toplantısı',
+    'Ekip toplantısı', 'Çiftlik ziyareti', 'Saha ziyareti', 'Tarla kontrolü', 'Diğer birim ziyareti', 'Yetki devri', 'Takdir / geri bildirim',
+    'İş geliştirme / iyileştirme', 'Eğitim / gelişim', 'Alınan geri bildirim', 'Öz eleştiri', 'Öz değerlendirme'];
   var durumlar = ['Açık', 'Uygulanıyor', 'Tamamlandı', 'Sonuç alındı', 'Onaylandı', 'Reddedildi', 'İptal'];
   if (govde.tur === 'gelisimEkle') {
     if (turler.indexOf(govde.kayitTuru) < 0) return { ok: false, hata: 'Geçersiz kayıt türü.' };
@@ -518,11 +519,25 @@ function gelisimYaz_(ss, govde, bugun) {
 // açık uçlu soru yoktur. Uygulamaya yalnızca üç aylık dönem ortalamaları gider; 5 yanıttan azsa ortalama verilmez.
 var ANKET_SORULARI_ = [
   'Hedefler ve öncelikler bana açık şekilde iletiliyor.',
-  'İşimi yaparken ihtiyaç duyduğum desteği alıyorum.',
-  'Yöneticimle iletişim açık ve zamanında.',
+  'Yöneticime rahatlıkla ulaşabiliyor, sorunlarımı açıkça konuşabiliyorum.',
+  'Görüş ve önerilerim dikkate alınıyor.',
   'İyi yaptığım işler fark ediliyor ve takdir ediliyor.',
-  'Kararlar zamanında alınıyor ve uygulanıyor.'
+  'Ekip içinde iş birliği ve dayanışma iyi.',
+  'İşimi yaparken ihtiyaç duyduğum desteği alıyorum.',
+  'Kararlar zamanında alınıyor ve uygulanıyor.',
+  'Bu işletmede çalışmaktan genel olarak memnunum.'
 ];
+
+/** Haftalık faaliyet raporu dosyaları (Haftalik_Rapor_NN_Hafta_YYYY): yalnızca hafta, yıl ve oluşturma tarihi. */
+var HAFTALIK_RAPOR_KLASOR_ = '1fcEVsCnfocV9_PGbpjiLcLQ6emjjKwYY';
+function haftalikRaporlar_() {
+  var it = DriveApp.getFolderById(HAFTALIK_RAPOR_KLASOR_).getFiles(), l = [];
+  while (it.hasNext()) {
+    var f = it.next(), m = String(f.getName()).match(/^Haftalik_Rapor_(\d+)_Hafta_(\d{4})/);
+    if (m && !f.isTrashed()) l.push({ hafta: Number(m[1]), yil: Number(m[2]), olusturma: Utilities.formatDate(f.getDateCreated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss") });
+  }
+  return l;
+}
 
 /** Bir kez düzenleyiciden çalıştırın: Google Formları iznini verir (anket oluşturulmaz). */
 function anketYetkisi() {
@@ -558,7 +573,7 @@ function anketOzet_() {
   var donem = {};
   f.getResponses().forEach(function (r) {
     var t = r.getTimestamp(), d = t.getFullYear() + '-Ç' + (Math.floor(t.getMonth() / 3) + 1);
-    var o = donem[d] || (donem[d] = { n: 0, top: [0, 0, 0, 0, 0] });
+    var o = donem[d] || (donem[d] = { n: 0, top: ANKET_SORULARI_.map(function () { return 0; }) });
     o.n++;
     r.getItemResponses().forEach(function (ir) {
       var i = ANKET_SORULARI_.indexOf(ir.getItem().getTitle()), v = Number(ir.getResponse());
@@ -605,6 +620,7 @@ function ozelTopla_() {
     gunluk: oku(OZEL_SAYFALAR.gunluk.ad, OZEL_SAYFALAR.gunluk.sutun),
     gelisim: (function () { try { gelisimSayfasi_(ss); return oku(OZEL_SAYFALAR.gelisim.ad, OZEL_SAYFALAR.gelisim.sutun, true); } catch (err) { return []; } })(),
     anket: (function () { try { return anketOzet_(); } catch (err) { return null; } })(),
+    haftalikRapor: (function () { try { return haftalikRaporlar_(); } catch (err) { return []; } })(),
     kisiOlaylari: [] // KVKK: kişi olayları uygulamadan kaldırıldı
   };
 }

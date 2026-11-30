@@ -212,6 +212,7 @@ class OzelVeri {
     this.kisiOlaylari = const [],
     this.gelisim = const [],
     this.anket,
+    this.haftalikRapor = const [],
   });
 
   final List<OzelNot> ozelNotlar;
@@ -226,6 +227,9 @@ class OzelVeri {
   /// Ekip Görüş Anketi (isimsiz; yalnızca dönem ortalamaları).
   final AnketOzet? anket;
 
+  /// Drive'daki haftalık faaliyet raporu dosyaları (hafta, yıl, oluşturma tarihi).
+  final List<HaftalikRaporDosyasi> haftalikRapor;
+
   factory OzelVeri.json(Map<String, dynamic> j) {
     List<T> oku<T extends Object>(String alan, T? Function(Object?) f) =>
         _l(j[alan]).map(f).whereType<T>().toList();
@@ -237,6 +241,7 @@ class OzelVeri {
       kisiOlaylari: oku('kisiOlaylari', KisiOlayi.oku),
       gelisim: oku('gelisim', GelisimKaydi.oku),
       anket: AnketOzet.json(j['anket']),
+      haftalikRapor: HaftalikRaporDosyasi.liste(j['haftalikRapor']),
     );
   }
 }
