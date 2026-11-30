@@ -110,12 +110,12 @@ class _Gostergeler extends StatelessWidget {
             SizedBox(
               width: genis,
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Ayrinti(g))),
                 child: Container(
                   height: 150,
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
+                  decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(18), border: Border.all(color: Renk.cizgi)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(g.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                     const SizedBox(height: 4),
@@ -264,7 +264,7 @@ class _Kontroller extends StatelessWidget {
           Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
+            decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(18), border: Border.all(color: Renk.cizgi)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text(k.ad, style: const TextStyle(fontWeight: FontWeight.w700))),

@@ -271,7 +271,7 @@ class _AracListesi extends StatelessWidget {
         elevation: 0,
         margin: const EdgeInsets.only(bottom: 8),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Renk.cizgi)),
+            borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Renk.cizgi)),
         child: ListTile(
           leading: Icon(x.ekipman ? Icons.construction_outlined : Icons.agriculture_outlined,
               color: x.durum == 'Arızalı' ? Renk.kirmizi : Renk.ana),
@@ -488,7 +488,7 @@ class _PersonelListesi extends StatelessWidget {
           elevation: 0,
           margin: const EdgeInsets.only(bottom: 8),
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Renk.cizgi)),
+              borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Renk.cizgi)),
           child: ListTile(
             title: Text(ad, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text([

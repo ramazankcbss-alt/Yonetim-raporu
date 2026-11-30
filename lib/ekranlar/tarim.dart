@@ -279,7 +279,7 @@ class _TurGecis extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: Renk.zemin,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Renk.cizgi),
       ),
       child: Row(

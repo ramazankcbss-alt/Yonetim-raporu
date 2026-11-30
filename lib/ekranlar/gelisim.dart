@@ -292,7 +292,7 @@ class _Kart extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(12), border: Border.all(color: Renk.cizgi)),
+        decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(18), border: Border.all(color: Renk.cizgi)),
         child: child,
       );
 }

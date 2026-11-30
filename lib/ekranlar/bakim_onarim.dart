@@ -194,7 +194,7 @@ class _KayitKarti extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Renk.kart,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: x.onayli ? Renk.cizgi : Renk.amber.withValues(alpha: 0.5)),
       ),
       child: Column(
@@ -247,7 +247,7 @@ class _Dagilim extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Renk.kart,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Renk.cizgi),
       ),
       child: Column(

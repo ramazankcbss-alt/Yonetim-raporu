@@ -207,7 +207,7 @@ class _GecmisMenu extends StatelessWidget {
       children: [
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Renk.anaAcik, borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(color: Renk.anaAcik, borderRadius: BorderRadius.circular(18)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Bilgi Bankası', style: TextStyle(fontSize: 13, color: Renk.soluk)),
             Text('${k.length} kayıt$yilYazi', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
