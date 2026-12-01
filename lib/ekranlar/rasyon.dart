@@ -25,6 +25,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   Future<SuruEnvanteri?>? _suru;
   String? _ciftlik;
   final Map<String, int> _secili = {};
+  int? _yil;
 
   final Map<String, Future<RsAy>> _detaylar = {};
 
@@ -119,8 +120,10 @@ class _RasyonEkranState extends State<RasyonEkran> {
           }
           final cl = r.ciftlikler;
           final c = cl.contains(_ciftlik) ? _ciftlik! : cl.first;
-          final aylar = r.ciftlik(c);
-          final i = (_secili[c] ?? 0).clamp(0, aylar.length - 1);
+          final yillar = rasyonYillari(r.ciftlik(c));
+          final yil = yillar.firstWhere((y) => y.yil == _yil, orElse: () => yillar.first);
+          final aylar = yil.aylar;
+          final i = (_secili['$c|${yil.yil}'] ?? 0).clamp(0, aylar.length - 1);
           final o = aylar[i];
           return RefreshIndicator(
             onRefresh: () async => _yenile(),
@@ -144,12 +147,22 @@ class _RasyonEkranState extends State<RasyonEkran> {
               Wrap(spacing: 8, runSpacing: 6, children: [
                 for (final x in cl) ChoiceChip(label: Text(x), selected: x == c, onSelected: (_) => setState(() => _ciftlik = x)),
               ]),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final y in yillar)
+                  ChoiceChip(
+                    avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+                    label: Text('${y.yil}'),
+                    selected: y.yil == yil.yil,
+                    onSelected: (_) => setState(() => _yil = y.yil),
+                  ),
+              ]),
               const SizedBox(height: 10),
               Secici<int>(
                 secenekler: [for (var k = 0; k < aylar.length; k++) k],
                 secili: i,
                 etiket: (k) => aylar[k].donem,
-                degisti: (k) => setState(() => _secili[c] = k),
+                degisti: (k) => setState(() => _secili['$c|${yil.yil}'] = k),
               ),
               if (o.detay != null)
                 ..._ayGovde(r, o.detay!)
@@ -164,7 +177,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
                     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _ayGovde(r, d.data!));
                   },
                 ),
-              ..._seyir(aylar),
+              ..._seyir(yil),
+              ..._yillar(yillar),
               if (r.zaman.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -252,15 +266,30 @@ class _RasyonEkranState extends State<RasyonEkran> {
 
   List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._karsilastirma(a), ..._kalite(r, a)];
 
-  List<Widget> _seyir(List<RsOzet> aylar) {
-    if (aylar.length < 2) return const [];
+  List<Widget> _seyir(RsYil y) => [
+        BolumBasligi('${y.yil} yılı — aylara göre', ikon: Icons.timeline_outlined,
+            aciklama: 'Aylık tutar planlanan rasyonun ay gün sayısıyla çarpımıdır.'),
+        VeriTablosu(
+          basliklar: const ['Ay', 'Hayvan', 'Baş/gün TL', 'Günlük TL', 'Aylık TL'],
+          ilkSutunGenislik: 120,
+          vurguluSonSatir: true,
+          satirlar: [
+            for (final a in y.aylar) [a.donem, sayi(a.hayvan), tl(a.basGunlukTl), tl(a.gunlukTl), tl(a.aylikTl)],
+            ['${y.yil} (${y.aySayisi} ay)', 'ort. ${sayi(y.ortHayvan)}', tl(y.basGunlukTl), '', tl(y.toplamTl)],
+          ],
+        ),
+      ];
+
+  List<Widget> _yillar(List<RsYil> yillar) {
+    if (yillar.length < 2) return const [];
     return [
-      const BolumBasligi('Aylara göre', ikon: Icons.timeline_outlined),
+      const BolumBasligi('Yıllara göre', ikon: Icons.calendar_month_outlined, aciklama: 'Her yıl yalnızca kendi aylarıyla hesaplanır.'),
       VeriTablosu(
-        basliklar: const ['Ay', 'Hayvan', 'Baş/gün TL', 'Günlük TL', 'Aylık TL'],
-        ilkSutunGenislik: 120,
+        basliklar: const ['Yıl', 'Ay', 'Ort. hayvan', 'Baş/gün TL', 'Yem (ton)', 'Toplam TL'],
+        ilkSutunGenislik: 70,
         satirlar: [
-          for (final a in aylar) [a.donem, sayi(a.hayvan), tl(a.basGunlukTl), tl(a.gunlukTl), tl(a.aylikTl)],
+          for (final y in yillar)
+            ['${y.yil}', '${y.aySayisi}', sayi(y.ortHayvan), tl(y.basGunlukTl), sayi(y.toplamKg / 1000, ondalik: 0), tl(y.toplamTl)],
         ],
       ),
     ];
