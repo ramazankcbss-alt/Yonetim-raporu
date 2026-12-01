@@ -196,5 +196,19 @@ function seListe_(yeniden) {
   });
   var l = Object.keys(tekil).map(function (a) { var x = JSON.parse(JSON.stringify(tekil[a])); delete x.imza; return x; })
     .sort(function (a, b) { return a.ciftlik === b.ciftlik ? String(b.tarih).localeCompare(String(a.tarih)) : a.ciftlik.localeCompare(b.ciftlik); });
-  return { ok: true, dokumler: l, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length };
+  var sonuc = { ok: true, dokumler: l, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
+    zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
+  kmJsonYaz_(SE_SONUC_, sonuc);
+  return sonuc;
+}
+
+var SE_SONUC_ = 'suru_envanteri_sonuc.json';
+/** mod: hizli (gece hazırlanan sonuç) · tara (yeni / değişen dosyalar) · yeniden (hepsi baştan). */
+function seOzetListe_(mod) {
+  rsGunlukKur_();
+  if (mod !== 'tara' && mod !== 'yeniden') {
+    var h = kmJsonOku_(SE_SONUC_, null);
+    if (h && h.dokumler && !h.eksik) return h;
+  }
+  return seListe_(mod === 'yeniden');
 }

@@ -277,5 +277,54 @@ function rsListe_(yeniden) {
       l.slice(1).map(function (y) { return '"' + y.ad + '"'; }).join(', ') + ').']);
     return x;
   }).sort(function (p, q) { return p.ciftlik.localeCompare(q.ciftlik) || (q.yil * 12 + q.ay) - (p.yil * 12 + p.ay); });
-  return { ok: true, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length };
+  var sonuc = { ok: true, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
+    zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
+  kmJsonYaz_(RS_SONUC_, sonuc);
+  return sonuc;
 }
+
+// ---- Hızlı açılış: gece hazırlanan sonuç + ay bazında ayrıntı ----
+var RS_SONUC_ = 'rasyon_sonuc.json';
+
+/** Ekran listesi için hafif özet: ay toplamları ve hammadde birim fiyatları (çiftlikler arası fiyat karşılaştırması için). */
+function rsHafif_(x) {
+  return {
+    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
+    aylar: (x.aylar || []).map(function (a) {
+      var o = { ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, fiyatListesi: a.fiyatListesi, hayvan: 0, gunlukKg: 0, gunlukTl: 0,
+        grupSayisi: (a.gruplar || []).length, uyariSayisi: (a.uyarilar || []).length, fiyatlar: {} };
+      (a.gruplar || []).forEach(function (g) {
+        o.hayvan += g.hayvan || 0; o.gunlukKg += g.gunlukKg || 0; o.gunlukTl += g.gunlukTl || 0;
+        (g.kalemler || []).forEach(function (k) { if (k.fiyat > 0 && !o.fiyatlar[k.anahtar]) o.fiyatlar[k.anahtar] = [k.ad, k.fiyat]; });
+      });
+      o.gunlukTl = Math.round(o.gunlukTl * 100) / 100;
+      return o;
+    })
+  };
+}
+
+/** mod: hizli (hazır sonuç; yoksa tarar) · tara (yalnızca yeni / değişen dosyalar) · yeniden (hepsi baştan). */
+function rsOzetListe_(mod) {
+  rsGunlukKur_();
+  if (mod !== 'tara' && mod !== 'yeniden') {
+    var h = kmJsonOku_(RS_SONUC_, null);
+    if (h && h.aylar && !h.eksik) return rsHafif_(h);
+  }
+  return rsHafif_(rsListe_(mod === 'yeniden'));
+}
+
+/** Seçilen çiftlik / ayın grup ve hammadde ayrıntısı (hazır sonuçtan). */
+function rsAyDetay_(ciftlik, yil, ay) {
+  var h = kmJsonOku_(RS_SONUC_, null) || rsListe_(false);
+  var a = (h.aylar || []).filter(function (x) { return x.ciftlik === ciftlik && +x.yil === +yil && +x.ay === +ay; })[0];
+  return a ? { ok: true, ay: a } : { ok: false, hata: 'Bu ay için rasyon bulunamadı; listeyi yenileyin.' };
+}
+
+/** Her sabah 05:00 rasyon, 05:15 sürü envanteri özetleri hazırlanır (ekran açılışta dosya okumaz). */
+function rsGunlukKur_() {
+  var t = ScriptApp.getProjectTriggers().map(function (x) { return x.getHandlerFunction(); });
+  if (t.indexOf('rsGunluk_') < 0) ScriptApp.newTrigger('rsGunluk_').timeBased().everyDays(1).atHour(5).nearMinute(0).create();
+  if (t.indexOf('seGunluk_') < 0) ScriptApp.newTrigger('seGunluk_').timeBased().everyDays(1).atHour(5).nearMinute(15).create();
+}
+function rsGunluk_() { rsListe_(false); }
+function seGunluk_() { seListe_(false); }
