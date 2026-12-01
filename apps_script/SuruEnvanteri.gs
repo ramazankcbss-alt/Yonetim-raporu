@@ -38,12 +38,12 @@ function seTarih_(t) {
 }
 function seGun_(d) { return d ? Utilities.formatDate(d, 'Europe/Istanbul', 'yyyy-MM-dd') : ''; }
 
-/** "170.822,60" → 170822.6 */
+/** Türkçe biçimli sayı: "170.822,60" → 170822.6, "0,576" → 0.576, "4.552" → 4552, "10,00 YTL" → 10. */
 function seSayi_(x) {
-  var s = String(x || '').replace(/\s|TRY|₺/g, '');
-  if (!s) return 0;
-  if (/,\d{1,2}$/.test(s) || /\.\d{3}(,|$)/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
-  else s = s.replace(/,/g, '');
+  var s = String(x == null ? '' : x).replace(/[^\d,.\-]/g, '');
+  if (!s || s === '-') return 0;
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   var n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }

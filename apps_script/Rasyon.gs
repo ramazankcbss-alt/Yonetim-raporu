@@ -1,0 +1,242 @@
+// Rasyon.gs — çiftliklerin aylık rasyon dosyaları (RASYON klasörü: "ŞEKER SÜT KASIM AYI RASYON 2026", "Pangev Rasyon KASIM 2026",
+// "ASLIM … RASYON 2026" …). Her dosyanın grup sayfalarındaki rasyon blokları okunur:
+//   "Hammaddeler | Miktar | O.S. | Toplam | … | (MADDE / BİRİM) FİYAT …" satırı, altında hammaddeler, "Toplam" satırı ve
+//   "Hay. Say." bloğu (ahır bazında hayvan sayısı, TOPLAM).
+// Vardiya yükleme listeleri, yemci çıktıları, tüketim ve ahır yerleşke sayfaları aynı bloğun kopyası ya da türevi olduğu için
+// sayılmaz (çift sayım olmaz). Dosyalara hiçbir şey yazılmaz.
+// KVKK: dosyalarda kişisel veri beklenmez; yine de yalnızca hammadde, grup ve sayısal alanlar alınır, metinler maskelenir.
+
+var RS_DOSYA_ = 'rasyon_ozeti.json';
+var RS_SURUM_ = 1;
+var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/i;
+var RS_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+
+/** Hammadde adının karşılaştırma anahtarı (çiftlikler arası aynı ürünün farklı yazımları). */
+function rsAscii_(t) {
+  return kmKucuk_(t).replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .replace(/[().,+\-_/]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function rsAnahtar_(ad) {
+  var a = rsAscii_(ad);
+  var es = [
+    [/^yonca/, 'yonca'], [/^(sap balya|saman)/, 'saman'], [/4 ?lu karisim/, '4lü karışım'],
+    [/karisim silaj/, 'karışım silajı'], [/misir sila/, 'mısır silajı'], [/^arpa/, 'arpa'],
+    [/^misir$|dane misir|kirma misir/, 'mısır (dane)'], [/pancar posa/, 'pancar posası'],
+    [/^enerji/, 'enerji plus'], [/^soya/, 'soya küspesi'], [/sut ?19 ?80/, 'süt yemi 19/80'],
+    [/besi gelistirme/, 'besi geliştirme yemi'], [/buzagi baslangic|yem buzagi/, 'buzağı başlangıç yemi'],
+    [/sut premi/, 'süt premiksi'], [/besi premi/, 'besi premiksi'],
+    [/tamponlayici|soda/, 'tamponlayıcı'], [/mermer tozu|^m tozu/, 'mermer tozu'], [/by ?pass/, 'by-pass yağ'],
+    [/toksin/, 'toksin bağlayıcı'], [/tirnak/, 'tırnak güçlendirici'], [/karaciger/, 'karaciğer koruyucu'],
+    [/rumen/, 'rumen düzenleyici'], [/sedatif/, 'sedatif'], [/magnezyum/, 'magnezyum klorür'], [/melas/, 'melas'],
+    [/kepek/, 'buğday kepeği'], [/^tuz/, 'tuz'], [/biocehm|biochem/, 'biochem'], [/nutri ?lab/, 'nutri lab']
+  ];
+  for (var i = 0; i < es.length; i++) if (es[i][0].test(a)) return es[i][1];
+  return kmKucuk_(ad).replace(/\s+/g, ' ').trim();
+}
+
+function rsCiftlik_(ad) {
+  var a = kmKucuk_(ad);
+  if (/şeker ?süt|seker ?sut|şekersüt/.test(a)) return 'Şekersüt';
+  if (/pan ?-?gev/.test(a)) return 'Pan-Gev';
+  if (/aslım|aslim/.test(a)) return 'Aslım';
+  if (/taşağıl|tasagil/.test(a)) return 'Taşağıl';
+  if (/pankent/.test(a)) return 'Pankent';
+  return '';
+}
+function rsDonem_(ad) {
+  var a = kmKucuk_(ad), y = a.match(/(20\d\d)/), ay = 0;
+  RS_AYLAR_.forEach(function (m, i) { if (a.indexOf(m) >= 0 && !ay) ay = i + 1; });
+  if (!ay) { var e = a.match(/\b(ocak|şub|mar|nis|may|haz|tem|ağu|eyl|eki|kas|ara)/); if (e) ay = ['ocak', 'şub', 'mar', 'nis', 'may', 'haz', 'tem', 'ağu', 'eyl', 'eki', 'kas', 'ara'].indexOf(e[1]) + 1; }
+  return { yil: y ? +y[1] : 0, ay: ay };
+}
+
+function rsRasyonDosyasi_(ad, tur) {
+  return /rasyon/i.test(String(ad)) && /google-apps\.spreadsheet|spreadsheetml|ms-excel/.test(String(tur || 'google-apps.spreadsheet'));
+}
+
+/** Fiyat listesi sayfası: [hammadde, fiyat] satırları. */
+function rsFiyatListesi_(ss) {
+  var m = {};
+  ss.getSheets().forEach(function (sh) {
+    if (!/fiyat/i.test(sh.getName())) return;
+    var r = sh.getLastRow(), c = Math.min(3, sh.getLastColumn());
+    if (!r || !c) return;
+    sh.getRange(1, 1, r, c).getDisplayValues().forEach(function (s) {
+      var ad = String(s[0] || '').trim(), f = seSayi_(s[1]);
+      if (ad && f > 0) m[rsAnahtar_(ad)] = f;
+    });
+  });
+  return m;
+}
+
+/** Bir sayfadaki rasyon blokları. */
+function rsBloklar_(d) {
+  var l = [];
+  function hucre(r, c) { return r >= 0 && r < d.length && c >= 0 ? String(d[r][c] || '').trim() : ''; }
+  for (var r = 0; r < d.length; r++) {
+    for (var c = 0; c < d[r].length; c++) {
+      if (!/^hammaddeler$/i.test(hucre(r, c))) continue;
+      var h = d[r].map(function (x) { return kmKucuk_(x).trim(); });
+      function kol(desen) { for (var j = c + 1; j < h.length; j++) if (desen.test(h[j])) return j; return -1; }
+      var kMiktar = kol(/^miktar/), kOs = kol(/^o\.?s\.?$/), kToplam = kol(/^toplam/), kFiyat = kol(/madde fiyat|birim fiyat/),
+        kKm = kol(/^km$/), kTl = kol(/yeni rasyon fiyat|^maliyet$/);
+      if (kMiktar < 0) continue;
+      // Başlık: üst satırdaki ilk metin; öğün sayısı aynı satırda.
+      var baslik = '', ogun = 0;
+      for (var j0 = c; j0 < (d[r - 1] || []).length; j0++) {
+        var x0 = hucre(r - 1, j0);
+        if (/öğün sayısı|ogun sayisi/i.test(x0)) { ogun = seSayi_(hucre(r - 1, j0 + 1)); break; }
+        if (!baslik && x0 && !/^[\d.,\s]+$/.test(x0)) baslik = x0;
+      }
+      var b = { ad: kmMaske_(baslik || 'Grup'), ogun: ogun, kalemler: [], hayvan: 0, yemlenen: 0, km: 0 }, os = 0, i = r + 1;
+      for (; i < d.length && i < r + 60; i++) {
+        var ad = hucre(i, c);
+        if (/^toplam$/i.test(ad)) {
+          b.km = kKm >= 0 ? seSayi_(hucre(i, kKm)) : 0;
+          if (kTl >= 0) b.sayfaBasTl = seSayi_(hucre(i, kTl)) || seSayi_(hucre(i + 1, kTl));
+          break;
+        }
+        if (!ad) continue;
+        var mik = seSayi_(hucre(i, kMiktar));
+        var o2 = kOs >= 0 ? seSayi_(hucre(i, kOs)) : 0;
+        if (o2 > 0) os = o2;
+        if (mik <= 0) continue;
+        b.kalemler.push({ ad: kmMaske_(ad), anahtar: rsAnahtar_(ad), miktar: mik,
+          gunlukKg: kToplam >= 0 && seSayi_(hucre(i, kToplam)) > 0 ? seSayi_(hucre(i, kToplam)) : mik * o2,
+          fiyat: kFiyat >= 0 ? seSayi_(hucre(i, kFiyat)) : 0 });
+      }
+      // Hay. Say. bloğu: toplam satırından sonraki birkaç satırda.
+      for (var k = i + 1; k < Math.min(d.length, i + 5); k++) {
+        var hs = -1;
+        for (var j1 = c; j1 < Math.min(d[k].length, c + 4); j1++) if (/^hay\.? ?say/i.test(hucre(k, j1))) hs = j1;
+        if (hs < 0) continue;
+        var top = 0, topOs = 0, bulundu = false;
+        for (var m = k + 1; m < Math.min(d.length, k + 30); m++) {
+          var et = hucre(m, c);
+          if (/^toplam$/i.test(et)) { b.hayvan = seSayi_(hucre(m, hs)); b.yemlenen = seSayi_(hucre(m, hs + 1)); bulundu = true; break; }
+          if (/^hammaddeler$/i.test(et)) break;
+          if (d[m].some(function (x) { return /öğün sayısı|ogun sayisi/i.test(String(x)); })) break;
+          top += seSayi_(hucre(m, hs)); topOs += seSayi_(hucre(m, hs + 1));
+        }
+        if (!bulundu) { b.hayvan = top; b.yemlenen = topOs; }
+        break;
+      }
+      if (!b.yemlenen) b.yemlenen = os;
+      if (!b.hayvan) b.hayvan = b.yemlenen;
+      if (b.kalemler.length) l.push(b);
+    }
+  }
+  return l;
+}
+
+function rsOzetle_(f) {
+  var dn = kaynakDonustur_(f);
+  if (!dn) return { hata: 'tablo değil' };
+  if (dn.hata) return { hata: dn.hata };
+  var ss = SpreadsheetApp.openById(dn.id), fiyatlar = rsFiyatListesi_(ss), gruplar = [], uyarilar = [], gorulen = {}, sayfalar = [];
+  ss.getSheets().forEach(function (sh) {
+    var ad = sh.getName(), r = sh.getLastRow(), c = sh.getLastColumn();
+    sayfalar.push(ad);
+    if (!r || !c) return;
+    var d = sh.getRange(1, 1, r, c).getDisplayValues();
+    var ref = 0;
+    d.forEach(function (s) { s.forEach(function (x) { if (/^#(REF|DIV\/0|VALUE|N\/A|NAME)/.test(String(x))) ref++; }); });
+    if (ref) uyarilar.push('"' + ad + '" sayfasında ' + ref + ' formül hatası (#REF! vb.) var; bu sayfa hesaba alınmadı ya da hatalı hücreler atlandı.');
+    if (/toplam tüketim|toplam tuketim/i.test(ad)) {
+      var yillar = {};
+      d.forEach(function (s) { s.forEach(function (x) { var m = String(x).match(/^\d{2}\.\d{2}\.(20\d\d)$/); if (m) yillar[m[1]] = true; }); });
+      var ys = Object.keys(yillar);
+      if (ys.length) uyarilar.push('"' + ad + '" sayfasındaki tarihler ' + ys.join(', ') + ' yılına ait; sayfa güncel ay için doldurulmamış görünüyor.');
+    }
+    if (RS_HARIC_SAYFA_.test(ad)) return;
+    rsBloklar_(d).forEach(function (b) {
+      var imza = kmKucuk_(b.ad) + '|' + b.kalemler.map(function (k) { return k.anahtar + ':' + k.miktar; }).join(',');
+      if (gorulen[imza]) return;
+      gorulen[imza] = true;
+      b.sayfa = ad;
+      gruplar.push(b);
+    });
+  });
+  // Fiyat: dosyadaki fiyat listesi (varsa) esas; yoksa grup satırındaki birim fiyat. Tutarsızlıklar uyarı olarak bildirilir.
+  var fiyatGrup = {};
+  gruplar.forEach(function (g) {
+    g.kalemler.forEach(function (k) {
+      var liste = fiyatlar[k.anahtar];
+      if (k.fiyat > 0) (fiyatGrup[k.anahtar] = fiyatGrup[k.anahtar] || []).push([g.ad, k.fiyat, k.ad]);
+      if (liste > 0) {
+        if (k.fiyat > 0 && Math.abs(k.fiyat - liste) / liste > 0.01)
+          uyarilar.push(g.ad + ': ' + k.ad + ' birim fiyatı grup sayfasında ' + k.fiyat + ' TL, fiyat listesinde ' + liste + ' TL (fiyat listesi esas alındı).');
+        k.fiyat = liste; k.fiyatKaynak = 'liste';
+      } else k.fiyatKaynak = k.fiyat > 0 ? 'grup' : 'yok';
+      k.gunlukTl = Math.round(k.gunlukKg * k.fiyat * 100) / 100;
+      k.basTl = Math.round(k.miktar * k.fiyat * 100) / 100;
+    });
+    g.gunlukKg = g.kalemler.reduce(function (t, k) { return t + k.gunlukKg; }, 0);
+    g.gunlukTl = Math.round(g.kalemler.reduce(function (t, k) { return t + k.gunlukTl; }, 0) * 100) / 100;
+    g.basKg = Math.round(g.kalemler.reduce(function (t, k) { return t + k.miktar; }, 0) * 1000) / 1000;
+    g.basTl = Math.round(g.kalemler.reduce(function (t, k) { return t + k.basTl; }, 0) * 100) / 100;
+    if (g.sayfaBasTl > 0 && g.basTl > 0 && Math.abs(g.sayfaBasTl - g.basTl) / g.basTl > 0.02)
+      uyarilar.push(g.ad + ': sayfadaki baş başı rasyon maliyeti ' + g.sayfaBasTl + ' TL, kalemlerden (miktar × birim fiyat) hesaplanan ' + g.basTl +
+        ' TL. Sayfadaki toplam formülü bazı satırları kapsamıyor olabilir.');
+    g.fiyatsiz = g.kalemler.filter(function (k) { return k.fiyatKaynak === 'yok'; }).map(function (k) { return k.ad; });
+    if (g.fiyatsiz.length) uyarilar.push(g.ad + ': ' + g.fiyatsiz.join(', ') + ' için birim fiyat yok; maliyete katılmadı.');
+  });
+  Object.keys(fiyatGrup).forEach(function (a) {
+    if (fiyatlar[a] > 0) return;
+    var l = fiyatGrup[a], f = l.map(function (x) { return x[1]; }), mn = Math.min.apply(null, f), mx = Math.max.apply(null, f);
+    if (mn > 0 && mx / mn > 1.05)
+      uyarilar.push(l[0][2] + ' birim fiyatı gruplar arasında farklı: ' + l.map(function (x) { return x[0] + ' ' + x[1] + ' TL'; }).join(', ') + '. Satır kayması olabilir; kontrol edilmeli.');
+  });
+  return { gruplar: gruplar, uyarilar: uyarilar, fiyatListesi: Object.keys(fiyatlar).length > 0, sayfaSayisi: sayfalar.length };
+}
+
+function rsDosyalar_() {
+  var it = DriveApp.searchFiles("title contains 'rasyon' and trashed = false"), l = [];
+  while (it.hasNext()) {
+    var f = it.next();
+    if (!rsRasyonDosyasi_(f.getName(), f.getMimeType())) continue;
+    if (/\(kopya\)\s*$/i.test(f.getName())) continue;
+    l.push(f);
+  }
+  return l;
+}
+
+function rsListe_(yeniden) {
+  var bas = Date.now(), onb = kmJsonOku_(RS_DOSYA_, {}), yeni = {}, eksik = 0, hatalar = [];
+  if (onb.surum !== RS_SURUM_ || yeniden) onb = { surum: RS_SURUM_, dosyalar: {} };
+  var dosyalar = rsDosyalar_();
+  dosyalar.forEach(function (f) {
+    var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
+    if (k && k.imza === imza) { yeni[id] = k; return; }
+    if (Date.now() - bas > 240000) { eksik++; return; }
+    var dn = rsDonem_(f.getName()), oz;
+    try { oz = rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; }
+    oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = rsCiftlik_(f.getName()); oz.yil = dn.yil; oz.ay = dn.ay;
+    oz.olusturma = Utilities.formatDate(f.getDateCreated(), 'Europe/Istanbul', 'yyyy-MM-dd');
+    oz.guncelleme = Utilities.formatDate(f.getLastUpdated(), 'Europe/Istanbul', 'yyyy-MM-dd');
+    yeni[id] = oz;
+  });
+  kmJsonYaz_(RS_DOSYA_, { surum: RS_SURUM_, dosyalar: yeni });
+  // Aynı çiftlik ve ay için birden çok dosya: o ay (ya da bir önceki ay) oluşturulan esas alınır, yoksa en son güncellenen.
+  var grup = {};
+  Object.keys(yeni).forEach(function (id) {
+    var x = yeni[id];
+    if (x.hata) { hatalar.push({ ad: x.ad, hata: x.hata }); return; }
+    if (!x.ciftlik || !x.yil || !x.ay) { hatalar.push({ ad: x.ad, hata: 'Çiftlik ya da ay dosya adından anlaşılamadı.' }); return; }
+    (grup[x.ciftlik + '|' + x.yil + '|' + x.ay] = grup[x.ciftlik + '|' + x.yil + '|' + x.ay] || []).push(x);
+  });
+  var aylar = Object.keys(grup).map(function (a) {
+    var l = grup[a];
+    function yakin(x) {
+      var o = x.olusturma.split('-'), fark = (x.yil - +o[0]) * 12 + (x.ay - +o[1]);
+      return fark === 0 || fark === 1 ? 0 : 1;
+    }
+    l.sort(function (p, q) { return yakin(p) - yakin(q) || String(q.guncelleme).localeCompare(String(p.guncelleme)); });
+    var x = JSON.parse(JSON.stringify(l[0]));
+    delete x.imza;
+    if (l.length > 1) x.uyarilar = (x.uyarilar || []).concat(['Bu ay için ' + l.length + ' dosya var; "' + x.ad + '" esas alındı (diğerleri: ' +
+      l.slice(1).map(function (y) { return '"' + y.ad + '"'; }).join(', ') + ').']);
+    return x;
+  }).sort(function (p, q) { return p.ciftlik.localeCompare(q.ciftlik) || (q.yil * 12 + q.ay) - (p.yil * 12 + p.ay); });
+  return { ok: true, aylar: aylar, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length };
+}

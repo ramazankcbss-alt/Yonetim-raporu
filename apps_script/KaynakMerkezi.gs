@@ -231,6 +231,7 @@ function kmListe_() {
   var kurallar = kaynakKullanim_();
   function kuralYeri(d) {
     if (SE_HARIC_[d.id]) return '';
+    if (rsRasyonDosyasi_(d.ad, d.tur)) return 'Hayvancılık › Rasyon ve Yem Tüketimi';
     if (seEnvDosyasi_(d.ad)) return 'Hayvancılık › Sürü Envanteri (SAP, yalnızca toplu sayılar)';
     for (var i = 0; i < kurallar.length; i++) {
       var k = kurallar[i];

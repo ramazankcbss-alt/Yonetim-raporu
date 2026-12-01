@@ -24,6 +24,7 @@ import 'gunce.dart';
 import 'kaynak_merkezi.dart';
 import 'kilit.dart';
 import 'mali.dart';
+import 'rasyon.dart';
 import 'sureme.dart';
 import 'suru_envanteri.dart';
 import 'tarla.dart';
@@ -75,6 +76,7 @@ class AsistanEkran extends StatelessWidget {
         GrupKarti(baslik: 'Hayvancılık', ikon: Icons.pets_outlined, palet: GrupPaleti.mavi, ogeler: [
           MenuIkonu('Çiftlik Sonuçları', Icons.query_stats_outlined, const Color(0xFF185FA5), () => ac(const CiftlikRaporEkran())),
           MenuIkonu('Stok ve Sürü', Icons.inventory_2_outlined, const Color(0xFF5F5E5A), () => ac(StokSuruEkran(veri: veri))),
+          MenuIkonu('Rasyon ve Yem', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(const RasyonEkran())),
           MenuIkonu('Sürü Envanteri', Icons.fact_check_outlined, const Color(0xFF0F6E56), () => ac(const SuruEnvanteriEkran())),
           MenuIkonu('Sürü Sağlığı ve Üreme', Icons.monitor_heart_outlined, const Color(0xFF3B6D11), () => ac(const SuremeEkran())),
           MenuIkonu('Sağlık ve Veteriner', Icons.vaccines_outlined, const Color(0xFF993C1D), () => ac(_SaglikVeteriner(veri: veri))),
