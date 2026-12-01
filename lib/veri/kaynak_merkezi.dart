@@ -55,6 +55,8 @@ const kmDurumAdlari = {
   'guncellenmis': 'Güncelleme var',
   'envanterde': 'Okunuyor, kullanılmıyor',
   'islenmedi': 'İşlenmedi',
+  'kopya': 'Kopya (asıl dosya okunuyor)',
+  'uretilen': 'Uygulamanın dosyası',
   'kvkk': 'KVKK – dahil edilemez',
 };
 

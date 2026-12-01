@@ -70,6 +70,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'guncellenmis' => const Color(0xFF854F0B),
         'envanterde' => const Color(0xFFA8622B),
         'kvkk' => const Color(0xFF5F5E5A),
+        'kopya' || 'uretilen' => const Color(0xFF534AB7),
         _ => const Color(0xFFA32D2D),
       };
 
@@ -113,7 +114,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
             final dahilEdilecek = l.where((d) => d.dahilEdilebilir && d.okunabilir && !_isleniyor.contains(d.id)).toList();
             return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 30), children: [
               GrupKarti(baslik: 'Drive dosyaları (${v.dosyalar.length})', ikon: Icons.folder_special_outlined, palet: GrupPaleti.mavi, ogeler: [
-                for (final e in const ['islenmedi', 'guncellenmis', 'envanterde', 'dahil', 'kullaniliyor', 'kvkk'])
+                for (final e in const ['islenmedi', 'guncellenmis', 'envanterde', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'kvkk'])
                   MenuIkonu(kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
               ]),
               if (v.taraniyor) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Tarama arka planda sürüyor; liste tamamlanınca güncellenir.', style: TextStyle(color: Renk.soluk))),
@@ -179,6 +180,8 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'envanterde' => Icons.visibility_outlined,
         'dahil' => Icons.download_done,
         'kullaniliyor' => Icons.check_circle_outline,
+        'kopya' => Icons.copy_all_outlined,
+        'uretilen' => Icons.settings_suggest_outlined,
         _ => Icons.lock_outline,
       };
 
