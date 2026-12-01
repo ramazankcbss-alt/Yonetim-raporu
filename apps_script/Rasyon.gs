@@ -303,14 +303,43 @@ function rsHafif_(x) {
   };
 }
 
-/** mod: hizli (hazır sonuç; yoksa tarar) · tara (yalnızca yeni / değişen dosyalar) · yeniden (hepsi baştan). */
+/** mod: hizli (hazır sonuç) · tara (yeni / değişen dosyalar) · yeniden (hepsi baştan).
+ *  Dosya okuma hiçbir zaman isteğin içinde yapılmaz (telefonun bağlantısı uzun işlemde kopuyordu): arka plan işi başlatılır,
+ *  hazır sonuç (varsa) hemen döner, "hazirlaniyor" işaretiyle uygulama kısa aralıklarla tekrar sorar. */
 function rsOzetListe_(mod) {
   rsGunlukKur_();
-  if (mod !== 'tara' && mod !== 'yeniden') {
-    var h = kmJsonOku_(RS_SONUC_, null);
-    if (h && h.aylar && !h.eksik) return rsHafif_(h);
+  var h = kmJsonOku_(RS_SONUC_, null), p = PropertiesService.getScriptProperties();
+  // 20 dakikadan eski "çalışıyor" işareti takılı kalmış sayılır (iş yarıda kesildiyse).
+  var calisiyor = !!p.getProperty('RS_ARKA') && Date.now() - Number(p.getProperty('RS_ARKA_ZAMAN') || 0) < 20 * 60 * 1000;
+  if (mod === 'tara' || mod === 'yeniden' || !h || h.eksik) {
+    if (!calisiyor || mod === 'yeniden') rsArkaBaslat_(mod === 'yeniden');
+    calisiyor = true;
   }
-  return rsHafif_(rsListe_(mod === 'yeniden'));
+  var o = h ? rsHafif_(h) : { ok: true, aylar: [], hatalar: [], atlanan: [], eksik: 0, dosyaSayisi: 0, zaman: '' };
+  o.hazirlaniyor = calisiyor;
+  return o;
+}
+function rsArkaBaslat_(yeniden) {
+  var p = PropertiesService.getScriptProperties();
+  p.setProperty('RS_ARKA', yeniden ? 'yeniden' : 'tara');
+  p.setProperty('RS_ARKA_ZAMAN', String(Date.now()));
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsArka_'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('rsArka_').timeBased().after(1000).create();
+}
+/** Arka plan işi: okur, bitmediyse 1 dakika sonra kaldığı yerden sürer. */
+function rsArka_() {
+  var kilit = LockService.getScriptLock();
+  if (!kilit.tryLock(1000)) return;
+  try {
+    ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsArka_'; })
+      .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+    var p = PropertiesService.getScriptProperties(), mod = p.getProperty('RS_ARKA');
+    if (!mod) return;
+    var r = rsListe_(mod === 'yeniden');
+    if (r.eksik) { p.setProperty('RS_ARKA', 'tara'); p.setProperty('RS_ARKA_ZAMAN', String(Date.now())); ScriptApp.newTrigger('rsArka_').timeBased().after(60 * 1000).create(); }
+    else p.deleteProperty('RS_ARKA');
+  } finally { kilit.releaseLock(); }
 }
 
 /** Seçilen çiftlik / ayın grup ve hammadde ayrıntısı (hazır sonuçtan). */
@@ -326,5 +355,5 @@ function rsGunlukKur_() {
   if (t.indexOf('rsGunluk_') < 0) ScriptApp.newTrigger('rsGunluk_').timeBased().everyDays(1).atHour(5).nearMinute(0).create();
   if (t.indexOf('seGunluk_') < 0) ScriptApp.newTrigger('seGunluk_').timeBased().everyDays(1).atHour(5).nearMinute(15).create();
 }
-function rsGunluk_() { rsListe_(false); }
+function rsGunluk_() { var r = rsListe_(false); if (r.eksik) rsArkaBaslat_(false); }
 function seGunluk_() { seListe_(false); }

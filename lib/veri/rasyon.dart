@@ -155,9 +155,10 @@ class RsOzet {
 }
 
 class Rasyonlar {
-  Rasyonlar({required this.aylar, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = ''});
+  Rasyonlar({required this.aylar, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         zaman: '${j['zaman'] ?? ''}',
+        hazirlaniyor: j['hazirlaniyor'] == true,
         aylar: [for (final x in (j['aylar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsOzet.json(x)],
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
@@ -169,6 +170,9 @@ class Rasyonlar {
 
   /// Özetin hazırlandığı zaman (gg.aa.yyyy ss:dd).
   final String zaman;
+
+  /// Sunucuda arka planda okuma sürüyor (sonuç birazdan güncellenecek).
+  final bool hazirlaniyor;
 
   /// Aylık rasyon dosyası olarak tanınmayan dosyalar: (ad, neden).
   final List<(String, String)> atlanan;

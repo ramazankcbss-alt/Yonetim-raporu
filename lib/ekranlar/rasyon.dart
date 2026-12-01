@@ -1,5 +1,7 @@
 /// Rasyon ve Yem Tüketimi: çiftliklerin aylık rasyon dosyalarından grup rasyonları, günlük ve aylık yem miktarı ve maliyeti,
 /// hammadde ihtiyacı; muhasebe yem tüketimi, Maliyet Takip ve SAP envanteriyle karşılaştırma ve veri kalitesi uyarıları.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
@@ -26,7 +28,30 @@ class _RasyonEkranState extends State<RasyonEkran> {
 
   final Map<String, Future<RsAy>> _detaylar = {};
 
-  Future<Rasyonlar> _yukle({String mod = 'hizli'}) async => Rasyonlar.json(await VeriDeposu.ben.rasyon(mod: mod));
+  Timer? _takip;
+
+  /// Sunucu arka planda okurken 30 saniyede bir hazır sonucu yeniden ister.
+  Future<Rasyonlar> _yukle({String mod = 'hizli'}) async {
+    final r = Rasyonlar.json(await VeriDeposu.ben.rasyon(mod: mod));
+    _takip?.cancel();
+    if (r.hazirlaniyor && mounted) {
+      _takip = Timer(const Duration(seconds: 30), () {
+        if (mounted) {
+          setState(() {
+            _detaylar.clear();
+            _f = _yukle();
+          });
+        }
+      });
+    }
+    return r;
+  }
+
+  @override
+  void dispose() {
+    _takip?.cancel();
+    super.dispose();
+  }
 
   Future<RsAy> _detay(RsOzet o) => _detaylar.putIfAbsent('${o.ciftlik}|${o.yil}|${o.ay}', () async {
         final j = await VeriDeposu.ben.rasyonAy(o.ciftlik, o.yil, o.ay);
@@ -74,6 +99,18 @@ class _RasyonEkranState extends State<RasyonEkran> {
           }
           if (s.hasError) return HataGovde(mesaj: '${s.error}', yenile: _yenile);
           final r = s.data!;
+          if (r.aylar.isEmpty && r.hazirlaniyor) {
+            return const Center(
+                child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 14),
+                Text('Rasyon dosyaları sunucuda arka planda okunuyor. Ekran açık kalırsa sonuç hazır olunca kendiliğinden gelir; '
+                    'kapatırsanız da okuma sürer.', textAlign: TextAlign.center, style: TextStyle(color: Renk.soluk)),
+              ]),
+            ));
+          }
           if (r.aylar.isEmpty) {
             return ListView(padding: const EdgeInsets.all(16), children: [
               const BilgiKutusu(yazi: 'Drive\'da adında "rasyon" geçen bir rasyon dosyası bulunamadı.'),
@@ -93,7 +130,13 @@ class _RasyonEkranState extends State<RasyonEkran> {
                       'vardiya yükleme listeleri, yemci çıktıları ve tüketim sayfaları aynı rasyonun kopyası olduğu için ayrıca sayılmaz. '
                       'Rasyon dosyası ayın planlanan rasyonudur: aylık değerler "günlük × ayın gün sayısı" tahminidir. '
                       'Birim fiyat, dosyada fiyat listesi varsa listeden, yoksa grup sayfasındaki satırdan alınır. Kaynak dosyalara yazılmaz.'),
-              if (r.eksik > 0)
+              if (r.hazirlaniyor)
+                const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: BilgiKutusu(
+                        yazi: 'Yeni ve değişen dosyalar arka planda okunuyor; gösterilen sonuç bir önceki hazırlığa ait. '
+                            'Ekran 30 saniyede bir kendiliğinden güncellenir.')),
+              if (r.eksik > 0 && !r.hazirlaniyor)
                 Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: BilgiKutusu(uyari: true, yazi: '${r.eksik} dosya henüz okunmadı (süre sınırı). Yenile ile devam edilir.')),
