@@ -660,6 +660,12 @@ function doPost(e) {
     if (govde.tur === 'kaynakEnvanteri') return json_(kaynakEnvanteriTam_());
     if (govde.tur === 'kaynakSayfa') return json_(kaynakSayfa_(govde.dosya, govde.sayfa, parseInt(govde.bas, 10) || 0, parseInt(govde.adet, 10) || 500));
     if (String(govde.tur).indexOf('vet') === 0) return json_(vetYonetim_(govde));
+    // Kaynak Merkezi (yalnızca sahibi)
+    if (govde.tur === 'kmListe') return json_(kmListe_());
+    if (govde.tur === 'kmTara') return json_(kmTara_(String(govde.yeniden) === '1'));
+    if (govde.tur === 'kmDahilEt') return json_(kmDahilEt_(govde.id));
+    if (govde.tur === 'kmIcerik') return json_(kmIcerik_(govde.id));
+    if (govde.tur === 'kmCikar') return json_(kmCikar_(govde.id));
     var ss = ozelDosya_();
     var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
     var bugun = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy');

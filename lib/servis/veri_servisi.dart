@@ -386,6 +386,13 @@ class VeriDeposu extends ChangeNotifier {
   /// Kaynak Kapsamı: bütün kaynak dosyaların sayfa / sütun / not envanteri.
   Future<Map<String, dynamic>> kaynakEnvanteri() => _islem('kaynakEnvanteri', const {});
 
+  /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
+  Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
+  Future<Map<String, dynamic>> kmTara({bool yeniden = false}) => _islem('kmTara', {'yeniden': yeniden ? '1' : '0'});
+  Future<Map<String, dynamic>> kmDahilEt(String id) => _islem('kmDahilEt', {'id': id});
+  Future<Map<String, dynamic>> kmIcerik(String id) => _islem('kmIcerik', {'id': id});
+  Future<Map<String, dynamic>> kmCikar(String id) => _islem('kmCikar', {'id': id});
+
   /// Kaynak Gezgini: bir kaynak sayfanın satırları (KVKK maskeli), [bas]'tan itibaren [adet] satır.
   Future<Map<String, dynamic>> kaynakSayfa(String dosya, String sayfa, {int bas = 0, int adet = 500}) =>
       _islem('kaynakSayfa', {'dosya': dosya, 'sayfa': sayfa, 'bas': '$bas', 'adet': '$adet'});
