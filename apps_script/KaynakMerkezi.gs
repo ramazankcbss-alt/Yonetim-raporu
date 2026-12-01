@@ -136,10 +136,30 @@ function kmListe_() {
     });
   });
   var dahil = kmJsonOku_(KM_DAHIL_DOSYA_, {});
+  // Kodun doğrudan okuduğu dosyalar (kimlik ya da ad kuralı): envanterin güncelliğinden bağımsız "kullanılıyor".
+  var kurallar = kaynakKullanim_();
+  function kuralYeri(d) {
+    for (var i = 0; i < kurallar.length; i++) {
+      var k = kurallar[i];
+      if (typeof k[0] === 'string' ? k[0] === d.id : k[0].test(d.ad)) return k[2];
+    }
+    return '';
+  }
+  // Aynı klasörde aynı adlı Excel varsa E-Tablo bir kopyadır (uygulama asıl Excel'i okur).
+  var excel = {};
+  dizin.dosyalar.forEach(function (d) { if (/\.(xlsx|xlsm|xls)$/i.test(d.ad)) excel[d.klasor + '|' + d.ad.replace(/\.(xlsx|xlsm|xls)$/i, '').trim()] = true; });
   var l = dizin.dosyalar.map(function (d) {
     var o = { id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, konu: kmKonu_(d.ad, d.klasor) };
     var x = kul[d.id], dh = dahil[d.id];
+    var yer = kuralYeri(d);
     if (KM_KVKK_DOSYA_.test(d.ad)) { o.durum = 'kvkk'; }
+    else if (d.tur === MimeType.GOOGLE_SHEETS && excel[d.klasor + '|' + d.ad.trim()]) {
+      o.durum = 'kopya'; o.kullanim = 'Aynı adlı Excel dosyasının E-Tablo kopyası; uygulama asıl Excel dosyasını okuyor';
+    }
+    else if (/\.json$/i.test(d.ad) || /^Haftalik_(Rapor|Yonetim_Raporu)/i.test(d.ad)) {
+      o.durum = 'uretilen'; o.kullanim = 'Uygulamanın ürettiği ya da kendi okuduğu dosya';
+    }
+    else if (yer) { o.durum = 'kullaniliyor'; o.kullanim = (x && x.kullanim.length ? x.kullanim.join(' · ') : yer); }
     else if (x && x.kullanim.length) { o.durum = 'kullaniliyor'; o.kullanim = x.kullanim.join(' · '); o.kullanilmayanSayfa = x.kullanilmayan; }
     else if (dh) {
       o.durum = dh.guncelleme && d.guncelleme > dh.guncelleme ? 'guncellenmis' : 'dahil';
