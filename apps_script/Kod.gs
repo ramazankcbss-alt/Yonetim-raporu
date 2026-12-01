@@ -666,6 +666,7 @@ function doPost(e) {
     if (govde.tur === 'kmDahilEt') return json_(kmDahilEt_(govde.id));
     if (govde.tur === 'kmIcerik') return json_(kmIcerik_(govde.id));
     if (govde.tur === 'kmCikar') return json_(kmCikar_(govde.id));
+    if (govde.tur === 'kmOto') return json_(kmOto_(String(govde.acik) === '1'));
     var ss = ozelDosya_();
     var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
     var bugun = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy');

@@ -106,6 +106,8 @@ function kmTara_(yeniden) {
   } else {
     pr.deleteProperty('KM_TOKEN');
     dizin.tamam = true;
+    // Tarama bitince yeni ve güncellenen dosyalar arka planda otomatik dahil edilir.
+    if (pr.getProperty('KM_OTO') !== '0') kmOtoKur_(1);
     dizin.bitis = new Date().toISOString();
     kmJsonYaz_(KM_DIZIN_DOSYA_, dizin);
     var y = kmVeriDosyasi_(KM_DIZIN_DOSYA_ + '.yarim');
@@ -118,6 +120,52 @@ function kmTara_(yeniden) {
     mesaj: bitmedi ? dizin.dosyalar.length + ' dosya tarandı; tarama arka planda sürüyor, birkaç dakika sonra yenileyin.' : 'Tarama tamamlandı: ' + dizin.dosyalar.length + ' dosya.' };
 }
 function kmTaraDevam_() { kmTara_(false); }
+
+// ---------------------------------------------------------------------------------------------------------------
+// OTOMATİK DAHİL ETME: dizindeki işlenmemiş, okunup kullanılmayan ve güncellenmiş bütün dosyalar (en yeniden eskiye).
+// Uygulamanın kendi dosyaları, kopyalar, zaten kullanılanlar ve KVKK dosyaları hariç. Süre dolarsa kaldığı yerden sürer.
+var KM_OKUNABILIR_ = /spreadsheet|ms-excel|csv|pdf|image\/|document|msword|wordprocessing|presentation|text\/plain|rtf/;
+var KM_HATA_DOSYA_ = 'kaynak_merkezi_hata.json';
+function kmOtoKur_(dakika) {
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmOtoDahil_'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('kmOtoDahil_').timeBased().after(dakika * 60 * 1000).create();
+}
+function kmOtoDahil_() {
+  var pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty('KM_OTO') === '0') return;
+  var bas = Date.now(), v = kmListe_(), hatalar = kmJsonOku_(KM_HATA_DOSYA_, {});
+  var l = (v.dosyalar || []).filter(function (d) {
+    if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 || !KM_OKUNABILIR_.test(d.tur)) return false;
+    var h = hatalar[d.id];
+    return !(h && h.guncelleme === d.guncelleme);  // aynı sürümde hata verdiyse yeniden denenmez
+  }).sort(function (a, b) { return String(b.guncelleme).localeCompare(String(a.guncelleme)); });
+  var alinan = 0, hatali = 0, kalan = 0;
+  for (var i = 0; i < l.length; i++) {
+    if (Date.now() - bas > 270000) { kalan = l.length - i; break; }
+    var r;
+    try { r = kmDahilEt_(l[i].id); } catch (e) { r = { ok: false, hata: String(e) }; }
+    if (r.ok) { alinan++; delete hatalar[l[i].id]; }
+    else { hatali++; hatalar[l[i].id] = { guncelleme: l[i].guncelleme, hata: String(r.hata || '').slice(0, 300) }; }
+  }
+  kmJsonYaz_(KM_HATA_DOSYA_, hatalar);
+  var onceki = {};
+  try { onceki = JSON.parse(pr.getProperty('KM_OTO_SON') || '{}'); } catch (e) {}
+  var devam = kalan > 0 && onceki.devam ? onceki : { alinan: 0, hatali: 0 };
+  pr.setProperty('KM_OTO_SON', JSON.stringify({ tarih: new Date().toISOString(), alinan: (devam.alinan || 0) + alinan,
+    hatali: (devam.hatali || 0) + hatali, kalan: kalan, devam: kalan > 0 }));
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmOtoDahil_'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  if (kalan > 0) kmOtoKur_(1);
+}
+function kmOto_(acik) {
+  var pr = PropertiesService.getScriptProperties();
+  pr.setProperty('KM_OTO', acik ? '1' : '0');
+  if (acik) kmOtoKur_(1);
+  else ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmOtoDahil_'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  return { ok: true, mesaj: acik ? 'Otomatik dahil etme açıldı; bir dakika içinde başlar.' : 'Otomatik dahil etme kapatıldı.' };
+}
 function kmGunluk_() { kmTara_(true); }
 
 /** Uygulamanın kendi ürettiği dosyalar (raporlar, veri dosyaları, kurulum kodları, formlar): sisteme yeniden alınmaz. */
@@ -132,7 +180,10 @@ function kmUygulamaDosyasi_(d) {
 function kmListe_() {
   var dizin = kmJsonOku_(KM_DIZIN_DOSYA_, null);
   var yarim = !!PropertiesService.getScriptProperties().getProperty('KM_TOKEN');
-  if (!dizin) return { ok: true, hazir: false, taraniyor: yarim, dosyalar: [] };
+  var pr0 = PropertiesService.getScriptProperties(), oto = { acik: pr0.getProperty('KM_OTO') !== '0' };
+  try { oto.son = JSON.parse(pr0.getProperty('KM_OTO_SON') || 'null'); } catch (e) {}
+  if (!dizin) return { ok: true, hazir: false, taraniyor: yarim, oto: oto, dosyalar: [] };
+  var hatalar = kmJsonOku_(KM_HATA_DOSYA_, {});
   var env = kmJsonOku_(KAYNAK_ENVANTER_DOSYA_, { kaynaklar: [] }), kul = {};
   (env.kaynaklar || []).forEach(function (k) {
     (k.dosyalar || []).forEach(function (d) {
@@ -174,9 +225,10 @@ function kmListe_() {
       o.dahilTarih = dh.tarih; o.konu = dh.konu || o.konu;
     } else if (x) { o.durum = 'envanterde'; o.kaynak = x.kaynak; }
     else o.durum = 'islenmedi';
+    if (hatalar[d.id] && hatalar[d.id].guncelleme === d.guncelleme && o.durum !== 'dahil') o.hata = hatalar[d.id].hata;
     return o;
   });
-  return { ok: true, hazir: true, taraniyor: yarim, olusturma: dizin.bitis || dizin.olusturma, dosyalar: l };
+  return { ok: true, hazir: true, taraniyor: yarim, oto: oto, olusturma: dizin.bitis || dizin.olusturma, dosyalar: l };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
