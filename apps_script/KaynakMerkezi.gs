@@ -131,10 +131,13 @@ var KM_OKUNABILIR_ = /spreadsheet|ms-excel|csv|pdf|image\/|document|msword|wordp
 /** Kapsam (kurum kararı 01.12.2026): yalnızca Excel, E-Tablo ve CSV işlenir; PDF, fotoğraf ve belgeler ile
  *  teklif / sipariş dosyaları sisteme alınmaz. */
 var KM_TABLO_TUR_ = /google-apps\.spreadsheet|spreadsheetml|ms-excel|text\/csv/;
-var KM_HARIC_AD_ = /teklif|sipariş|siparis|proforma/i;
-function kmKapsamda_(d) { return KM_TABLO_TUR_.test(String(d.tur)) && !KM_HARIC_AD_.test(String(d.ad)); }
+var KM_HARIC_AD_ = /tekl[iı]f|sipar[iı][şs]|proforma/;
+/** Türkçe küçük harf (İ → i, I → ı): "TEKLİF" ve "TEKLIF" aynı yakalanır. */
+function kmKucuk_(t) { return String(t || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase(); }
+function kmHaricAd_(ad) { return KM_HARIC_AD_.test(kmKucuk_(ad)); }
+function kmKapsamda_(d) { return KM_TABLO_TUR_.test(String(d.tur)) && !kmHaricAd_(d.ad); }
 function kmKapsamNedeni_(d) {
-  if (KM_HARIC_AD_.test(String(d.ad))) return 'Teklif / sipariş dosyası; sisteme alınmaz';
+  if (kmHaricAd_(d.ad)) return 'Teklif / sipariş dosyası; sisteme alınmaz';
   return 'Yalnızca Excel ve E-Tablolar işlenir (PDF, fotoğraf ve belgeler kapsam dışı)';
 }
 function kmOkunabilir_(tur) { return KM_TABLO_TUR_.test(String(tur)); }

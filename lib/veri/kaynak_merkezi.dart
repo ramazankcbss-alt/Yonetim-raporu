@@ -31,7 +31,7 @@ class KmDosya {
   /// Kapsam: yalnızca Excel, E-Tablo ve CSV; teklif / sipariş dosyaları hariç.
   bool get okunabilir =>
       RegExp(r'google-apps\.spreadsheet|spreadsheetml|ms-excel|text/csv').hasMatch(tur) &&
-      !RegExp(r'teklif|sipariş|siparis|proforma', caseSensitive: false).hasMatch(ad);
+      !RegExp(r'tekl[iı]f|sipar[iı][şs]|proforma').hasMatch(ad.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase());
 
   String get turAdi {
     if (tur.contains('google-apps.shortcut')) return 'Kısayol';
