@@ -645,6 +645,13 @@ class VeriDeposu extends ChangeNotifier {
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
+  /// ESK eksik belge / kontrol maddesini çözüldü olarak işaretler (ya da [ac] ile yeniden açar); çözüm notu açıklamaya eklenir.
+  Future<String> eskBilgiCoz(String baslik, String cozum, {bool ac = false}) async {
+    final j = await _islem(ac ? 'eskBilgiAc' : 'eskBilgiCoz', {'baslik': baslik, 'cozum': cozum});
+    await yenile();
+    return (j['mesaj'] ?? 'Kaydedildi.').toString();
+  }
+
   /// Uygulamadan girilmiş teslimat kaydını siler (tabloda "Silindi" olarak işaretlenir).
   Future<String> teslimatSil(int satir) async {
     final j = await _islem('teslimatSil', {'satir': '$satir'});

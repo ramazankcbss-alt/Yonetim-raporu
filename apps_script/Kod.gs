@@ -655,6 +655,7 @@ function doPost(e) {
     if (govde.tur === 'tarlaSezonEkle' || govde.tur === 'tarlaSezonSil') return json_(tarlaSezon_(govde));
     if (govde.tur === 'cksSil') return json_(cksSil_(govde));
     if (govde.tur === 'teslimatEkle' || govde.tur === 'teslimatSil') return json_(teslimatKaydet_(govde));
+    if (govde.tur === 'eskBilgiCoz' || govde.tur === 'eskBilgiAc') return json_(eskBilgiCoz_(govde));
     if (govde.tur === 'hasatDurumu') return json_(hasatDurumuKaydet_(govde));
     // Kaynak Kapsamı / Kaynak Gezgini (yalnızca sahibi; paylaşımlara verilmez)
     if (govde.tur === 'kaynakEnvanteri') return json_(kaynakEnvanteriTam_());
@@ -1269,4 +1270,26 @@ function tarimEsitle_(ss, tz) {
   var yeniSon = sonSatirA_(hedef);
   hedef.getRange(2, 1, yeniSon - 1, 3).sort([{ column: 1, ascending: true }, { column: 2, ascending: true }]);
   return yeni.length;
+}
+
+
+/** ESK › Eksik belgeler ve kontroller: maddeyi "Çözüldü" bölümüne taşır (çözüm notuyla) ya da yeniden açar.
+ *  Yalnızca uygulamanın kendi ESK_Bilgi sayfası değişir; kaynak dosyalara yazılmaz. */
+function eskBilgiCoz_(g) {
+  var baslik = String(g.baslik || '').trim(), cozum = String(g.cozum || '').trim(), ac = g.tur === 'eskBilgiAc';
+  if (!baslik) return { ok: false, hata: 'Madde başlığı yok.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.eskBilgi);
+  if (!sh) return { ok: false, hata: 'ESK_Bilgi sayfası bulunamadı.' };
+  var son = sh.getLastRow(), v = son > 1 ? sh.getRange(2, 1, son - 1, 4).getValues() : [];
+  var aranan = ac ? 'Çözüldü' : 'Eksik', tarih = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy');
+  for (var i = 0; i < v.length; i++) {
+    if (String(v[i][0]).trim() !== aranan || String(v[i][1]).trim() !== baslik) continue;
+    var not = String(v[i][3] || '');
+    if (ac) not += (not ? ' · ' : '') + 'Yeniden açıldı (' + tarih + ')' + (cozum ? ': ' + cozum : '');
+    else not += (not ? ' · ' : '') + 'Çözüm (' + tarih + ')' + (cozum ? ': ' + cozum : ': çözüldü olarak işaretlendi');
+    sh.getRange(i + 2, 1).setValue(ac ? 'Eksik' : 'Çözüldü');
+    sh.getRange(i + 2, 4).setValue(not);
+    return { ok: true, mesaj: ac ? 'Madde yeniden açıldı.' : 'Madde çözüldü olarak işaretlendi; listeden kaldırıldı.' };
+  }
+  return { ok: false, hata: 'Madde bulunamadı (başlık değişmiş olabilir). Listeyi yenileyip tekrar deneyin.' };
 }
