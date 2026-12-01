@@ -101,7 +101,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'envanterde' => const Color(0xFFA8622B),
         'kvkk' => const Color(0xFF5F5E5A),
         'kopya' || 'uretilen' => const Color(0xFF534AB7),
-        'desteklenmiyor' => const Color(0xFF888780),
+        'desteklenmiyor' || 'kapsamdisi' => const Color(0xFF888780),
         'bugun' => const Color(0xFF0C447C),
         'haric' => const Color(0xFF993556),
         _ => const Color(0xFFA32D2D),
@@ -155,7 +155,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
             final dahilEdilecek = l.where((d) => d.dahilEdilebilir && d.durum != 'okunamadi' && d.okunabilir && !_isleniyor.contains(d.id)).toList();
             return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 30), children: [
               GrupKarti(baslik: 'Drive dosyaları (${v.dosyalar.length})', ikon: Icons.folder_special_outlined, palet: GrupPaleti.mavi, ogeler: [
-                for (final e in const ['bugun', 'islenmedi', 'guncellenmis', 'envanterde', 'okunamadi', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'desteklenmiyor', 'haric', 'kvkk'])
+                for (final e in const ['bugun', 'islenmedi', 'guncellenmis', 'envanterde', 'okunamadi', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'kapsamdisi', 'haric', 'kvkk'])
                   MenuIkonu(e == 'bugun' ? 'Bugün eklenenler' : kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
               ]),
               Card(
@@ -231,6 +231,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
               if (l.length > 400) Text('İlk 400 dosya gösteriliyor; aramayla daraltın (${l.length} dosya).', style: const TextStyle(color: Renk.soluk)),
               const SizedBox(height: 8),
               const Text(
+                  'Kapsam: yalnızca Excel ve E-Tablolar işlenir; PDF, fotoğraf, belge ve teklif / sipariş dosyaları sisteme alınmaz.\n'
                   'KVKK: Kişi bilgisi sayfaları okunmaz; ad soyad, TC, telefon, IBAN, plaka, adres, e-posta, küpe / hayvan numarası ve kişi bazında '
                   'ücretler maskelenir. Adı kişisel dosya olduğunu gösteren dosyalar (personel, bordro, özlük…) dahil edilemez.',
                   style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
@@ -249,7 +250,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'bugun' => Icons.today_outlined,
         'haric' => Icons.remove_circle_outline,
         'okunamadi' => Icons.error_outline,
-        'desteklenmiyor' => Icons.block,
+        'desteklenmiyor' || 'kapsamdisi' => Icons.block,
         'uretilen' => Icons.settings_suggest_outlined,
         _ => Icons.lock_outline,
       };
