@@ -138,7 +138,8 @@ function kmOtoDahil_() {
   var l = (v.dosyalar || []).filter(function (d) {
     if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 || !KM_OKUNABILIR_.test(d.tur)) return false;
     var h = hatalar[d.id];
-    return !(h && h.guncelleme === d.guncelleme);  // aynı sürümde hata verdiyse yeniden denenmez
+    // Aynı sürümde hata verdiyse yeniden denenmez; izin hataları (izin verildikten sonra) yeniden denenir.
+    return !(h && h.guncelleme === d.guncelleme && !/izin|permission|yetki|scope/i.test(h.hata));
   }).sort(function (a, b) { return String(b.guncelleme).localeCompare(String(a.guncelleme)); });
   var alinan = 0, hatali = 0, kalan = 0;
   for (var i = 0; i < l.length; i++) {
