@@ -9,6 +9,9 @@ import 'suru_envanteri.dart';
 
 double _n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 
+/// Rasyon verisinin alındığı ilk yıl (karar: yalnızca 2025 ve sonrası; eski yıllar gösterilmez).
+const rsIlkYil = 2025;
+
 const rsAyAdlari = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
 /// Çiftlik → muhasebe üretim yeri kodu.
@@ -159,7 +162,10 @@ class Rasyonlar {
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         zaman: '${j['zaman'] ?? ''}',
         hazirlaniyor: j['hazirlaniyor'] == true,
-        aylar: [for (final x in (j['aylar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsOzet.json(x)],
+        aylar: [
+          for (final x in (j['aylar'] as List? ?? const []))
+            if (x is Map<String, dynamic>) RsOzet.json(x),
+        ].where((a) => a.yil >= rsIlkYil).toList(),
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
@@ -189,6 +195,29 @@ class Rasyonlar {
   /// Çiftliğin ayları, en yeni önce.
   List<RsOzet> ciftlik(String c) =>
       aylar.where((a) => a.ciftlik == c).toList()..sort((a, b) => (b.yil * 12 + b.ay).compareTo(a.yil * 12 + a.ay));
+}
+
+/// Bir çiftliğin bir yıllık rasyon özeti.
+class RsYil {
+  RsYil(this.yil, this.aylar);
+  final int yil;
+  final List<RsOzet> aylar;
+  int get aySayisi => aylar.length;
+  double get toplamTl => aylar.fold(0.0, (t, a) => t + a.aylikTl);
+  double get toplamKg => aylar.fold(0.0, (t, a) => t + a.gunlukKg * a.gunSayisi);
+  double get ortHayvan => aylar.isEmpty ? 0 : aylar.fold(0.0, (t, a) => t + a.hayvan) / aylar.length;
+
+  /// Hayvan-gün ağırlıklı baş başı günlük maliyet.
+  double? get basGunlukTl {
+    final hg = aylar.fold(0.0, (t, a) => t + a.hayvan * a.gunSayisi);
+    return hg == 0 ? null : toplamTl / hg;
+  }
+}
+
+/// Çiftliğin yılları, en yeni önce.
+List<RsYil> rasyonYillari(List<RsOzet> aylar) {
+  final y = {for (final a in aylar) a.yil}.toList()..sort((a, b) => b.compareTo(a));
+  return [for (final x in y) RsYil(x, aylar.where((a) => a.yil == x).toList())];
 }
 
 /// Bir karşılaştırma satırı: ölçü, rasyon değeri, karşı kaynak değeri.

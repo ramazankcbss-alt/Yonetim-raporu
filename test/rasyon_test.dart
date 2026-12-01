@@ -69,4 +69,19 @@ void main() {
     expect(r.zaman, '02.12.2026 05:00');
     expect(fiyatTutarsizliklari(r).single, contains('Pan-Gev 15,40 TL'));
   });
+
+  test('yalnızca 2025 ve sonrası; yıllara ayrılır', () {
+    final r = Rasyonlar.json({
+      'aylar': [
+        {'ad': 'x', 'ciftlik': 'Aslım', 'yil': 2024, 'ay': 5, 'hayvan': 10, 'gunlukKg': 1, 'gunlukTl': 1},
+        {'ad': 'a', 'ciftlik': 'Aslım', 'yil': 2025, 'ay': 1, 'hayvan': 100, 'gunlukKg': 1000, 'gunlukTl': 1000},
+        {'ad': 'b', 'ciftlik': 'Aslım', 'yil': 2026, 'ay': 2, 'hayvan': 200, 'gunlukKg': 2000, 'gunlukTl': 2800},
+      ],
+    });
+    final y = rasyonYillari(r.ciftlik('Aslım'));
+    expect(y.map((e) => e.yil), [2026, 2025]);
+    expect(y.first.toplamTl, 2800 * 28);
+    expect(y.first.basGunlukTl, closeTo(14, 0.0001));
+    expect(y.last.aySayisi, 1);
+  });
 }
