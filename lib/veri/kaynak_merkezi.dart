@@ -25,6 +25,7 @@ class KmDosya {
       RegExp(r'spreadsheet|ms-excel|csv|pdf|image/|document|msword|wordprocessing|presentation|text/plain|rtf').hasMatch(tur);
 
   String get turAdi {
+    if (tur.contains('google-apps.shortcut')) return 'Kısayol';
     if (tur.contains('google-apps.spreadsheet')) return 'E-Tablo';
     if (RegExp(r'spreadsheetml|ms-excel').hasMatch(tur)) return 'Excel';
     if (tur.contains('csv')) return 'CSV';
@@ -57,7 +58,7 @@ const kmDurumAdlari = {
   'guncellenmis': 'Güncelleme var',
   'envanterde': 'Okunuyor, kullanılmıyor',
   'islenmedi': 'İşlenmedi',
-  'kopya': 'Kopya (asıl dosya okunuyor)',
+  'kopya': 'Kopya / kısayol (asıl dosya okunuyor)',
   'uretilen': 'Uygulamanın dosyası',
   'kvkk': 'KVKK – dahil edilemez',
 };

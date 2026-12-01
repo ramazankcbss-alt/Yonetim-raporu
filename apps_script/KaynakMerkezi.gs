@@ -212,6 +212,9 @@ function kmListe_() {
     var x = kul[d.id], dh = dahil[d.id];
     var yer = kuralYeri(d);
     if (KM_KVKK_DOSYA_.test(d.ad)) { o.durum = 'kvkk'; }
+    else if (d.tur === 'application/vnd.google-apps.shortcut') {
+      o.durum = 'kopya'; o.kullanim = 'Kısayol: asıl dosyayı gösterir, uygulama asıl dosyayı okuyor';
+    }
     else if (d.tur === MimeType.GOOGLE_SHEETS && excel[d.klasor + '|' + d.ad.trim()]) {
       o.durum = 'kopya'; o.kullanim = 'Aynı adlı Excel dosyasının E-Tablo kopyası; uygulama asıl Excel dosyasını okuyor';
     }
