@@ -20,9 +20,10 @@ class KmDosya {
   final int boyut;
 
   /// Sisteme dahil edilebilir mi (işlenmemiş ya da kaynak envanterinde olup kullanılmayan).
-  bool get dahilEdilebilir => durum == 'islenmedi' || durum == 'envanterde' || durum == 'guncellenmis';
+  bool get dahilEdilebilir => durum == 'islenmedi' || durum == 'envanterde' || durum == 'guncellenmis' || durum == 'okunamadi';
   bool get okunabilir =>
-      RegExp(r'spreadsheet|ms-excel|csv|pdf|image/|document|msword|wordprocessing|presentation|text/plain|rtf').hasMatch(tur);
+      RegExp(r'spreadsheet|ms-excel|csv|pdf|image/|document|msword|wordprocessing|presentation|text/plain|rtf').hasMatch(tur) &&
+      !RegExp(r'heic|heif|google-apps\.(shortcut|form|folder)', caseSensitive: false).hasMatch(tur);
 
   String get turAdi {
     if (tur.contains('google-apps.shortcut')) return 'Kısayol';
@@ -57,6 +58,8 @@ const kmDurumAdlari = {
   'dahil': 'Sisteme dahil',
   'guncellenmis': 'Güncelleme var',
   'envanterde': 'Okunuyor, kullanılmıyor',
+  'okunamadi': 'Okunamadı',
+  'desteklenmiyor': 'Desteklenmeyen tür',
   'islenmedi': 'İşlenmedi',
   'kopya': 'Kopya / kısayol (asıl dosya okunuyor)',
   'uretilen': 'Uygulamanın dosyası',

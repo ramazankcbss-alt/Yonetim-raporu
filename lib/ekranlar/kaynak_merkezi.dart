@@ -18,6 +18,9 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
   String _durum = 'islenmedi', _ara = '';
   final Set<String> _isleniyor = {};
 
+  /// Bu oturumda sisteme alınan dosyalar: liste yenilenmeden önce de bulunduğu süzgeçten hemen çıkar.
+  final Set<String> _alinan = {};
+
   Future<KmListe> _yukle() async => KmListe.json(await VeriDeposu.ben.kmListe());
 
   void _yenile() => setState(() => _f = _yukle());
@@ -36,6 +39,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
     setState(() => _isleniyor.add(d.id));
     try {
       final j = await VeriDeposu.ben.kmDahilEt(d.id);
+      _alinan.add(d.id);
       if (mounted) bildir(context, '${d.ad}: ${j['mesaj'] ?? 'Sisteme dahil edildi.'}');
       _yenile();
     } catch (e) {
@@ -71,6 +75,7 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'envanterde' => const Color(0xFFA8622B),
         'kvkk' => const Color(0xFF5F5E5A),
         'kopya' || 'uretilen' => const Color(0xFF534AB7),
+        'desteklenmiyor' => const Color(0xFF888780),
         _ => const Color(0xFFA32D2D),
       };
 
@@ -104,17 +109,21 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
             }
             final say = <String, int>{};
             for (final d in v.dosyalar) {
-              say[d.durum] = (say[d.durum] ?? 0) + 1;
+              final x = _alinan.contains(d.id) ? 'dahil' : d.durum;
+              say[x] = (say[x] ?? 0) + 1;
             }
             final ara = _ara.toLowerCase();
             final l = v.dosyalar
+                .map((d) => _alinan.contains(d.id) && d.durum != 'dahil'
+                    ? KmDosya(id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, durum: 'dahil', konu: d.konu)
+                    : d)
                 .where((d) => (_durum == 'hepsi' || d.durum == _durum) && (ara.isEmpty || '${d.ad} ${d.klasor} ${d.konu}'.toLowerCase().contains(ara)))
                 .toList()
               ..sort((a, b) => (b.guncelleme ?? DateTime(2000)).compareTo(a.guncelleme ?? DateTime(2000)));
-            final dahilEdilecek = l.where((d) => d.dahilEdilebilir && d.okunabilir && !_isleniyor.contains(d.id)).toList();
+            final dahilEdilecek = l.where((d) => d.dahilEdilebilir && d.durum != 'okunamadi' && d.okunabilir && !_isleniyor.contains(d.id)).toList();
             return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 30), children: [
               GrupKarti(baslik: 'Drive dosyaları (${v.dosyalar.length})', ikon: Icons.folder_special_outlined, palet: GrupPaleti.mavi, ogeler: [
-                for (final e in const ['islenmedi', 'guncellenmis', 'envanterde', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'kvkk'])
+                for (final e in const ['islenmedi', 'guncellenmis', 'envanterde', 'okunamadi', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'desteklenmiyor', 'kvkk'])
                   MenuIkonu(kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
               ]),
               Card(
@@ -203,6 +212,8 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'dahil' => Icons.download_done,
         'kullaniliyor' => Icons.check_circle_outline,
         'kopya' => Icons.copy_all_outlined,
+        'okunamadi' => Icons.error_outline,
+        'desteklenmiyor' => Icons.block,
         'uretilen' => Icons.settings_suggest_outlined,
         _ => Icons.lock_outline,
       };
