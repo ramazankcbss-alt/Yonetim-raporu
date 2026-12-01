@@ -119,15 +119,19 @@ class RsAy {
 }
 
 class Rasyonlar {
-  Rasyonlar({required this.aylar, required this.hatalar, required this.eksik, required this.dosyaSayisi});
+  Rasyonlar({required this.aylar, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         aylar: [for (final x in (j['aylar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsAy.json(x)],
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
+        atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
         dosyaSayisi: _n(j['dosyaSayisi']).toInt(),
       );
   final List<RsAy> aylar;
   final List<String> hatalar;
+
+  /// Aylık rasyon dosyası olarak tanınmayan dosyalar: (ad, neden).
+  final List<(String, String)> atlanan;
   final int eksik, dosyaSayisi;
 
   List<String> get ciftlikler {

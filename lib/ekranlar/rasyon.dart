@@ -252,7 +252,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
 
   List<Widget> _kalite(Rasyonlar r, RsAy a) {
     final capraz = fiyatTutarsizliklari(r).where((x) => x.startsWith(a.donem)).toList();
-    if (a.uyarilar.isEmpty && capraz.isEmpty && r.hatalar.isEmpty) return const [];
+    if (a.uyarilar.isEmpty && capraz.isEmpty && r.hatalar.isEmpty && r.atlanan.isEmpty) return const [];
     return [
       const BolumBasligi('Veri kalitesi', ikon: Icons.rule_outlined, renk: Renk.amber,
           aciklama: 'Rasyon dosyasında kontrol edilmesi gereken noktalar (dosyalar uygulamadan değiştirilmez)'),
@@ -264,6 +264,19 @@ class _RasyonEkranState extends State<RasyonEkran> {
         for (final u in capraz) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: u.substring(a.donem.length + 3))),
       ],
       for (final h in r.hatalar) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: h, uyari: true)),
+      if (r.atlanan.isNotEmpty)
+        Card(
+          margin: const EdgeInsets.only(top: 6),
+          child: ExpansionTile(
+            leading: const Icon(Icons.folder_off_outlined, color: Renk.soluk),
+            title: Text('Okunmayan dosyalar (${r.atlanan.length})', style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Adında "rasyon" geçen ama aylık çiftlik rasyonu olarak tanınmayan dosyalar', style: TextStyle(fontSize: 12)),
+            children: [
+              for (final (ad, neden) in r.atlanan)
+                ListTile(dense: true, title: Text(ad), subtitle: Text(neden)),
+            ],
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text('Dosya: ${a.ad}', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
