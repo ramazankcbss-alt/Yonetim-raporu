@@ -120,6 +120,14 @@ function kmTara_(yeniden) {
 function kmTaraDevam_() { kmTara_(false); }
 function kmGunluk_() { kmTara_(true); }
 
+/** Uygulamanın kendi ürettiği dosyalar (raporlar, veri dosyaları, kurulum kodları, formlar): sisteme yeniden alınmaz. */
+function kmUygulamaDosyasi_(d) {
+  if (/\.json$/i.test(d.ad) || /^(Haftalik|Gunluk|Günlük)_?(Rapor|Yonetim_Raporu)/i.test(d.ad)) return true;
+  if (!/(^|› )Yönetim Raporu( ›|$)/.test(d.klasor || '')) return false;
+  // Yönetim Raporu klasörlerinde: belgeler, formlar, metin / kod dosyaları ve komut dosyaları uygulamanın kendi dosyalarıdır.
+  return /google-apps\.(document|form|script)|text\/plain|javascript|json/.test(d.tur) || /(kod|kurulum)/i.test(d.ad) && !/\.(xlsx|xls|csv)$/i.test(d.ad);
+}
+
 /** Dizin + kullanım durumu (Kaynak Envanteri ve dahil edilenlerle karşılaştırılarak). */
 function kmListe_() {
   var dizin = kmJsonOku_(KM_DIZIN_DOSYA_, null);
@@ -156,7 +164,7 @@ function kmListe_() {
     else if (d.tur === MimeType.GOOGLE_SHEETS && excel[d.klasor + '|' + d.ad.trim()]) {
       o.durum = 'kopya'; o.kullanim = 'Aynı adlı Excel dosyasının E-Tablo kopyası; uygulama asıl Excel dosyasını okuyor';
     }
-    else if (/\.json$/i.test(d.ad) || /^Haftalik_(Rapor|Yonetim_Raporu)/i.test(d.ad)) {
+    else if (kmUygulamaDosyasi_(d)) {
       o.durum = 'uretilen'; o.kullanim = 'Uygulamanın ürettiği ya da kendi okuduğu dosya';
     }
     else if (yer) { o.durum = 'kullaniliyor'; o.kullanim = (x && x.kullanim.length ? x.kullanim.join(' · ') : yer); }
