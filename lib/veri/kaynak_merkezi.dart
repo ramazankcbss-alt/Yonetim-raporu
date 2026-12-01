@@ -13,8 +13,9 @@ class KmDosya {
     this.kullanim = '',
     this.konu = 'Genel',
     this.dahilTarih,
+    this.hata = '',
   });
-  final String id, ad, tur, klasor, durum, kullanim, konu;
+  final String id, ad, tur, klasor, durum, kullanim, konu, hata;
   final DateTime? guncelleme, dahilTarih;
   final int boyut;
 
@@ -46,6 +47,7 @@ class KmDosya {
         kullanim: '${v['kullanim'] ?? v['kaynak'] ?? ''}',
         konu: '${v['konu'] ?? 'Genel'}',
         dahilTarih: DateTime.tryParse('${v['dahilTarih'] ?? ''}'),
+        hata: '${v['hata'] ?? ''}',
       );
 }
 
@@ -61,8 +63,11 @@ const kmDurumAdlari = {
 };
 
 class KmListe {
-  const KmListe({this.hazir = false, this.taraniyor = false, this.olusturma, this.dosyalar = const []});
-  final bool hazir, taraniyor;
+  const KmListe(
+      {this.hazir = false, this.taraniyor = false, this.olusturma, this.dosyalar = const [], this.otoAcik = true, this.otoSon, this.otoAlinan = 0, this.otoKalan = 0, this.otoHatali = 0});
+  final bool hazir, taraniyor, otoAcik;
+  final DateTime? otoSon;
+  final int otoAlinan, otoKalan, otoHatali;
   final DateTime? olusturma;
   final List<KmDosya> dosyalar;
 
@@ -71,6 +76,11 @@ class KmListe {
         taraniyor: v['taraniyor'] == true,
         olusturma: DateTime.tryParse('${v['olusturma'] ?? ''}'),
         dosyalar: [for (final d in (v['dosyalar'] as List? ?? const [])) if (d is Map) KmDosya.json(d)],
+        otoAcik: (v['oto'] as Map?)?['acik'] != false,
+        otoSon: DateTime.tryParse('${((v['oto'] as Map?)?['son'] as Map?)?['tarih'] ?? ''}'),
+        otoAlinan: ((((v['oto'] as Map?)?['son'] as Map?)?['alinan']) as num?)?.toInt() ?? 0,
+        otoKalan: ((((v['oto'] as Map?)?['son'] as Map?)?['kalan']) as num?)?.toInt() ?? 0,
+        otoHatali: ((((v['oto'] as Map?)?['son'] as Map?)?['hatali']) as num?)?.toInt() ?? 0,
       );
 }
 

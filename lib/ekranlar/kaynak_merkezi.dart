@@ -117,6 +117,27 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
                 for (final e in const ['islenmedi', 'guncellenmis', 'envanterde', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'kvkk'])
                   MenuIkonu(kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
               ]),
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: SwitchListTile(
+                  value: v.otoAcik,
+                  onChanged: (x) async {
+                    try {
+                      final j = await VeriDeposu.ben.kmOto(x);
+                      if (context.mounted) bildir(context, '${j['mesaj']}');
+                      _yenile();
+                    } catch (e) {
+                      if (context.mounted) bildir(context, '$e');
+                    }
+                  },
+                  title: const Text('Otomatik dahil etme', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(v.otoSon == null
+                      ? 'Her sabahki taramadan sonra yeni ve güncellenen bütün dosyalar kendiliğinden sisteme alınır.'
+                      : 'Son çalışma: ${v.otoSon!.toLocal().day.toString().padLeft(2, '0')}.${v.otoSon!.toLocal().month.toString().padLeft(2, '0')} '
+                          '${v.otoSon!.toLocal().hour.toString().padLeft(2, '0')}:${v.otoSon!.toLocal().minute.toString().padLeft(2, '0')} · '
+                          '${v.otoAlinan} dosya alındı${v.otoHatali > 0 ? ', ${v.otoHatali} okunamadı' : ''}${v.otoKalan > 0 ? ', ${v.otoKalan} sırada (sürüyor)' : ''}'),
+                ),
+              ),
               if (v.taraniyor) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Tarama arka planda sürüyor; liste tamamlanınca güncellenir.', style: TextStyle(color: Renk.soluk))),
               TextField(
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Dosya, klasör ya da konu ara', border: OutlineInputBorder()),
@@ -146,8 +167,9 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
                     leading: Icon(_ikon(d), color: _renk(d.durum)),
                     title: Text(d.ad, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: Text(
-                        '${d.klasor}\n${d.turAdi} · ${d.konu} · ${kmDurumAdlari[d.durum] ?? d.durum}${d.kullanim.isEmpty ? '' : ' · ${d.kullanim}'}',
-                        maxLines: 4,
+                        '${d.klasor}\n${d.turAdi} · ${d.konu} · ${kmDurumAdlari[d.durum] ?? d.durum}${d.kullanim.isEmpty ? '' : ' · ${d.kullanim}'}'
+                        '${d.hata.isEmpty ? '' : '\nOkunamadı: ${d.hata}'}',
+                        maxLines: 5,
                         style: const TextStyle(fontSize: 12)),
                     isThreeLine: true,
                     trailing: _isleniyor.contains(d.id)

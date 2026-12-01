@@ -392,6 +392,7 @@ class VeriDeposu extends ChangeNotifier {
   Future<Map<String, dynamic>> kmDahilEt(String id) => _islem('kmDahilEt', {'id': id});
   Future<Map<String, dynamic>> kmIcerik(String id) => _islem('kmIcerik', {'id': id});
   Future<Map<String, dynamic>> kmCikar(String id) => _islem('kmCikar', {'id': id});
+  Future<Map<String, dynamic>> kmOto(bool acik) => _islem('kmOto', {'acik': acik ? '1' : '0'});
 
   /// Kaynak Gezgini: bir kaynak sayfanın satırları (KVKK maskeli), [bas]'tan itibaren [adet] satır.
   Future<Map<String, dynamic>> kaynakSayfa(String dosya, String sayfa, {int bas = 0, int adet = 500}) =>
