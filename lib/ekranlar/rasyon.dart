@@ -1,7 +1,5 @@
 /// Rasyon ve Yem Tüketimi: çiftliklerin aylık rasyon dosyalarından grup rasyonları, günlük ve aylık yem miktarı ve maliyeti,
 /// hammadde ihtiyacı; muhasebe yem tüketimi, Maliyet Takip ve SAP envanteriyle karşılaştırma ve veri kalitesi uyarıları.
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
@@ -29,30 +27,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
 
   final Map<String, Future<RsAy>> _detaylar = {};
 
-  Timer? _takip;
-
-  /// Sunucu arka planda okurken 30 saniyede bir hazır sonucu yeniden ister.
-  Future<Rasyonlar> _yukle({String mod = 'hizli'}) async {
-    final r = Rasyonlar.json(await VeriDeposu.ben.rasyon(mod: mod));
-    _takip?.cancel();
-    if (r.hazirlaniyor && mounted) {
-      _takip = Timer(const Duration(seconds: 30), () {
-        if (mounted) {
-          setState(() {
-            _detaylar.clear();
-            _f = _yukle();
-          });
-        }
-      });
-    }
-    return r;
-  }
-
-  @override
-  void dispose() {
-    _takip?.cancel();
-    super.dispose();
-  }
+  /// Kullanıcı kararı: otomatik yoklama yok. Sonuç her sabah hazırlanır; gün içinde ↻ ile güncellenir.
+  Future<Rasyonlar> _yukle({String mod = 'hizli'}) async => Rasyonlar.json(await VeriDeposu.ben.rasyon(mod: mod));
 
   Future<RsAy> _detay(RsOzet o) => _detaylar.putIfAbsent('${o.ciftlik}|${o.yil}|${o.ay}', () async {
         final j = await VeriDeposu.ben.rasyonAy(o.ciftlik, o.yil, o.ay);
@@ -105,10 +81,10 @@ class _RasyonEkranState extends State<RasyonEkran> {
                 child: Padding(
               padding: EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
+                Icon(Icons.hourglass_top, size: 40, color: Renk.soluk),
                 SizedBox(height: 14),
-                Text('Rasyon dosyaları sunucuda arka planda okunuyor. Ekran açık kalırsa sonuç hazır olunca kendiliğinden gelir; '
-                    'kapatırsanız da okuma sürer.', textAlign: TextAlign.center, style: TextStyle(color: Renk.soluk)),
+                Text('Rasyon dosyaları sunucuda arka planda okunuyor. Ekranı kapatsanız da okuma sürer; '
+                    'birkaç dakika sonra ↻ ile sonucu alabilirsiniz.', textAlign: TextAlign.center, style: TextStyle(color: Renk.soluk)),
               ]),
             ));
           }
@@ -137,8 +113,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
                 const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: BilgiKutusu(
-                        yazi: 'Yeni ve değişen dosyalar arka planda okunuyor; gösterilen sonuç bir önceki hazırlığa ait. '
-                            'Ekran 30 saniyede bir kendiliğinden güncellenir.')),
+                        yazi: 'Yeni ve değişen dosyalar sunucuda arka planda okunuyor; gösterilen sonuç bir önceki hazırlığa ait. '
+                            'Birkaç dakika sonra ↻ ile güncel sonucu alabilirsiniz.')),
               if (r.eksik > 0 && !r.hazirlaniyor)
                 Padding(
                     padding: const EdgeInsets.only(top: 8),
