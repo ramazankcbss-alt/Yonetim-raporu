@@ -703,10 +703,86 @@ class _Liste extends StatelessWidget {
   final List<EskBilgi> bilgi;
   final String bolum;
 
+  /// Çözüm notu girilip madde "Çözüldü" bölümüne taşınır (ya da çözülen madde yeniden açılır).
+  Future<void> _isaretle(BuildContext context, EskBilgi x, {bool ac = false}) async {
+    final t = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(ac ? 'Maddeyi yeniden aç' : 'Çözüldü olarak işaretle'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(x.baslik, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: t,
+            minLines: 2,
+            maxLines: 5,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              labelText: ac ? 'Neden yeniden açılıyor? (isteğe bağlı)' : 'Çözüm / yapılan düzeltme',
+              hintText: ac ? null : 'Ör. Fatura kontrol edildi, 50 TL + KDV; tutar doğru.',
+            ),
+          ),
+          if (!ac)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Madde listeden kalkar, "Çözülenler" bölümünde çözüm notuyla birlikte saklanır.',
+                  style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(ac ? 'Yeniden aç' : 'Çözüldü')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final m = await VeriDeposu.ben.eskBilgiCoz(x.baslik, t.text.trim(), ac: ac);
+      if (context.mounted) bildir(context, m);
+    } catch (e) {
+      if (context.mounted) bildir(context, '$e');
+    }
+  }
+
+  Widget _kart(BuildContext context, EskBilgi x, {required bool eksik, bool cozuldu = false}) => Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(x.baslik, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              if (x.deger.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(eksik ? 'Kimden: ${x.deger}' : x.deger,
+                    style: TextStyle(fontWeight: FontWeight.w700, color: cozuldu ? Renk.yesil : eksik ? Renk.mavi : Renk.ana)),
+              ],
+              if (x.aciklama.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(x.aciklama),
+              ],
+              if (eksik || cozuldu)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => _isaretle(context, x, ac: cozuldu),
+                    icon: Icon(cozuldu ? Icons.undo : Icons.check_circle_outline, size: 18),
+                    label: Text(cozuldu ? 'Yeniden aç' : 'Çözüldü / düzelt'),
+                  ),
+                )
+              else
+                const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final l = bilgi.where((x) => x.bolum == bolum).toList();
     final eksik = bolum == 'Eksik';
+    final cozulen = eksik ? bilgi.where((x) => x.bolum == 'Çözüldü').toList() : const <EskBilgi>[];
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
@@ -714,38 +790,23 @@ class _Liste extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: BilgiKutusu(
-                yazi: 'Hesabı kesinleştirmek için bu belgeler gerekiyor. '
-                    'İlgili kişilerden mail ile istenip Excel varsa '
-                    'paylaşılması rica edilebilir.'),
+                yazi: 'Hesabı kesinleştirmek için bu belgeler ve kontroller gerekiyor. Bir madde giderildiğinde '
+                    '"Çözüldü / düzelt" ile çözümü yazın; madde listeden kalkar ve çözüm notuyla "Çözülenler"de saklanır.'),
           ),
         if (l.isEmpty)
-          const BilgiKutusu(yazi: 'Kayıt yok.')
+          BilgiKutusu(yazi: eksik ? 'Açık madde yok.' : 'Kayıt yok.')
         else
-          for (final x in l)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(x.baslik,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w700)),
-                    if (x.deger.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(eksik ? 'Kimden: ${x.deger}' : x.deger,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: eksik ? Renk.mavi : Renk.ana)),
-                    ],
-                    if (x.aciklama.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(x.aciklama),
-                    ],
-                  ],
-                ),
-              ),
+          for (final x in l) _kart(context, x, eksik: eksik),
+        if (cozulen.isNotEmpty)
+          Card(
+            margin: const EdgeInsets.only(top: 12),
+            child: ExpansionTile(
+              leading: const Icon(Icons.task_alt, color: Renk.yesil),
+              title: Text('Çözülenler (${cozulen.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+              childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              children: [for (final x in cozulen.reversed) _kart(context, x, eksik: false, cozuldu: true)],
             ),
+          ),
       ],
     );
   }
