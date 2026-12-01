@@ -4,6 +4,10 @@
 
 var SE_DOSYA_ = 'suru_envanteri.json';
 var SE_SURUM_ = 2;  // hesap kuralı değişince önbellek yenilenir
+// Kararla kapsam dışı bırakılan dökümler (dosya kimliği → neden). Drive'daki dosyaya dokunulmaz.
+var SE_HARIC_ = {
+  '1mXHWVfzLdEsi_dNsbYptfxwBoST1_82U': 'Eylül 2025 Şekersüt dökümü: tekil eski döküm, aylık süreklilik yok (kararla kapsam dışı)'
+};
 
 /** Dosya adı "… env" / "… ENV" ile biter (uzantı ve "(1)" gibi ekler hariç). */
 function seEnvDosyasi_(ad) {
@@ -161,6 +165,7 @@ function seDosyalar_() {
   while (it.hasNext()) {
     var f = it.next(), mt = f.getMimeType();
     if (!seEnvDosyasi_(f.getName())) continue;
+    if (SE_HARIC_[f.getId()]) continue;
     if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel|text\/csv/.test(mt)) continue;
     l.push(f);
   }

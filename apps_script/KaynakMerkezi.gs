@@ -230,6 +230,7 @@ function kmListe_() {
   // Kodun doğrudan okuduğu dosyalar (kimlik ya da ad kuralı): envanterin güncelliğinden bağımsız "kullanılıyor".
   var kurallar = kaynakKullanim_();
   function kuralYeri(d) {
+    if (SE_HARIC_[d.id]) return '';
     if (seEnvDosyasi_(d.ad)) return 'Hayvancılık › Sürü Envanteri (SAP, yalnızca toplu sayılar)';
     for (var i = 0; i < kurallar.length; i++) {
       var k = kurallar[i];
@@ -267,6 +268,7 @@ function kmListe_() {
       o.dahilTarih = dh.tarih; o.konu = dh.konu || o.konu;
     } else if (x) { o.durum = 'envanterde'; o.kaynak = x.kaynak; }
     else o.durum = 'islenmedi';
+    if (SE_HARIC_[d.id]) { o.durum = 'haric'; o.kullanim = SE_HARIC_[d.id]; }
     if (haric[d.id] && (o.durum === 'islenmedi' || o.durum === 'envanterde')) {
       o.durum = 'haric'; o.kullanim = 'Sistemden çıkarıldı (' + String(haric[d.id]).slice(0, 10) + '); otomatik dahil edilmez';
     }
@@ -359,6 +361,8 @@ function kmDahilEtIc_(id) {
   var f;
   try { f = DriveApp.getFileById(String(id)); } catch (e) { return { ok: false, hata: 'Dosya bulunamadı ya da erişim yok.' }; }
   if (KM_KVKK_DOSYA_.test(f.getName())) return { ok: false, hata: 'Bu dosya kişisel veri içerdiği için (KVKK) sisteme dahil edilemez.' };
+  if (SE_HARIC_[f.getId()]) return { ok: false, hata: SE_HARIC_[f.getId()] };
+  if (seEnvDosyasi_(f.getName())) return { ok: false, hata: 'Hayvan envanteri dökümü: ham olarak alınmaz, Sürü Envanteri toplu sayıları kullanır (KVKK).' };
   if (!kmKapsamda_({ ad: f.getName(), tur: f.getMimeType() })) return { ok: false, hata: kmKapsamNedeni_({ ad: f.getName(), tur: f.getMimeType() }) };
   var mt = f.getMimeType(), o = { id: f.getId(), ad: f.getName(), tur: mt, tarih: new Date().toISOString(),
     guncelleme: Utilities.formatDate(f.getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss") };
