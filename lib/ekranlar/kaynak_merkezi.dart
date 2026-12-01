@@ -20,6 +20,32 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
 
   /// Bu oturumda sisteme alınan dosyalar: liste yenilenmeden önce de bulunduğu süzgeçten hemen çıkar.
   final Set<String> _alinan = {};
+  final Set<String> _cikarilan = {};
+
+  Future<void> _cikar(KmDosya d) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Sistemden çıkar'),
+        content: Text('"${d.ad}" dosyasından alınan bütün bilgiler sistemden kaldırılacak ve dosya otomatik olarak yeniden alınmayacak. '
+            'Drive\'daki asıl dosyaya dokunulmaz.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Çıkar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final j = await VeriDeposu.ben.kmCikar(d.id);
+      _cikarilan.add(d.id);
+      _alinan.remove(d.id);
+      if (mounted) bildir(context, '${j['mesaj']}');
+      _yenile();
+    } catch (e) {
+      if (mounted) bildir(context, '$e');
+    }
+  }
 
   Future<KmListe> _yukle() async => KmListe.json(await VeriDeposu.ben.kmListe());
 
@@ -76,6 +102,8 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'kvkk' => const Color(0xFF5F5E5A),
         'kopya' || 'uretilen' => const Color(0xFF534AB7),
         'desteklenmiyor' => const Color(0xFF888780),
+        'bugun' => const Color(0xFF0C447C),
+        'haric' => const Color(0xFF993556),
         _ => const Color(0xFFA32D2D),
       };
 
@@ -109,22 +137,26 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
             }
             final say = <String, int>{};
             for (final d in v.dosyalar) {
-              final x = _alinan.contains(d.id) ? 'dahil' : d.durum;
+              final x = _cikarilan.contains(d.id) ? 'haric' : _alinan.contains(d.id) ? 'dahil' : d.durum;
               say[x] = (say[x] ?? 0) + 1;
+              if (_alinan.contains(d.id) || d.bugunAlindi) say['bugun'] = (say['bugun'] ?? 0) + 1;
             }
             final ara = _ara.toLowerCase();
             final l = v.dosyalar
-                .map((d) => _alinan.contains(d.id) && d.durum != 'dahil'
-                    ? KmDosya(id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, durum: 'dahil', konu: d.konu)
-                    : d)
-                .where((d) => (_durum == 'hepsi' || d.durum == _durum) && (ara.isEmpty || '${d.ad} ${d.klasor} ${d.konu}'.toLowerCase().contains(ara)))
+                .map((d) => _cikarilan.contains(d.id) && d.durum == 'dahil'
+                    ? KmDosya(id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, durum: 'haric', konu: d.konu)
+                    : _alinan.contains(d.id) && d.durum != 'dahil'
+                        ? KmDosya(
+                            id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, durum: 'dahil', konu: d.konu, dahilTarih: DateTime.now())
+                        : d)
+                .where((d) => (_durum == 'hepsi' || (_durum == 'bugun' ? d.bugunAlindi : d.durum == _durum)) && (ara.isEmpty || '${d.ad} ${d.klasor} ${d.konu}'.toLowerCase().contains(ara)))
                 .toList()
               ..sort((a, b) => (b.guncelleme ?? DateTime(2000)).compareTo(a.guncelleme ?? DateTime(2000)));
             final dahilEdilecek = l.where((d) => d.dahilEdilebilir && d.durum != 'okunamadi' && d.okunabilir && !_isleniyor.contains(d.id)).toList();
             return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 30), children: [
               GrupKarti(baslik: 'Drive dosyaları (${v.dosyalar.length})', ikon: Icons.folder_special_outlined, palet: GrupPaleti.mavi, ogeler: [
-                for (final e in const ['islenmedi', 'guncellenmis', 'envanterde', 'okunamadi', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'desteklenmiyor', 'kvkk'])
-                  MenuIkonu(kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
+                for (final e in const ['bugun', 'islenmedi', 'guncellenmis', 'envanterde', 'okunamadi', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'desteklenmiyor', 'haric', 'kvkk'])
+                  MenuIkonu(e == 'bugun' ? 'Bugün eklenenler' : kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
               ]),
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -154,9 +186,9 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
               ),
               const SizedBox(height: 8),
               Wrap(spacing: 6, children: [
-                for (final e in ['hepsi', ...kmDurumAdlari.keys])
+                for (final e in ['hepsi', 'bugun', ...kmDurumAdlari.keys])
                   ChoiceChip(
-                    label: Text(e == 'hepsi' ? 'Hepsi' : kmDurumAdlari[e]!),
+                    label: Text(e == 'hepsi' ? 'Hepsi' : e == 'bugun' ? 'Bugün eklenenler' : kmDurumAdlari[e]!),
                     selected: _durum == e,
                     onSelected: (_) => setState(() => _durum = e),
                   ),
@@ -183,6 +215,8 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
                     isThreeLine: true,
                     trailing: _isleniyor.contains(d.id)
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                        : _durum == 'bugun'
+                            ? IconButton(tooltip: 'Sistemden çıkar', icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFA32D2D)), onPressed: () => _cikar(d))
                         : d.durum == 'dahil' || d.durum == 'guncellenmis'
                             ? IconButton(
                                 tooltip: d.durum == 'guncellenmis' ? 'Yeniden dahil et' : 'İçeriği aç',
@@ -212,6 +246,8 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
         'dahil' => Icons.download_done,
         'kullaniliyor' => Icons.check_circle_outline,
         'kopya' => Icons.copy_all_outlined,
+        'bugun' => Icons.today_outlined,
+        'haric' => Icons.remove_circle_outline,
         'okunamadi' => Icons.error_outline,
         'desteklenmiyor' => Icons.block,
         'uretilen' => Icons.settings_suggest_outlined,

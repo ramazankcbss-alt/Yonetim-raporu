@@ -131,6 +131,7 @@ var KM_OKUNABILIR_ = /spreadsheet|ms-excel|csv|pdf|image\/|document|msword|wordp
 /** Okunabilen tür mü (HEIC / HEIF görseller Drive yazı tanımasında desteklenmez). */
 function kmOkunabilir_(tur) { return KM_OKUNABILIR_.test(String(tur)) && !/heic|heif/i.test(String(tur)) && !/google-apps\.(shortcut|form|folder)/.test(String(tur)); }
 var KM_HATA_DOSYA_ = 'kaynak_merkezi_hata.json';
+var KM_HARIC_DOSYA_ = 'kaynak_merkezi_haric.json';  // sistemden çıkarılan dosyalar: otomatik olarak yeniden alınmaz
 function kmOtoKur_(dakika) {
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmOtoDahil_'; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
@@ -202,7 +203,7 @@ function kmListe_() {
       });
     });
   });
-  var dahil = kmJsonOku_(KM_DAHIL_DOSYA_, {});
+  var dahil = kmJsonOku_(KM_DAHIL_DOSYA_, {}), haric = kmJsonOku_(KM_HARIC_DOSYA_, {});
   // Kodun doğrudan okuduğu dosyalar (kimlik ya da ad kuralı): envanterin güncelliğinden bağımsız "kullanılıyor".
   var kurallar = kaynakKullanim_();
   function kuralYeri(d) {
@@ -239,6 +240,9 @@ function kmListe_() {
       o.dahilTarih = dh.tarih; o.konu = dh.konu || o.konu;
     } else if (x) { o.durum = 'envanterde'; o.kaynak = x.kaynak; }
     else o.durum = 'islenmedi';
+    if (haric[d.id] && (o.durum === 'islenmedi' || o.durum === 'envanterde')) {
+      o.durum = 'haric'; o.kullanim = 'Sistemden çıkarıldı (' + String(haric[d.id]).slice(0, 10) + '); otomatik dahil edilmez';
+    }
     if (o.durum === 'islenmedi' || o.durum === 'envanterde' || o.durum === 'guncellenmis') {
       if (!kmOkunabilir_(d.tur)) o.durum = 'desteklenmiyor';
       else if (hatalar[d.id] && hatalar[d.id].guncelleme === d.guncelleme) { o.durum = 'okunamadi'; o.hata = hatalar[d.id].hata; }
@@ -310,7 +314,11 @@ function kmMetinOku_(f) {
 
 function kmDahilEt_(id) {
   var r = kmDahilEtIc_(id), hatalar = kmJsonOku_(KM_HATA_DOSYA_, {});
-  if (r.ok) { if (hatalar[id]) { delete hatalar[id]; kmJsonYaz_(KM_HATA_DOSYA_, hatalar); } }
+  if (r.ok) {
+    if (hatalar[id]) { delete hatalar[id]; kmJsonYaz_(KM_HATA_DOSYA_, hatalar); }
+    var haric = kmJsonOku_(KM_HARIC_DOSYA_, {});
+    if (haric[id]) { delete haric[id]; kmJsonYaz_(KM_HARIC_DOSYA_, haric); }
+  }
   else {
     try {
       hatalar[id] = { guncelleme: Utilities.formatDate(DriveApp.getFileById(String(id)).getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss"),
@@ -358,5 +366,8 @@ function kmCikar_(id) {
   var dahil = kmJsonOku_(KM_DAHIL_DOSYA_, {});
   delete dahil[String(id)];
   kmJsonYaz_(KM_DAHIL_DOSYA_, dahil);
-  return { ok: true, mesaj: 'Dosya sistemden çıkarıldı (Drive\'daki asıl dosyaya dokunulmadı).' };
+  var haric = kmJsonOku_(KM_HARIC_DOSYA_, {});
+  haric[String(id)] = new Date().toISOString();
+  kmJsonYaz_(KM_HARIC_DOSYA_, haric);
+  return { ok: true, mesaj: 'Dosyadan alınan bütün bilgiler sistemden kaldırıldı; dosya otomatik olarak yeniden alınmayacak (Drive\'daki asıl dosyaya dokunulmadı).' };
 }
