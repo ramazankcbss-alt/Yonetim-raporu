@@ -222,6 +222,7 @@ class _Gelisler extends StatelessWidget {
       const BilgiKutusu(
           yazi: 'İthal dana partileri: çiftliğe giren sayı, ESK liman sayısı ve nakliyede ölenler. Kasaplık listesi: '
               'parti başına çiftlik kantarı net ağırlığı (araç bazında tartım toplamı). Plaka ve bilet numarası alınmaz.'),
+      ..._girisCikis(e),
       if (k.partiler.isNotEmpty) ...[
         const BolumBasligi('İthal dana partileri', ikon: Icons.local_shipping_outlined),
         VeriTablosu(
@@ -256,6 +257,29 @@ class _Gelisler extends StatelessWidget {
       ],
     ]);
   }
+}
+
+List<Widget> _girisCikis(EskEk e) {
+  final l = e.girisCikis();
+  if (l.isEmpty) return const [];
+  return [
+    const BolumBasligi('Aylık giriş – çıkış (kg)', ikon: Icons.swap_vert,
+        aciklama: 'Giriş: kasaplık hayvan listesi (çiftlik kantarı net). Çıkış: aylık ölüm / kesim listeleri (kesimde canlı ağırlık). '
+            'Karkas kg ve randıman bu dosyalarda yok.'),
+    VeriTablosu(
+      basliklar: const ['Ay', 'Giriş baş', 'Giriş kg', 'Ort. giriş', 'Kesim baş', 'Kesim canlı kg', 'Ort. çıkış', 'Ölen'],
+      ilkSutunGenislik: 110,
+      satirlar: [
+        for (final x in l)
+          [x.ad, sayi(x.girisAdet, bos: '0'), x.girisKg > 0 ? sayi(x.girisKg) : '—', sayi(x.ortGiris, ondalik: 1), sayi(x.kesimAdet, bos: '0'),
+            x.kesimKg > 0 ? sayi(x.kesimKg) : '—', sayi(x.ortCikis, ondalik: 1), sayi(x.olen, bos: '0')],
+      ],
+    ),
+    const SizedBox(height: 6),
+    const Text('Ortalama giriş ve çıkış ağırlığı farklı hayvan gruplarına aittir (aynı ay giren hayvan aynı ay kesilmez); '
+        'besi süresi boyunca kilo artışı için parti bazında izleme gerekir.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+    const SizedBox(height: 8),
+  ];
 }
 
 class _YemBalyaGubre extends StatelessWidget {
