@@ -13,19 +13,27 @@
 //   içindeki TC / telefon / IBAN / e-posta / plaka kalıpları maskelenir; uygulamaya hiçbir zaman açık gitmez.
 var KAYNAK_ENVANTER_DOSYA_ = 'kaynak_envanteri.json';
 // Dosyaya özgü maskeler: stok sayımlarında açıklama sütunu kişi adı içerebilir.
+/** Türkçe büyük harfe dayanıklı desen: JS /i bayrağı "İ" harfini "i" saymaz ("MÜŞTERİ", "KİMLİK", "İSİM" kaçardı).
+ *  Metin önce Türkçe kurala göre küçültülüp, sonra olduğu gibi denenir. */
+function trDesen_(re) {
+  return { test: function (t) {
+    var s = String(t == null ? '' : t);
+    return re.test(s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase()) || re.test(s);
+  } };
+}
 var KVKK_DOSYA_SUTUN_ = [[/Stok Sayımları/i, /açıklama|aciklama|not/i]];
 function kvkkSutunMu_(dosyaAdi, baslik) {
   baslik = String(baslik || '');
   if (KVKK_SUTUN_.test(baslik)) return true;
   return KVKK_DOSYA_SUTUN_.some(function (k) { return k[0].test(dosyaAdi || '') && k[1].test(baslik); });
 }
-var KVKK_SAYFA_ = /personel|organizasyon|şoför|sürücü|kişiler|kisiler|kişi olay|mesaj|iletişim|telefon|ekipler|görevlendirme|roller|cihazlar|bildirimler|^mutabakat$|veteriner_bildirim/i;
-var KVKK_SUTUN_ = /tedarikçi|tedarikci|cari|müşteri|musteri|alıcı|alici|satıcı|unvan|ünvan|firma adı|kullanıcı|kullanici|ad[ıi]?\s*[-\/]?\s*soyad|^ad[ıi]?$|^soyad|isim|personel|çalışan|şoför|sürücü|operatör|operator|^tc\b|t\.c\.|kimlik|telefon|^tel\b|gsm|cep no|iban|plaka|adres|e-?posta|mail|imza|bildiren|onaylayan|teslim alan|teslim eden|kişi/i;
+var KVKK_SAYFA_ = trDesen_(/personel|organizasyon|şoför|sürücü|kişiler|kisiler|kişi olay|mesaj|iletişim|telefon|ekipler|görevlendirme|roller|cihazlar|bildirimler|^mutabakat$|veteriner_bildirim/i);
+var KVKK_SUTUN_ = trDesen_(/tedarikçi|tedarikci|cari|müşteri|musteri|alıcı|alici|satıcı|unvan|ünvan|firma adı|kullanıcı|kullanici|ad[ıi]?\s*[-\/]?\s*soyad|^ad[ıi]?$|^soyad|isim|personel|çalışan|şoför|sürücü|operatör|operator|^tc\b|t\.c\.|kimlik|telefon|^tel\b|gsm|cep no|iban|plaka|adres|e-?posta|mail|imza|bildiren|onaylayan|teslim alan|teslim eden|kişi/i);
 
 // KVKK – ücret / personel satırları: kişi bazında ücret bilgisi uygulamaya gitmez. Satır metninde ücret, maaş, kıdem
 // gibi ifadeler geçen satırlar ile ">> PERSONEL GİDERLERİ" başlığı altındaki satırların tutarları maskelenir
 // (yalnızca grup toplamları özel okuyucularda kullanılır).
-var KVKK_UCRET_ = /ücret|ucret|maaş|maas|kıdem|kidem|ihbar|bordro|sgk prim|sigorta primi|işçi gider|memur gider|personel gider/i;
+var KVKK_UCRET_ = trDesen_(/ücret|ucret|maaş|maas|kıdem|kidem|ihbar|bordro|sgk prim|sigorta primi|işçi gider|memur gider|personel gider/i);
 var KVKK_BOLUM_ = /^\s*>+\s*PERSONEL|^\s*PERSONEL GİDER/i;
 var KVKK_BOLUM_SON_ = /^\s*>+/;
 /** Satırları sırayla dolaşır; maskelenmesi gereken satır numaralarını (0 tabanlı) döndürür. */

@@ -7,8 +7,9 @@
 // KVKK: dosyalarda kişisel veri beklenmez; yine de yalnızca hammadde, grup ve sayısal alanlar alınır, metinler maskelenir.
 
 var RS_DOSYA_ = 'rasyon_ozeti.json';
-var RS_SURUM_ = 1;
-var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/i;
+var RS_SURUM_ = 2;
+var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/;
+// Not: JS'de /i bayrağı Türkçe "İ" harfini "i" saymaz ("VARDİYA" ≠ /vardiya/i); bu yüzden adlar önce kmKucuk_ ile küçültülür.
 var RS_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
 
 /** Hammadde adının karşılaştırma anahtarı (çiftlikler arası aynı ürünün farklı yazımları). */
@@ -35,19 +36,34 @@ function rsAnahtar_(ad) {
 }
 
 function rsCiftlik_(ad) {
-  var a = kmKucuk_(ad);
-  if (/şeker ?süt|seker ?sut|şekersüt/.test(a)) return 'Şekersüt';
-  if (/pan ?-?gev/.test(a)) return 'Pan-Gev';
-  if (/aslım|aslim/.test(a)) return 'Aslım';
-  if (/taşağıl|tasagil/.test(a)) return 'Taşağıl';
+  var a = rsAscii_(ad);
+  if (/seker ?sut/.test(a)) return 'Şekersüt';
+  if (/pan ?ge[vn]\b|pangev/.test(a)) return 'Pan-Gev';   // "PAN-GEN" yazım hatası da Pan-Gev'dir
+  if (/aslim/.test(a)) return 'Aslım';
+  if (/tasagil/.test(a)) return 'Taşağıl';
   if (/pankent/.test(a)) return 'Pankent';
   return '';
 }
+var RS_AY_KOK_ = ['ocak', 'subat', 'mart', 'nisan', 'mayis', 'haziran', 'temmuz', 'agustos', 'eylul', 'ekim', 'kasim', 'aralik'];
 function rsDonem_(ad) {
-  var a = kmKucuk_(ad), y = a.match(/(20\d\d)/), ay = 0;
-  RS_AYLAR_.forEach(function (m, i) { if (a.indexOf(m) >= 0 && !ay) ay = i + 1; });
-  if (!ay) { var e = a.match(/\b(ocak|şub|mar|nis|may|haz|tem|ağu|eyl|eki|kas|ara)/); if (e) ay = ['ocak', 'şub', 'mar', 'nis', 'may', 'haz', 'tem', 'ağu', 'eyl', 'eki', 'kas', 'ara'].indexOf(e[1]) + 1; }
+  var a = rsAscii_(ad), y = a.match(/(20\d\d)/), ay = 0;
+  RS_AY_KOK_.forEach(function (m, i) { if (!ay && new RegExp('(^|[^a-z])' + m).test(a)) ay = i + 1; });
   return { yil: y ? +y[1] : 0, ay: ay };
+}
+/** Dosyanın üst klasör adları (3 düzey): çiftlik ya da yıl yalnızca klasör adında yazıyorsa. */
+function rsKlasorAdlari_(f) {
+  var l = [], kuyruk = [f], gorulen = {};
+  for (var d = 0; d < 3 && kuyruk.length; d++) {
+    var yeni = [];
+    kuyruk.forEach(function (x) {
+      try {
+        var it = x.getParents();
+        while (it.hasNext()) { var p = it.next(); if (gorulen[p.getId()]) continue; gorulen[p.getId()] = true; l.push(p.getName()); yeni.push(p); }
+      } catch (e) {}
+    });
+    kuyruk = yeni;
+  }
+  return l;
 }
 
 function rsRasyonDosyasi_(ad, tur) {
@@ -58,7 +74,7 @@ function rsRasyonDosyasi_(ad, tur) {
 function rsFiyatListesi_(ss) {
   var m = {};
   ss.getSheets().forEach(function (sh) {
-    if (!/fiyat/i.test(sh.getName())) return;
+    if (!/fiyat/.test(kmKucuk_(sh.getName()))) return;
     var r = sh.getLastRow(), c = Math.min(3, sh.getLastColumn());
     if (!r || !c) return;
     sh.getRange(1, 1, r, c).getDisplayValues().forEach(function (s) {
@@ -142,13 +158,13 @@ function rsOzetle_(f) {
     var ref = 0;
     d.forEach(function (s) { s.forEach(function (x) { if (/^#(REF|DIV\/0|VALUE|N\/A|NAME)/.test(String(x))) ref++; }); });
     if (ref) uyarilar.push('"' + ad + '" sayfasında ' + ref + ' formül hatası (#REF! vb.) var; bu sayfa hesaba alınmadı ya da hatalı hücreler atlandı.');
-    if (/toplam tüketim|toplam tuketim/i.test(ad)) {
+    if (/toplam tüketim|toplam tuketim/.test(kmKucuk_(ad))) {
       var yillar = {};
       d.forEach(function (s) { s.forEach(function (x) { var m = String(x).match(/^\d{2}\.\d{2}\.(20\d\d)$/); if (m) yillar[m[1]] = true; }); });
       var ys = Object.keys(yillar);
       if (ys.length) uyarilar.push('"' + ad + '" sayfasındaki tarihler ' + ys.join(', ') + ' yılına ait; sayfa güncel ay için doldurulmamış görünüyor.');
     }
-    if (RS_HARIC_SAYFA_.test(ad)) return;
+    if (RS_HARIC_SAYFA_.test(kmKucuk_(ad))) return;
     rsBloklar_(d).forEach(function (b) {
       var imza = kmKucuk_(b.ad) + '|' + b.kalemler.map(function (k) { return k.anahtar + ':' + k.miktar; }).join(',');
       if (gorulen[imza]) return;
@@ -202,16 +218,36 @@ function rsDosyalar_() {
 }
 
 function rsListe_(yeniden) {
-  var bas = Date.now(), onb = kmJsonOku_(RS_DOSYA_, {}), yeni = {}, eksik = 0, hatalar = [];
+  var bas = Date.now(), onb = kmJsonOku_(RS_DOSYA_, {}), yeni = {}, eksik = 0, hatalar = [], atlanan = [];
   if (onb.surum !== RS_SURUM_ || yeniden) onb = { surum: RS_SURUM_, dosyalar: {} };
   var dosyalar = rsDosyalar_();
   dosyalar.forEach(function (f) {
     var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
     if (k && k.imza === imza) { yeni[id] = k; return; }
     if (Date.now() - bas > 240000) { eksik++; return; }
-    var dn = rsDonem_(f.getName()), oz;
-    try { oz = rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; }
-    oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = rsCiftlik_(f.getName()); oz.yil = dn.yil; oz.ay = dn.ay;
+    var dn = rsDonem_(f.getName()), cf = rsCiftlik_(f.getName()), kaynak = 'ad';
+    if (!cf || !dn.yil) {
+      var kl = rsKlasorAdlari_(f);
+      for (var q = 0; q < kl.length && (!cf || !dn.yil || !dn.ay); q++) {
+        if (!cf) { cf = rsCiftlik_(kl[q]); if (cf) kaynak = 'klasör'; }
+        var dk = rsDonem_(kl[q]);
+        if (!dn.yil && dk.yil) dn.yil = dk.yil;
+        if (!dn.ay && dk.ay) dn.ay = dk.ay;
+      }
+    }
+    // Yıl hiçbir yerde yazmıyorsa: dosyanın oluşturulduğu yıl (ay, oluşturma ayından en fazla bir ay ilerideyse).
+    if (!dn.yil && dn.ay) {
+      var od = f.getDateCreated(), oy = od.getFullYear(), oa = od.getMonth() + 1;
+      dn.yil = dn.ay <= oa + 1 ? oy : oy - 1;
+      dn.yilTahmin = true;
+    }
+    var oz, oneri = /cozum|oneri|taslak|deneme|ornek/.test(rsAscii_(f.getName()));
+    if (oneri) oz = { atlandi: true, neden: 'öneri / taslak dosyası (uygulanan aylık rasyon değil)' };
+    else if (cf && dn.yil && dn.ay) { try { oz = rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; } }
+    else oz = { atlandi: true };
+    oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = cf; oz.yil = dn.yil; oz.ay = dn.ay;
+    if (dn.yilTahmin && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Dosya adında yıl yok; yıl dosyanın oluşturulma tarihinden alındı (' + dn.yil + ').']);
+    if (kaynak === 'klasör' && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Çiftlik dosya adında yok; klasör adından alındı (' + cf + ').']);
     oz.olusturma = Utilities.formatDate(f.getDateCreated(), 'Europe/Istanbul', 'yyyy-MM-dd');
     oz.guncelleme = Utilities.formatDate(f.getLastUpdated(), 'Europe/Istanbul', 'yyyy-MM-dd');
     yeni[id] = oz;
@@ -222,7 +258,10 @@ function rsListe_(yeniden) {
   Object.keys(yeni).forEach(function (id) {
     var x = yeni[id];
     if (x.hata) { hatalar.push({ ad: x.ad, hata: x.hata }); return; }
-    if (!x.ciftlik || !x.yil || !x.ay) { hatalar.push({ ad: x.ad, hata: 'Çiftlik ya da ay dosya adından anlaşılamadı.' }); return; }
+    if (x.atlandi || !x.ciftlik || !x.yil || !x.ay) {
+      atlanan.push({ ad: x.ad, neden: x.neden ? x.neden : !x.ciftlik ? 'çiftlik adı dosyada ya da klasöründe yok' : 'ay adı yok (aylık rasyon dosyası değil)' });
+      return;
+    }
     (grup[x.ciftlik + '|' + x.yil + '|' + x.ay] = grup[x.ciftlik + '|' + x.yil + '|' + x.ay] || []).push(x);
   });
   var aylar = Object.keys(grup).map(function (a) {
@@ -238,5 +277,5 @@ function rsListe_(yeniden) {
       l.slice(1).map(function (y) { return '"' + y.ad + '"'; }).join(', ') + ').']);
     return x;
   }).sort(function (p, q) { return p.ciftlik.localeCompare(q.ciftlik) || (q.yil * 12 + q.ay) - (p.yil * 12 + p.ay); });
-  return { ok: true, aylar: aylar, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length };
+  return { ok: true, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length };
 }

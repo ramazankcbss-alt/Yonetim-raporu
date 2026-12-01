@@ -11,8 +11,8 @@
 var KM_DIZIN_DOSYA_ = 'kaynak_merkezi_dizin.json';
 var KM_DAHIL_DOSYA_ = 'kaynak_merkezi_dahil.json';
 var KM_KLASOR_ADI_ = 'Kaynak Merkezi (dahil edilenler)';
-var KM_KVKK_DOSYA_ = /personel|bordro|özlük|ozluk|maaş|maas|sgk|izin formu|kimlik|nüfus|nufus|sağlık raporu|saglik raporu|cv\b|özgeçmiş|ozgecmis|organizasyon şeması|iletişim listesi|telefon listesi/i;
-var KM_KUPE_SUTUN_ = /küpe|kupe|kulak no|hayvan no|hayvan kimlik|numune no|sample id|ear tag|tag no/i;
+var KM_KVKK_DOSYA_ = trDesen_(/personel|bordro|özlük|ozluk|maaş|maas|sgk|izin formu|kimlik|nüfus|nufus|sağlık raporu|saglik raporu|cv\b|özgeçmiş|ozgecmis|organizasyon şeması|iletişim listesi|telefon listesi/i);
+var KM_KUPE_SUTUN_ = trDesen_(/küpe|kupe|kulak no|hayvan no|hayvan kimlik|numune no|sample id|ear tag|tag no/i);
 
 function kmVeriDosyasi_(ad) {
   var it = DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_).getFilesByName(ad);
