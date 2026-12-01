@@ -28,9 +28,10 @@ class KmDosya {
     final t = dahilTarih?.toLocal(), n = DateTime.now();
     return (durum == 'dahil' || durum == 'guncellenmis') && t != null && t.year == n.year && t.month == n.month && t.day == n.day;
   }
+  /// Kapsam: yalnızca Excel, E-Tablo ve CSV; teklif / sipariş dosyaları hariç.
   bool get okunabilir =>
-      RegExp(r'spreadsheet|ms-excel|csv|pdf|image/|document|msword|wordprocessing|presentation|text/plain|rtf').hasMatch(tur) &&
-      !RegExp(r'heic|heif|google-apps\.(shortcut|form|folder)', caseSensitive: false).hasMatch(tur);
+      RegExp(r'google-apps\.spreadsheet|spreadsheetml|ms-excel|text/csv').hasMatch(tur) &&
+      !RegExp(r'teklif|sipariş|siparis|proforma', caseSensitive: false).hasMatch(ad);
 
   String get turAdi {
     if (tur.contains('google-apps.shortcut')) return 'Kısayol';
@@ -68,6 +69,7 @@ const kmDurumAdlari = {
   'okunamadi': 'Okunamadı',
   'desteklenmiyor': 'Desteklenmeyen tür',
   'haric': 'Sistemden çıkarıldı',
+  'kapsamdisi': 'Kapsam dışı',
   'islenmedi': 'İşlenmedi',
   'kopya': 'Kopya / kısayol (asıl dosya okunuyor)',
   'uretilen': 'Uygulamanın dosyası',

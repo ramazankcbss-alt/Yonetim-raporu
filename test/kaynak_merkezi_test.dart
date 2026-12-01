@@ -26,7 +26,11 @@ void main() {
     expect(l.first, ('Toplam hayvan', '46'));
     expect(l.length, 2);
     final d = KmDosya.json({'id': '1', 'ad': 'x.pdf', 'tur': 'application/pdf', 'klasor': 'K', 'durum': 'islenmedi'});
-    expect(d.dahilEdilebilir && d.okunabilir, isTrue);
+    expect(d.okunabilir, isFalse); // kapsam: yalnızca Excel / E-Tablo
     expect(d.turAdi, 'PDF');
+    final e = KmDosya.json({'id': '2', 'ad': 'tonaj.xlsx', 'tur': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'klasor': 'K', 'durum': 'islenmedi'});
+    expect(e.dahilEdilebilir && e.okunabilir, isTrue);
+    final t = KmDosya.json({'id': '3', 'ad': 'SPERMA TEKLİF.xlsx', 'tur': 'application/vnd.ms-excel', 'klasor': 'K', 'durum': 'islenmedi'});
+    expect(t.okunabilir, isFalse);
   });
 }

@@ -128,8 +128,16 @@ function kmTaraDevam_() { kmTara_(false); }
 // OTOMATİK DAHİL ETME: dizindeki işlenmemiş, okunup kullanılmayan ve güncellenmiş bütün dosyalar (en yeniden eskiye).
 // Uygulamanın kendi dosyaları, kopyalar, zaten kullanılanlar ve KVKK dosyaları hariç. Süre dolarsa kaldığı yerden sürer.
 var KM_OKUNABILIR_ = /spreadsheet|ms-excel|csv|pdf|image\/|document|msword|wordprocessing|presentation|text\/plain|rtf/;
-/** Okunabilen tür mü (HEIC / HEIF görseller Drive yazı tanımasında desteklenmez). */
-function kmOkunabilir_(tur) { return KM_OKUNABILIR_.test(String(tur)) && !/heic|heif/i.test(String(tur)) && !/google-apps\.(shortcut|form|folder)/.test(String(tur)); }
+/** Kapsam (kurum kararı 01.12.2026): yalnızca Excel, E-Tablo ve CSV işlenir; PDF, fotoğraf ve belgeler ile
+ *  teklif / sipariş dosyaları sisteme alınmaz. */
+var KM_TABLO_TUR_ = /google-apps\.spreadsheet|spreadsheetml|ms-excel|text\/csv/;
+var KM_HARIC_AD_ = /teklif|sipariş|siparis|proforma/i;
+function kmKapsamda_(d) { return KM_TABLO_TUR_.test(String(d.tur)) && !KM_HARIC_AD_.test(String(d.ad)); }
+function kmKapsamNedeni_(d) {
+  if (KM_HARIC_AD_.test(String(d.ad))) return 'Teklif / sipariş dosyası; sisteme alınmaz';
+  return 'Yalnızca Excel ve E-Tablolar işlenir (PDF, fotoğraf ve belgeler kapsam dışı)';
+}
+function kmOkunabilir_(tur) { return KM_TABLO_TUR_.test(String(tur)); }
 var KM_HATA_DOSYA_ = 'kaynak_merkezi_hata.json';
 var KM_HARIC_DOSYA_ = 'kaynak_merkezi_haric.json';  // sistemden çıkarılan dosyalar: otomatik olarak yeniden alınmaz
 function kmOtoKur_(dakika) {
@@ -144,7 +152,7 @@ function kmOtoDahil_() {
   var l = (v.dosyalar || []).filter(function (d) {
     var izinHatasi = d.durum === 'okunamadi' && /izin|permission|yetki|scope/i.test(d.hata || '');
     if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 && !izinHatasi) return false;
-    if (!kmOkunabilir_(d.tur)) return false;
+    if (!kmKapsamda_(d)) return false;
     var h = hatalar[d.id];
     // Aynı sürümde hata verdiyse yeniden denenmez; izin hataları (izin verildikten sonra) yeniden denenir.
     return !(h && h.guncelleme === d.guncelleme && !/izin|permission|yetki|scope/i.test(h.hata));
@@ -204,6 +212,17 @@ function kmListe_() {
     });
   });
   var dahil = kmJsonOku_(KM_DAHIL_DOSYA_, {}), haric = kmJsonOku_(KM_HARIC_DOSYA_, {});
+  // Kapsam dışına çıkan ve daha önce alınmış dosyalar (PDF, fotoğraf, belge, teklif / sipariş) sistemden kaldırılır.
+  var temizle = dizin.dosyalar.filter(function (d) { return dahil[d.id] && !kmKapsamda_(d); });
+  if (temizle.length) {
+    var kl = kmIcerikKlasoru_();
+    temizle.forEach(function (d) {
+      var it = kl.getFilesByName('km_' + d.id + '.json');
+      while (it.hasNext()) it.next().setTrashed(true);
+      delete dahil[d.id];
+    });
+    kmJsonYaz_(KM_DAHIL_DOSYA_, dahil);
+  }
   // Kodun doğrudan okuduğu dosyalar (kimlik ya da ad kuralı): envanterin güncelliğinden bağımsız "kullanılıyor".
   var kurallar = kaynakKullanim_();
   function kuralYeri(d) {
@@ -223,6 +242,9 @@ function kmListe_() {
     var yer = kuralYeri(d), anahtar = d.klasor + '|' + d.ad + '|' + d.boyut, ikinci = !!ayni[anahtar];
     ayni[anahtar] = true;
     if (KM_KVKK_DOSYA_.test(d.ad)) { o.durum = 'kvkk'; }
+    else if (!kmKapsamda_(d) && !yer && !(x && x.kullanim.length) && !kmUygulamaDosyasi_(d) && d.tur !== 'application/vnd.google-apps.shortcut') {
+      o.durum = 'kapsamdisi'; o.kullanim = kmKapsamNedeni_(d);
+    }
     else if (ikinci) { o.durum = 'kopya'; o.kullanim = 'Aynı klasörde aynı ad ve boyutta ikinci dosya (mükerrer); yalnızca ilki işlenir'; }
     else if (d.tur === 'application/vnd.google-apps.shortcut') {
       o.durum = 'kopya'; o.kullanim = 'Kısayol: asıl dosyayı gösterir, uygulama asıl dosyayı okuyor';
@@ -332,6 +354,7 @@ function kmDahilEtIc_(id) {
   var f;
   try { f = DriveApp.getFileById(String(id)); } catch (e) { return { ok: false, hata: 'Dosya bulunamadı ya da erişim yok.' }; }
   if (KM_KVKK_DOSYA_.test(f.getName())) return { ok: false, hata: 'Bu dosya kişisel veri içerdiği için (KVKK) sisteme dahil edilemez.' };
+  if (!kmKapsamda_({ ad: f.getName(), tur: f.getMimeType() })) return { ok: false, hata: kmKapsamNedeni_({ ad: f.getName(), tur: f.getMimeType() }) };
   var mt = f.getMimeType(), o = { id: f.getId(), ad: f.getName(), tur: mt, tarih: new Date().toISOString(),
     guncelleme: Utilities.formatDate(f.getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss") };
   try {
