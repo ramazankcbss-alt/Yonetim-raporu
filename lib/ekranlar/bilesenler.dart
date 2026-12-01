@@ -566,6 +566,16 @@ class BilgiKutusu extends StatelessWidget {
 }
 
 /// Veri alınamadığında gösterilen hata gövdesi (tekrar dene butonlu).
+/// Hata metnini kullanıcıya uygun hale getirir: sunucu adresi ve erişim anahtarı ekranda gösterilmez,
+/// bağlantı kopmaları anlaşılır cümleye çevrilir.
+String hataMetni(String m) {
+  var t = m.replaceAll(RegExp(r',?\s*uri=\S+'), '').replaceAll(RegExp(r'anahtar=[0-9a-fA-F]+'), 'anahtar=…').trim();
+  if (RegExp(r'connection abort|Connection closed|SocketException|Failed host lookup|timed? ?out|ClientException', caseSensitive: false).hasMatch(t)) {
+    t = 'Sunucuyla bağlantı koptu (internet bağlantısı ya da uzun süren işlem). Tekrar deneyin; işlem sunucuda sürüyorsa sonuç hazır olduğunda gelir.';
+  }
+  return t;
+}
+
 class HataGovde extends StatelessWidget {
   const HataGovde({super.key, required this.mesaj, required this.yenile});
 
@@ -579,7 +589,7 @@ class HataGovde extends StatelessWidget {
           const SizedBox(height: 32),
           const Icon(Icons.cloud_off_outlined, size: 48, color: Renk.soluk),
           const SizedBox(height: 12),
-          Text(mesaj,
+          Text(hataMetni(mesaj),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 14.5, color: Renk.yazi)),
           const SizedBox(height: 16),
