@@ -20,7 +20,14 @@ class KmDosya {
   final int boyut;
 
   /// Sisteme dahil edilebilir mi (işlenmemiş ya da kaynak envanterinde olup kullanılmayan).
-  bool get dahilEdilebilir => durum == 'islenmedi' || durum == 'envanterde' || durum == 'guncellenmis' || durum == 'okunamadi';
+  bool get dahilEdilebilir =>
+      durum == 'islenmedi' || durum == 'envanterde' || durum == 'guncellenmis' || durum == 'okunamadi' || durum == 'haric';
+
+  /// Bugün sisteme alındı mı.
+  bool get bugunAlindi {
+    final t = dahilTarih?.toLocal(), n = DateTime.now();
+    return (durum == 'dahil' || durum == 'guncellenmis') && t != null && t.year == n.year && t.month == n.month && t.day == n.day;
+  }
   bool get okunabilir =>
       RegExp(r'spreadsheet|ms-excel|csv|pdf|image/|document|msword|wordprocessing|presentation|text/plain|rtf').hasMatch(tur) &&
       !RegExp(r'heic|heif|google-apps\.(shortcut|form|folder)', caseSensitive: false).hasMatch(tur);
@@ -60,6 +67,7 @@ const kmDurumAdlari = {
   'envanterde': 'Okunuyor, kullanılmıyor',
   'okunamadi': 'Okunamadı',
   'desteklenmiyor': 'Desteklenmeyen tür',
+  'haric': 'Sistemden çıkarıldı',
   'islenmedi': 'İşlenmedi',
   'kopya': 'Kopya / kısayol (asıl dosya okunuyor)',
   'uretilen': 'Uygulamanın dosyası',
