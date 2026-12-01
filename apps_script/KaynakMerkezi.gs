@@ -84,11 +84,14 @@ function kmTara_(yeniden) {
   var dizin = token ? kmJsonOku_(KM_DIZIN_DOSYA_ + '.yarim', null) : null;
   if (!dizin) { dizin = { olusturma: new Date().toISOString(), tamam: false, dosyalar: [] }; token = null; }
   var it = token ? DriveApp.continueFileIterator(token) : DriveApp.searchFiles('trashed = false and mimeType != "application/vnd.google-apps.folder"');
-  var onbellek = {}, bitmedi = false;
+  var onbellek = {}, bitmedi = false, gorulen = {};
+  dizin.dosyalar.forEach(function (d) { gorulen[d.id] = true; });
   while (it.hasNext()) {
     if (Date.now() - bas > 240000) { bitmedi = true; break; }
     var f;
     try { f = it.next(); } catch (e) { continue; }
+    if (gorulen[f.getId()]) continue;  // aynı dosya iki kez yazılmaz
+    gorulen[f.getId()] = true;
     try {
       var k = kmKlasorYolu_(f, onbellek);
       if (k.idler.indexOf(UYGULAMA_VERI_KLASOR_) >= 0) continue;  // uygulamanın kendi dosyaları
@@ -125,6 +128,8 @@ function kmTaraDevam_() { kmTara_(false); }
 // OTOMATİK DAHİL ETME: dizindeki işlenmemiş, okunup kullanılmayan ve güncellenmiş bütün dosyalar (en yeniden eskiye).
 // Uygulamanın kendi dosyaları, kopyalar, zaten kullanılanlar ve KVKK dosyaları hariç. Süre dolarsa kaldığı yerden sürer.
 var KM_OKUNABILIR_ = /spreadsheet|ms-excel|csv|pdf|image\/|document|msword|wordprocessing|presentation|text\/plain|rtf/;
+/** Okunabilen tür mü (HEIC / HEIF görseller Drive yazı tanımasında desteklenmez). */
+function kmOkunabilir_(tur) { return KM_OKUNABILIR_.test(String(tur)) && !/heic|heif/i.test(String(tur)) && !/google-apps\.(shortcut|form|folder)/.test(String(tur)); }
 var KM_HATA_DOSYA_ = 'kaynak_merkezi_hata.json';
 function kmOtoKur_(dakika) {
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmOtoDahil_'; })
@@ -136,7 +141,9 @@ function kmOtoDahil_() {
   if (pr.getProperty('KM_OTO') === '0') return;
   var bas = Date.now(), v = kmListe_(), hatalar = kmJsonOku_(KM_HATA_DOSYA_, {});
   var l = (v.dosyalar || []).filter(function (d) {
-    if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 || !KM_OKUNABILIR_.test(d.tur)) return false;
+    var izinHatasi = d.durum === 'okunamadi' && /izin|permission|yetki|scope/i.test(d.hata || '');
+    if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 && !izinHatasi) return false;
+    if (!kmOkunabilir_(d.tur)) return false;
     var h = hatalar[d.id];
     // Aynı sürümde hata verdiyse yeniden denenmez; izin hataları (izin verildikten sonra) yeniden denenir.
     return !(h && h.guncelleme === d.guncelleme && !/izin|permission|yetki|scope/i.test(h.hata));
@@ -149,7 +156,7 @@ function kmOtoDahil_() {
     if (r.ok) { alinan++; delete hatalar[l[i].id]; }
     else { hatali++; hatalar[l[i].id] = { guncelleme: l[i].guncelleme, hata: String(r.hata || '').slice(0, 300) }; }
   }
-  kmJsonYaz_(KM_HATA_DOSYA_, hatalar);
+  // Hata kayıtları kmDahilEt_ içinde dosya dosya yazılır.
   var onceki = {};
   try { onceki = JSON.parse(pr.getProperty('KM_OTO_SON') || '{}'); } catch (e) {}
   var devam = kalan > 0 && onceki.devam ? onceki : { alinan: 0, hatali: 0 };
@@ -206,13 +213,16 @@ function kmListe_() {
     return '';
   }
   // Aynı klasörde aynı adlı Excel varsa E-Tablo bir kopyadır (uygulama asıl Excel'i okur).
-  var excel = {};
+  var excel = {}, tekil = {}, ayni = {};
+  dizin.dosyalar = dizin.dosyalar.filter(function (d) { if (tekil[d.id]) return false; tekil[d.id] = true; return true; });
   dizin.dosyalar.forEach(function (d) { if (/\.(xlsx|xlsm|xls)$/i.test(d.ad)) excel[d.klasor + '|' + d.ad.replace(/\.(xlsx|xlsm|xls)$/i, '').trim()] = true; });
   var l = dizin.dosyalar.map(function (d) {
     var o = { id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, konu: kmKonu_(d.ad, d.klasor) };
     var x = kul[d.id], dh = dahil[d.id];
-    var yer = kuralYeri(d);
+    var yer = kuralYeri(d), anahtar = d.klasor + '|' + d.ad + '|' + d.boyut, ikinci = !!ayni[anahtar];
+    ayni[anahtar] = true;
     if (KM_KVKK_DOSYA_.test(d.ad)) { o.durum = 'kvkk'; }
+    else if (ikinci) { o.durum = 'kopya'; o.kullanim = 'Aynı klasörde aynı ad ve boyutta ikinci dosya (mükerrer); yalnızca ilki işlenir'; }
     else if (d.tur === 'application/vnd.google-apps.shortcut') {
       o.durum = 'kopya'; o.kullanim = 'Kısayol: asıl dosyayı gösterir, uygulama asıl dosyayı okuyor';
     }
@@ -229,7 +239,10 @@ function kmListe_() {
       o.dahilTarih = dh.tarih; o.konu = dh.konu || o.konu;
     } else if (x) { o.durum = 'envanterde'; o.kaynak = x.kaynak; }
     else o.durum = 'islenmedi';
-    if (hatalar[d.id] && hatalar[d.id].guncelleme === d.guncelleme && o.durum !== 'dahil') o.hata = hatalar[d.id].hata;
+    if (o.durum === 'islenmedi' || o.durum === 'envanterde' || o.durum === 'guncellenmis') {
+      if (!kmOkunabilir_(d.tur)) o.durum = 'desteklenmiyor';
+      else if (hatalar[d.id] && hatalar[d.id].guncelleme === d.guncelleme) { o.durum = 'okunamadi'; o.hata = hatalar[d.id].hata; }
+    }
     return o;
   });
   return { ok: true, hazir: true, taraniyor: yarim, oto: oto, olusturma: dizin.bitis || dizin.olusturma, dosyalar: l };
@@ -296,6 +309,18 @@ function kmMetinOku_(f) {
 }
 
 function kmDahilEt_(id) {
+  var r = kmDahilEtIc_(id), hatalar = kmJsonOku_(KM_HATA_DOSYA_, {});
+  if (r.ok) { if (hatalar[id]) { delete hatalar[id]; kmJsonYaz_(KM_HATA_DOSYA_, hatalar); } }
+  else {
+    try {
+      hatalar[id] = { guncelleme: Utilities.formatDate(DriveApp.getFileById(String(id)).getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss"),
+        hata: String(r.hata || '').slice(0, 300) };
+      kmJsonYaz_(KM_HATA_DOSYA_, hatalar);
+    } catch (e) {}
+  }
+  return r;
+}
+function kmDahilEtIc_(id) {
   var f;
   try { f = DriveApp.getFileById(String(id)); } catch (e) { return { ok: false, hata: 'Dosya bulunamadı ya da erişim yok.' }; }
   if (KM_KVKK_DOSYA_.test(f.getName())) return { ok: false, hata: 'Bu dosya kişisel veri içerdiği için (KVKK) sisteme dahil edilemez.' };
