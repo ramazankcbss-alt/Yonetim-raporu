@@ -230,7 +230,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 4,
+        length: 5,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Yönetici Gelişimi'),
@@ -238,6 +238,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
             bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
               Tab(text: 'Durum'),
               Tab(text: 'Yönlendirme'),
+              Tab(text: 'Kurumsal'),
               Tab(text: 'Öz eleştiri'),
               Tab(text: 'Kayıtlar'),
             ]),
@@ -254,6 +255,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
               return TabBarView(children: [
                 _Durum(d, anketKur: _anketKur, rutin: _rutin, gorevEkle: _gorevEkle),
                 _Yonlendirme(d),
+                _Kurumsal(d, ekle: () => _ekle('Kurumsal gelişme')),
                 _OzElestiri(d, ekle: () => _ekle('Öz eleştiri')),
                 _Kayitlar(ozel.gelisim, onTap: _guncelle),
               ]);
@@ -373,6 +375,11 @@ class _Durum extends StatelessWidget {
               ),
           ]),
         ),
+        const SizedBox(height: 4),
+        const Text('Kurumsal konum', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const Text('Kurumsal gelişmeler sekmesindeki kayıtlarınızdan ölçülür (son 90 gün).', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        const SizedBox(height: 6),
+        for (final x in d.kurumsal) _BoyutKart(x),
         const SizedBox(height: 4),
         const Text('Liderlik boyutları', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
         const SizedBox(height: 6),
@@ -514,6 +521,85 @@ class _OzElestiri extends StatelessWidget {
       ]);
 }
 
+class _Kurumsal extends StatelessWidget {
+  const _Kurumsal(this.d, {required this.ekle});
+  final GelisimDegerlendirme d;
+  final VoidCallback ekle;
+
+  String _t(DateTime x) => '${x.day.toString().padLeft(2, '0')}.${x.month.toString().padLeft(2, '0')}.${x.year}';
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
+        GrupKarti(
+          baslik: 'Kurumsal gelişmeler',
+          ikon: Icons.account_tree_outlined,
+          palet: GrupPaleti.mor,
+          ogeler: [MenuIkonu('Gelişme yaz', Icons.edit_note, const Color(0xFF534AB7), ekle)],
+        ),
+        _Kart(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Davranış ilkeleri', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 6),
+            for (final i in kurumsalIlkeler)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.check_circle_outline, size: 17, color: Renk.anaKoyu),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(i, style: const TextStyle(fontSize: 13, height: 1.35))),
+                ]),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 4),
+        const Text('Konu türlerine göre (son 90 gün)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const SizedBox(height: 6),
+        for (final k in d.kurumsalKonular.where((k) => k.olumlu + k.olumsuz + k.notr > 0))
+          _Kart(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(k.konu, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5))),
+                Text('Olumlu ${k.olumlu} · Nötr ${k.notr} · Olumsuz ${k.olumsuz}', style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+              ]),
+              const SizedBox(height: 4),
+              Text(k.oneri, style: const TextStyle(fontSize: 13, height: 1.35, color: Renk.anaKoyu)),
+            ]),
+          ),
+        if (d.kurumsalKonular.every((k) => k.olumlu + k.olumsuz + k.notr == 0))
+          const Text('Henüz kayıt yok. Yaşanan önemli bir gelişmeyi "Gelişme yaz" ile rol düzeyinde kaydedin.', style: TextStyle(color: Renk.soluk)),
+        const SizedBox(height: 4),
+        if (d.kurumsalKayitlar.isNotEmpty) ...[
+          const Text('Son gelişmeler', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          const SizedBox(height: 6),
+          for (final k in d.kurumsalKayitlar)
+            _Kart(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(k.konu, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                  Text(k.alan('Etki'),
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: k.alan('Etki') == 'Olumlu' ? Renk.yesil : k.alan('Etki') == 'Olumsuz' ? Renk.kirmizi : Renk.soluk)),
+                ]),
+                Text('${_t(k.tarih!)} · ${k.alan('Taraf')} · ${k.alan('Konu')}', style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+                if (k.aciklama.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(k.aciklama, style: const TextStyle(fontSize: 13))),
+                if (k.sonuc.isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text('Kararım: ${k.sonuc}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Öneri: ${kurumsalOneri(k.alan('Taraf'), k.alan('Konu'))}', style: const TextStyle(fontSize: 12.5, height: 1.35, color: Color(0xFF3C3489))),
+                ),
+              ]),
+            ),
+        ],
+        const SizedBox(height: 6),
+        const Text(
+            'KVKK: Kayıtlar rol düzeyinde tutulur. Kişi adı, kişilerin görüşleri, aile ya da siyasi bağlantıları yazılmaz; yalnızca olay ve sizin kararınız.',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+      ]);
+}
+
 class _Kayitlar extends StatelessWidget {
   const _Kayitlar(this.l, {required this.onTap});
   final List<GelisimKaydi> l;
@@ -568,7 +654,10 @@ class _KayitFormuState extends State<_KayitFormu> {
   bool _gonderiliyor = false;
   String? _hata;
   String _kaynak = 'Üst yönetim', _yon = 'Geliştirilecek';
-  final Map<String, int> _puan = {for (final a in boyutlar) a: 3};
+  final Map<String, int> _puan = {for (final a in [...boyutlar, ...kurumsalBoyutlar]) a: 3};
+  bool get _kg => _tur == 'Kurumsal gelişme';
+  String _kTaraf = kurumsalTaraflar.first, _kKonu = kurumsalKonular.first, _kEtki = 'Nötr';
+  final _karar = TextEditingController();
   String _grup = ozElestiriGruplari.first, _alan = davranisAlanlari.first, _oeYon = 'Geliştirilecek';
 
   bool get _oz => _tur == 'Öz değerlendirme';
@@ -599,6 +688,7 @@ class _KayitFormuState extends State<_KayitFormu> {
     if (_tk && _konu.text.trim().isEmpty) _konu.text = '$_tarla · ${_parseller.isEmpty ? 'genel kontrol' : '${_parseller.length} parsel'}';
     if (_uz && _konu.text.trim().isEmpty) _konu.text = '$_uzman${_gosterge.isEmpty ? '' : ' · $_gosterge'}';
     if (_pd && _konu.text.trim().isEmpty) _konu.text = _paydas;
+    if (_kg && _konu.text.trim().isEmpty) _konu.text = '$_kKonu · $_kTaraf';
     if (_konu.text.trim().isEmpty) {
       setState(() => _hata = 'Konuyu yazın.');
       return;
@@ -613,6 +703,7 @@ class _KayitFormuState extends State<_KayitFormu> {
         konu: _konu.text.trim(),
         aciklama: _aciklama.text.trim(),
         takip: _takip == null ? '' : _tarihMetin(_takip!),
+        sonuc: _kg ? _karar.text.trim() : '',
         durum: _gb ? (_yon == 'Olumlu' ? 'Tamamlandı' : 'Açık') : (_etkilesim ? 'Tamamlandı' : 'Açık'),
         etiket: _oz
             ? [for (final e in _puan.entries) '${e.key}=${e.value}'].join('; ')
@@ -626,6 +717,8 @@ class _KayitFormuState extends State<_KayitFormu> {
                             ? 'Uzman=$_uzman; Gösterge=$_gosterge'
                             : _pd
                                 ? 'Paydaş=$_paydas'
+                                : _kg
+                                ? 'Taraf=$_kTaraf; Konu=$_kKonu; Etki=$_kEtki'
                                 : (_gb ? '$_kaynak · $_yon' : ''),
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -757,6 +850,36 @@ class _KayitFormuState extends State<_KayitFormu> {
               ),
               const SizedBox(height: 10),
             ],
+            if (_kg) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _kTaraf,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Taraf (rol)', border: OutlineInputBorder()),
+                items: [for (final t in kurumsalTaraflar) DropdownMenuItem(value: t, child: Text(t))],
+                onChanged: (v) => setState(() => _kTaraf = v ?? _kTaraf),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _kKonu,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Konu türü', border: OutlineInputBorder()),
+                items: [for (final t in kurumsalKonular) DropdownMenuItem(value: t, child: Text(t))],
+                onChanged: (v) => setState(() => _kKonu = v ?? _kKonu),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<String>(
+                segments: [for (final e in kurumsalEtkiler) ButtonSegment(value: e, label: Text(e))],
+                selected: {_kEtki},
+                onSelectionChanged: (v) => setState(() => _kEtki = v.first),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFFEEEDFE), borderRadius: BorderRadius.circular(14)),
+                child: Text('Öneri: ${kurumsalOneri(_kTaraf, _kKonu)}', style: const TextStyle(fontSize: 12.5, height: 1.35, color: Color(0xFF3C3489))),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (_oe) ...[
               DropdownButtonFormField<String>(
                 initialValue: _grup,
@@ -785,7 +908,7 @@ class _KayitFormuState extends State<_KayitFormu> {
             ],
             if (_oz) ...[
               const Text('Her alanda kendinize 1 (zayıf) – 5 (güçlü) arası puan verin.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
-              for (final a in boyutlar)
+              for (final a in [...boyutlar, ...kurumsalBoyutlar])
                 Row(children: [
                   Expanded(child: Text(a, style: const TextStyle(fontSize: 13))),
                   for (var p = 1; p <= 5; p++)
@@ -814,7 +937,9 @@ class _KayitFormuState extends State<_KayitFormu> {
               minLines: 2,
               maxLines: 5,
               decoration: InputDecoration(
-                  labelText: _oz
+                  labelText: _kg
+                      ? 'Ne oldu (kısa özet, kişi adı olmadan)'
+                      : _oz
                       ? 'Notunuz (isteğe bağlı)'
                       : _oe
                           ? 'Kendi davranışınız: ne yaptınız, bundan sonra ne yapacaksınız'
@@ -826,6 +951,15 @@ class _KayitFormuState extends State<_KayitFormu> {
                   border: const OutlineInputBorder()),
             ),
             const SizedBox(height: 10),
+            if (_kg) ...[
+              TextField(
+                controller: _karar,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Tutumum ve kararım', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (!_etkilesim)
               OutlinedButton.icon(
                 icon: const Icon(Icons.event_outlined),
@@ -840,7 +974,9 @@ class _KayitFormuState extends State<_KayitFormu> {
               ),
             const SizedBox(height: 6),
             Text(
-                _oe
+                _kg
+                    ? 'KVKK: kişi adı, kişilerin görüşleri, aile ya da siyasi bağlantıları yazılmaz; yalnızca rol, olay ve sizin kararınız.'
+                    : _oe
                     ? 'KVKK: kişi adı yazmayın ve karşı tarafı değerlendirmeyin; yalnızca kendi davranışınızı yazın.'
                     : _uz || _pd
                     ? 'KVKK: görüşülen kişinin adını ve iletişim bilgisini yazmayın; yalnızca uzmanlık alanını ve konuyu yazın.'

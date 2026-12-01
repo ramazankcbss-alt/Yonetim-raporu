@@ -135,4 +135,25 @@ void main() {
     expect(aslim.tamam, isFalse);
     expect(aslim.etiket, 'Çiftlik=Aslım; Bölüm=Hayvancılık');
   });
+
+  test('kurumsal gelişmeler: rol düzeyinde boyut ve öneri', () {
+    GelisimKaydi g(int gun, String taraf, String konu, String etki) => GelisimKaydi(
+        tarih: DateTime(2030, 6, gun), tur: 'Kurumsal gelişme', konu: '$konu · $taraf', durum: 'Tamamlandı', sonuc: 'Karar', etiket: 'Taraf=$taraf; Konu=$konu; Etki=$etki');
+    final kayitlar = [
+      g(2, 'Üst yönetim', 'Bilgi akışı', 'Olumsuz'),
+      g(5, 'Üst yönetim', 'Güven ve ilişki', 'Olumsuz'),
+      g(9, 'Ekip yöneticileri', 'Uyum ve risk', 'Olumlu'),
+      g(12, 'Ekip yöneticileri', 'Güven ve ilişki', 'Olumlu'),
+      g(15, 'Ekip / personel', 'Güven ve ilişki', 'Olumlu'),
+    ];
+    final d = gelisimDegerlendir(kayitlar: kayitlar, bugun: bugun);
+    Boyut k(String ad) => d.kurumsal.firstWhere((x) => x.ad == ad);
+    expect(d.kurumsal.length, kurumsalBoyutlar.length);
+    expect(k('Üst yönetimle güven').duzey, Duzey.zayif);
+    expect(k('Ekip içinde kabul').duzey, Duzey.guclu);
+    expect(k('Uyum ve risk yönetimi').duzey, Duzey.guclu);
+    expect(k('Birimler arası ilişki').duzey, Duzey.veriYok);
+    expect(d.kurumsalKonular.firstWhere((x) => x.konu == 'Bilgi akışı').oneri, contains('karar beklenen konular'));
+    expect(d.kurumsalKayitlar.first.alan('Taraf'), 'Ekip / personel');
+  });
 }
