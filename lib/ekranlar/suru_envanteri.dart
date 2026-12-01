@@ -20,10 +20,9 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
   String? _ciftlik;
   final Map<String, int> _dokum = {};
 
-  Future<SuruEnvanteri> _yukle({bool yeniden = false}) async =>
-      SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri(yeniden: yeniden));
+  Future<SuruEnvanteri> _yukle({String mod = 'hizli'}) async => SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri(mod: mod));
 
-  void _yenile({bool yeniden = false}) => setState(() => _f = _yukle(yeniden: yeniden));
+  void _yenile({String mod = 'tara'}) => setState(() => _f = _yukle(mod: mod));
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +30,7 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
       appBar: AppBar(title: const Text('Sürü Envanteri'), actions: [
         IconButton(tooltip: 'Yenile', icon: const Icon(Icons.refresh), onPressed: _yenile),
         PopupMenuButton<String>(
-          onSelected: (_) => _yenile(yeniden: true),
+          onSelected: (_) => _yenile(mod: 'yeniden'),
           itemBuilder: (_) => const [PopupMenuItem(value: 'y', child: Text('Bütün dökümleri yeniden hesapla'))],
         ),
       ]),

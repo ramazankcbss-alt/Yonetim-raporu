@@ -39,7 +39,9 @@ void main() {
       'hatalar': [],
     });
     expect(r.ciftlikler, ['Şekersüt', 'Pan-Gev']);
-    final a = r.ciftlik('Şekersüt').first;
+    final o = r.ciftlik('Şekersüt').first;
+    final a = o.detay!;
+    expect(o.gunlukTl, 7980);
     expect(a.ay, 11);
     expect(a.gunlukTl, 7980);
     expect(a.aylikTl, 7980 * 30);
@@ -51,5 +53,20 @@ void main() {
     expect(k.first.rasyon, 2090 * 30);
     final h = hammaddeMutabakati(a, muhasebeYemi(muh, 'Şekersüt', 2026, 11));
     expect(h.firstWhere((x) => x.$1 == 'MISIR SILAJ').$3, 50000);
+  });
+  test('hafif özet (ayrıntısız) ile fiyat karşılaştırması', () {
+    final r = Rasyonlar.json({
+      'zaman': '02.12.2026 05:00',
+      'aylar': [
+        {'ad': 'a', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 11, 'hayvan': 100, 'gunlukKg': 2000, 'gunlukTl': 5000, 'fiyatlar': {'arpa': ['ARPA', 15.4]}},
+        {'ad': 'b', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 11, 'hayvan': 200, 'gunlukKg': 4000, 'gunlukTl': 9000, 'fiyatlar': {'arpa': ['ARPA', 2]}},
+      ],
+    });
+    final o = r.ciftlik('Şekersüt').single;
+    expect(o.detay, isNull);
+    expect(o.basGunlukTl, 45);
+    expect(o.aylikTl, 9000 * 30);
+    expect(r.zaman, '02.12.2026 05:00');
+    expect(fiyatTutarsizliklari(r).single, contains('Pan-Gev 15,40 TL'));
   });
 }

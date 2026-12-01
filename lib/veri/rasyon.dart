@@ -118,17 +118,57 @@ class RsAy {
   }
 }
 
+/// Liste için ay özeti (ayrıntı seçilince ayrıca yüklenir). Eski sunucu tam ayı gönderirse [detay] doludur.
+class RsOzet {
+  RsOzet.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        ciftlik = '${j['ciftlik'] ?? ''}',
+        yil = _n(j['yil']).toInt(),
+        ay = _n(j['ay']).toInt(),
+        detay = j['gruplar'] is List ? RsAy.json(j) : null,
+        _hayvan = _n(j['hayvan']),
+        _gunlukKg = _n(j['gunlukKg']),
+        _gunlukTl = _n(j['gunlukTl']),
+        grupSayisi = _n(j['grupSayisi']).toInt(),
+        fiyatlar = {
+          if (j['fiyatlar'] is Map)
+            for (final e in (j['fiyatlar'] as Map).entries)
+              if (e.value is List && (e.value as List).length >= 2) '${e.key}': ('${(e.value as List)[0]}'.trim(), _n((e.value as List)[1])),
+        };
+  final String ad, ciftlik;
+  final int yil, ay, grupSayisi;
+  final RsAy? detay;
+  final double _hayvan, _gunlukKg, _gunlukTl;
+
+  /// Hammadde anahtarı → (görünen ad, birim fiyat).
+  final Map<String, (String, double)> fiyatlar;
+
+  String get donem => '${rsAyAdlari[(ay - 1).clamp(0, 11)]} $yil';
+  int get gunSayisi => DateTime(yil, ay + 1, 0).day;
+  double get hayvan => detay?.hayvan ?? _hayvan;
+  double get gunlukKg => detay?.gunlukKg ?? _gunlukKg;
+  double get gunlukTl => detay?.gunlukTl ?? _gunlukTl;
+  double get aylikTl => gunlukTl * gunSayisi;
+  double? get basGunlukTl => hayvan == 0 ? null : gunlukTl / hayvan;
+  Map<String, (String, double)> get birimFiyatlar =>
+      detay == null ? fiyatlar : {for (final e in detay!.hammaddeler.entries) if (e.value.$4 > 0) e.key: (e.value.$1, e.value.$4)};
+}
+
 class Rasyonlar {
-  Rasyonlar({required this.aylar, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi});
+  Rasyonlar({required this.aylar, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = ''});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
-        aylar: [for (final x in (j['aylar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsAy.json(x)],
+        zaman: '${j['zaman'] ?? ''}',
+        aylar: [for (final x in (j['aylar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsOzet.json(x)],
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
         dosyaSayisi: _n(j['dosyaSayisi']).toInt(),
       );
-  final List<RsAy> aylar;
+  final List<RsOzet> aylar;
   final List<String> hatalar;
+
+  /// Özetin hazırlandığı zaman (gg.aa.yyyy ss:dd).
+  final String zaman;
 
   /// Aylık rasyon dosyası olarak tanınmayan dosyalar: (ad, neden).
   final List<(String, String)> atlanan;
@@ -143,7 +183,7 @@ class Rasyonlar {
   }
 
   /// Çiftliğin ayları, en yeni önce.
-  List<RsAy> ciftlik(String c) =>
+  List<RsOzet> ciftlik(String c) =>
       aylar.where((a) => a.ciftlik == c).toList()..sort((a, b) => (b.yil * 12 + b.ay).compareTo(a.yil * 12 + a.ay));
 }
 
@@ -217,8 +257,8 @@ List<String> fiyatTutarsizliklari(Rasyonlar r) {
     if (aylar.length < 2) continue;
     final f = <String, List<(String, double, String)>>{};
     for (final a in aylar) {
-      a.hammaddeler.forEach((k, v) {
-        if (v.$4 > 0) f.putIfAbsent(k, () => []).add((a.ciftlik, v.$4, v.$1));
+      a.birimFiyatlar.forEach((k, v) {
+        if (v.$2 > 0) f.putIfAbsent(k, () => []).add((a.ciftlik, v.$2, v.$1));
       });
     }
     f.forEach((k, v) {

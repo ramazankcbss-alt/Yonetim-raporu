@@ -387,10 +387,15 @@ class VeriDeposu extends ChangeNotifier {
   Future<Map<String, dynamic>> kaynakEnvanteri() => _islem('kaynakEnvanteri', const {});
 
   /// Rasyon ve Yem Tüketimi: aylık rasyon dosyalarının grup bazında özeti.
-  Future<Map<String, dynamic>> rasyon({bool yeniden = false}) => _islem('rasyon', {'yeniden': yeniden ? '1' : '0'});
+  /// [mod]: hizli (her sabah hazırlanan sonuç), tara (yeni / değişen dosyalar), yeniden (bütün dosyalar baştan).
+  Future<Map<String, dynamic>> rasyon({String mod = 'hizli'}) => _islem('rasyon', {'mod': mod});
+
+  /// Seçilen çiftlik ve ayın grup / hammadde ayrıntısı.
+  Future<Map<String, dynamic>> rasyonAy(String ciftlik, int yil, int ay) =>
+      _islem('rasyonAy', {'ciftlik': ciftlik, 'yil': '$yil', 'ay': '$ay'});
 
   /// Sürü Envanteri: SAP hayvan envanteri dökümlerinin toplu özeti (küpe ve kişi bilgisi gelmez).
-  Future<Map<String, dynamic>> suruEnvanteri({bool yeniden = false}) => _islem('suruEnvanteri', {'yeniden': yeniden ? '1' : '0'});
+  Future<Map<String, dynamic>> suruEnvanteri({String mod = 'hizli'}) => _islem('suruEnvanteri', {'mod': mod});
 
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});

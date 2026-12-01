@@ -24,7 +24,15 @@ class _RasyonEkranState extends State<RasyonEkran> {
   String? _ciftlik;
   final Map<String, int> _secili = {};
 
-  Future<Rasyonlar> _yukle({bool yeniden = false}) async => Rasyonlar.json(await VeriDeposu.ben.rasyon(yeniden: yeniden));
+  final Map<String, Future<RsAy>> _detaylar = {};
+
+  Future<Rasyonlar> _yukle({String mod = 'hizli'}) async => Rasyonlar.json(await VeriDeposu.ben.rasyon(mod: mod));
+
+  Future<RsAy> _detay(RsOzet o) => _detaylar.putIfAbsent('${o.ciftlik}|${o.yil}|${o.ay}', () async {
+        final j = await VeriDeposu.ben.rasyonAy(o.ciftlik, o.yil, o.ay);
+        if (j['ay'] is! Map<String, dynamic>) throw '${j['hata'] ?? 'Ay ayrıntısı alınamadı.'}';
+        return RsAy.json(j['ay'] as Map<String, dynamic>);
+      });
 
   Future<SuruEnvanteri?> _suruYukle() async {
     try {
@@ -34,15 +42,18 @@ class _RasyonEkranState extends State<RasyonEkran> {
     }
   }
 
-  void _yenile({bool yeniden = false}) => setState(() => _f = _yukle(yeniden: yeniden));
+  void _yenile({String mod = 'tara'}) => setState(() {
+        _detaylar.clear();
+        _f = _yukle(mod: mod);
+      });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Rasyon ve Yem Tüketimi'), actions: [
-        IconButton(tooltip: 'Yenile', icon: const Icon(Icons.refresh), onPressed: _yenile),
+        IconButton(tooltip: 'Yeni ve değişen dosyaları oku', icon: const Icon(Icons.refresh), onPressed: _yenile),
         PopupMenuButton<String>(
-          onSelected: (_) => _yenile(yeniden: true),
+          onSelected: (_) => _yenile(mod: 'yeniden'),
           itemBuilder: (_) => const [PopupMenuItem(value: 'y', child: Text('Bütün dosyaları yeniden oku'))],
         ),
       ]),
@@ -56,7 +67,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 CircularProgressIndicator(),
                 SizedBox(height: 14),
-                Text('Rasyon dosyaları okunuyor. İlk açılışta bütün aylar okunacağı için birkaç dakika sürebilir.',
+                Text('Rasyon özeti yükleniyor. Yeni ya da değişen dosya okunuyorsa birkaç dakika sürebilir.',
                     textAlign: TextAlign.center, style: TextStyle(color: Renk.soluk)),
               ]),
             ));
@@ -73,7 +84,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
           final c = cl.contains(_ciftlik) ? _ciftlik! : cl.first;
           final aylar = r.ciftlik(c);
           final i = (_secili[c] ?? 0).clamp(0, aylar.length - 1);
-          final a = aylar[i];
+          final o = aylar[i];
           return RefreshIndicator(
             onRefresh: () async => _yenile(),
             child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 28), children: [
@@ -97,10 +108,26 @@ class _RasyonEkranState extends State<RasyonEkran> {
                 etiket: (k) => aylar[k].donem,
                 degisti: (k) => setState(() => _secili[c] = k),
               ),
-              ..._ay(a),
+              if (o.detay != null)
+                ..._ayGovde(r, o.detay!)
+              else
+                FutureBuilder<RsAy>(
+                  future: _detay(o),
+                  builder: (context, d) {
+                    if (d.connectionState != ConnectionState.done) {
+                      return const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()));
+                    }
+                    if (d.hasError) return Padding(padding: const EdgeInsets.only(top: 10), child: BilgiKutusu(yazi: '${d.error}', uyari: true));
+                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _ayGovde(r, d.data!));
+                  },
+                ),
               ..._seyir(aylar),
-              ..._karsilastirma(a),
-              ..._kalite(r, a),
+              if (r.zaman.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text('Özet hazırlanma zamanı: ${r.zaman} (her sabah 05:00\'te yenilenir; yeni dosya için ↻)',
+                      style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+                ),
             ]),
           );
         },
@@ -180,7 +207,9 @@ class _RasyonEkranState extends State<RasyonEkran> {
     );
   }
 
-  List<Widget> _seyir(List<RsAy> aylar) {
+  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._karsilastirma(a), ..._kalite(r, a)];
+
+  List<Widget> _seyir(List<RsOzet> aylar) {
     if (aylar.length < 2) return const [];
     return [
       const BolumBasligi('Aylara göre', ikon: Icons.timeline_outlined),
