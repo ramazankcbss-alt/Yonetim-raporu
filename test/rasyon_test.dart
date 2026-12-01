@@ -1,0 +1,55 @@
+// Sentetik veri: gerçek dosya değildir.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/veri/ciftlik_rapor_tam.dart';
+import 'package:yonetim_raporu/veri/rasyon.dart';
+
+Map<String, dynamic> _ay(String c, int ay, double fiyatArpa) => {
+      'ad': 'ornek $c $ay rasyon',
+      'ciftlik': c,
+      'yil': 2026,
+      'ay': ay,
+      'gruplar': [
+        {
+          'ad': 'Sağmal',
+          'hayvan': 100,
+          'yemlenen': 95,
+          'kalemler': [
+            {'ad': 'MISIR SILAJ', 'anahtar': 'mısır silajı', 'miktar': 20, 'gunlukKg': 1900, 'fiyat': 4, 'gunlukTl': 7600, 'basTl': 80},
+            {'ad': 'ARPA', 'anahtar': 'arpa', 'miktar': 2, 'gunlukKg': 190, 'fiyat': fiyatArpa, 'gunlukTl': 190 * fiyatArpa, 'basTl': 2 * fiyatArpa},
+          ],
+          'gunlukKg': 2090,
+          'gunlukTl': 7600 + 190 * fiyatArpa,
+          'basKg': 22,
+          'basTl': 80 + 2 * fiyatArpa,
+        }
+      ],
+    };
+
+void main() {
+  test('hammadde anahtarı farklı yazımları birleştirir', () {
+    expect(rasyonAnahtari('SÜT 19 80 YEMİ '), rasyonAnahtari('SÜT 1980'));
+    expect(rasyonAnahtari('SAP BALYASI'), 'saman');
+    expect(rasyonAnahtari('MISIR SILAJ'), 'mısır silajı');
+    expect(rasyonAnahtari('SODA - TAMPONLAYICI(TURUNCU BEYAZ)'), 'tamponlayıcı');
+  });
+
+  test('aylık tahmin, sıralama, fiyat tutarsızlığı ve muhasebe karşılaştırması', () {
+    final r = Rasyonlar.json({
+      'aylar': [_ay('Pan-Gev', 11, 15.4), _ay('Şekersüt', 11, 2), _ay('Şekersüt', 10, 2)],
+      'hatalar': [],
+    });
+    expect(r.ciftlikler, ['Şekersüt', 'Pan-Gev']);
+    final a = r.ciftlik('Şekersüt').first;
+    expect(a.ay, 11);
+    expect(a.gunlukTl, 7980);
+    expect(a.aylikTl, 7980 * 30);
+    expect(a.basGunlukTl, closeTo(79.8, 0.001));
+    expect(fiyatTutarsizliklari(r).single, contains('Pan-Gev 15,40 TL'));
+    final muh = CiftlikRaporTam(yem: const [CrTuketim(2026, 11, '1613', 'MISIR SİLAJI', 'İNEK', 50000, 200000)]);
+    final k = rasyonKarsilastir(a, muhasebe: muh);
+    expect(k.first.karsi, 50000);
+    expect(k.first.rasyon, 2090 * 30);
+    final h = hammaddeMutabakati(a, muhasebeYemi(muh, 'Şekersüt', 2026, 11));
+    expect(h.firstWhere((x) => x.$1 == 'MISIR SILAJ').$3, 50000);
+  });
+}
