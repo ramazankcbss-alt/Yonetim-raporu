@@ -158,6 +158,27 @@ class EskKasaplikParti {
   double? get fireYuzde => limanKg <= 0 ? null : 100 * (limanKg - netKg) / limanKg;
 }
 
+/// Kasaplık listesinden ay bazında giriş (aracın tartıldığı güne göre).
+class EskGirisAyi {
+  const EskGirisAyi({required this.yil, required this.ay, this.adet = 0, this.netKg = 0, this.arac = 0});
+  final int yil, ay, arac;
+  final double adet, netKg;
+  String get ad => eskAyAdi(yil, ay);
+}
+
+/// Aylık giriş–çıkış özeti: giriş kasaplık listesinden (çiftlik kantarı), çıkış kesim ve ölüm listelerinden.
+/// Karkas kg ve randıman bu dosyalarda yoktur.
+class EskGirisCikis {
+  const EskGirisCikis({required this.yil, required this.ay, this.girisAdet = 0, this.girisKg = 0, this.kesimAdet = 0,
+      this.kesimKg = 0, this.kesimKgAdet = 0, this.olen = 0});
+  final int yil, ay;
+  final double girisAdet, girisKg, kesimAdet, kesimKg, kesimKgAdet, olen;
+  String get ad => eskAyAdi(yil, ay);
+  double? get ortGiris => girisAdet <= 0 ? null : girisKg / girisAdet;
+  double? get ortCikis => kesimKgAdet <= 0 ? null : kesimKg / kesimKgAdet;
+  double get net => girisAdet - kesimAdet - olen;
+}
+
 class EskMiktar {
   const EskMiktar({required this.yil, required this.ay, required this.ad, this.yer = '', required this.kg});
   final int yil, ay;
@@ -182,11 +203,12 @@ class EskGelirAyi {
 }
 
 class EskEk {
-  const EskEk({this.kesim = const [], this.olum = const [], this.kasaplik = const [], this.balya = const [],
+  const EskEk({this.kesim = const [], this.olum = const [], this.kasaplik = const [], this.kasaplikAylik = const [], this.balya = const [],
       this.gubre = const [], this.nakliye = const [], this.gelir = const [], this.hatalar = const []});
   final List<EskKesimAyi> kesim;
   final List<EskOlumAyi> olum;
   final List<EskKasaplikParti> kasaplik;
+  final List<EskGirisAyi> kasaplikAylik;
   final List<EskMiktar> balya, gubre;
   final List<EskNakliyeAyi> nakliye;
   final List<EskGelirAyi> gelir;
@@ -220,6 +242,11 @@ class EskEk {
             EskKasaplikParti(parti: _i(x['parti']), tarih: '${x['tarih'] ?? ''}', adet: n(x['adet']) ?? 0,
                 netKg: n(x['netKg']) ?? 0, limanAdet: n(x['limanAdet']) ?? 0, limanKg: n(x['limanKg']) ?? 0, arac: _i(x['arac'])),
       ]..sort((a, b) => a.parti.compareTo(b.parti)),
+      kasaplikAylik: [
+        for (final x in l('kasaplikAylik'))
+          if (x is Map && _i(x['ay']) >= 1 && _i(x['ay']) <= 12)
+            EskGirisAyi(yil: _i(x['yil']), ay: _i(x['ay']), adet: n(x['adet']) ?? 0, netKg: n(x['netKg']) ?? 0, arac: _i(x['arac'])),
+      ]..sort((a, b) => _sira(a.yil, a.ay).compareTo(_sira(b.yil, b.ay))),
       balya: [
         for (final x in l('balya'))
           if (x is Map && n(x['kg']) != null)
@@ -245,6 +272,46 @@ class EskEk {
     );
   }
 
+  /// Aylık giriş (kasaplık listesi) ve çıkış (kesim, ölüm listeleri); en yeni ay önce.
+  /// Sunucu ay bazında giriş göndermiyorsa partiler ilk tartım tarihinin ayına yazılır.
+  List<EskGirisCikis> girisCikis() {
+    final g = <int, (double, double)>{};
+    if (kasaplikAylik.isNotEmpty) {
+      for (final x in kasaplikAylik) {
+        final o = g[_sira(x.yil, x.ay)];
+        g[_sira(x.yil, x.ay)] = ((o?.$1 ?? 0) + x.adet, (o?.$2 ?? 0) + x.netKg);
+      }
+    } else {
+      for (final p in kasaplik) {
+        final m = RegExp(r'(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(p.tarih);
+        if (m == null) continue;
+        final k = _sira(int.parse(m[3]!), int.parse(m[2]!));
+        final o = g[k];
+        g[k] = ((o?.$1 ?? 0) + p.adet, (o?.$2 ?? 0) + p.netKg);
+      }
+    }
+    final anahtar = <int>{...g.keys, for (final x in kesim) _sira(x.yil, x.ay), for (final x in olum) _sira(x.yil, x.ay)}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    return [
+      for (final k in anahtar)
+        () {
+          final yil = (k - 1) ~/ 12, ay = (k - 1) % 12 + 1;
+          final ks = kesim.where((x) => x.yil == yil && x.ay == ay);
+          final ol = olum.where((x) => x.yil == yil && x.ay == ay);
+          return EskGirisCikis(
+            yil: yil,
+            ay: ay,
+            girisAdet: g[k]?.$1 ?? 0,
+            girisKg: g[k]?.$2 ?? 0,
+            kesimAdet: ks.fold(0.0, (t, x) => t + x.adet),
+            kesimKg: ks.fold(0.0, (t, x) => t + x.kg),
+            kesimKgAdet: ks.fold(0.0, (t, x) => t + x.kgAdet),
+            olen: ol.fold(0.0, (t, x) => t + x.adet),
+          );
+        }(),
+    ];
+  }
+
   /// Ay ("2026-01") → ad → kg.
   static Map<String, Map<String, double>> aylik(List<EskMiktar> l, {bool yereGore = false}) {
     final m = <String, Map<String, double>>{};
@@ -268,6 +335,15 @@ class EskEk {
       for (final x in olum) {
         if (x.yil == a.yil && x.ay == a.ay && (x.adet - a.olen).abs() > tolerans) {
           out.add(EskMutabakat(ay: a.ad, kalem: 'Ölüm (liste – bakım tablosu)', kaynak: x.adet, rapor: a.olen));
+        }
+      }
+    }
+    // Giriş: kasaplık listesi (kantar) ile ESK aylık raporundaki gelen hayvan
+    for (final x in girisCikis()) {
+      for (final r in rapor) {
+        if (r.ay.trim().toLowerCase().startsWith(x.ad.toLowerCase()) && r.gelen != null && x.girisAdet > 0 &&
+            (x.girisAdet - r.gelen!).abs() > tolerans) {
+          out.add(EskMutabakat(ay: x.ad, kalem: 'Giriş (kasaplık listesi – aylık rapor)', kaynak: x.girisAdet, rapor: r.gelen!));
         }
       }
     }

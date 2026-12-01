@@ -417,8 +417,8 @@ function eskTablolar_(sorgu, klasorler, desen) {
 }
 
 function eskEk_() {
-  return onbellekli_('eskEk_v1', 1800, function () {
-    var o = { kesim: [], olum: [], kasaplik: [], balya: [], gubre: [], nakliye: [], gelir: [], hatalar: [] };
+  return onbellekli_('eskEk_v2', 1800, function () {
+    var o = { kesim: [], olum: [], kasaplik: [], kasaplikAylik: [], balya: [], gubre: [], nakliye: [], gelir: [], hatalar: [] };
     function hata(ad, e) { o.hatalar.push(ad + ': ' + String(e)); }
     function topla(m, k, v) { m[k] = (m[k] || 0) + v; }
 
@@ -461,6 +461,7 @@ function eskEk_() {
     } catch (e) { hata('İthal kesim/ölüm', e); }
 
     // 2) Kasaplık hayvan listeleri: parti başına çiftlik kantarı net, adet, liman adet ve ağırlık
+    var kasAy = {};
     try {
       eskTablolar_("title contains 'KASAPLIK HAYVAN' and trashed = false", ['12iVwe-Ic5bzU9ha87AkgZgkUej71VgvC'], /KASAPLIK/i)
         .forEach(function (dosya) { SpreadsheetApp.open(dosya).getSheets().forEach(function (sh) {
@@ -475,14 +476,19 @@ function eskEk_() {
             if (!t) continue;  // toplam / ortalama satırları tarihsizdir
             if (!p.tarih) p.tarih = ('0' + t.gun).slice(-2) + '.' + ('0' + t.ay).slice(-2) + '.' + t.yil;
             p.arac++;
-            p.adet += eskTrSayi_(d[i][c.adet]) || 0;
-            p.netKg += eskTrSayi_(d[i][c.net]) || 0;
+            var ad1 = eskTrSayi_(d[i][c.adet]) || 0, kg1 = eskTrSayi_(d[i][c.net]) || 0;
+            p.adet += ad1;
+            p.netKg += kg1;
+            // Ay bazında giriş (aracın tartıldığı gün; parti iki aya yayılırsa doğru aya yazılır)
+            var ka = kasAy[t.yil + '-' + t.ay] || (kasAy[t.yil + '-' + t.ay] = { yil: t.yil, ay: t.ay, adet: 0, netKg: 0, arac: 0 });
+            ka.adet += ad1; ka.netKg += kg1; ka.arac++;
             if (c.ladet !== undefined) p.limanAdet += eskTrSayi_(d[i][c.ladet]) || 0;
             if (c.lkg !== undefined) p.limanKg += eskTrSayi_(d[i][c.lkg]) || 0;
           }
           if (p.adet) o.kasaplik.push(p);
         }); });
       o.kasaplik.sort(function (a, b) { return a.parti - b.parti; });
+      o.kasaplikAylik = Object.keys(kasAy).map(function (k) { return kasAy[k]; });
     } catch (e) { hata('Kasaplık listesi', e); }
 
     // 3) Gelen balya (mısır, yonca, sap): ay × ürün × geldiği yer, kg
