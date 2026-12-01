@@ -26,6 +26,7 @@ const gelisimTurleri = [
   'İş geliştirme / iyileştirme',
   'Eğitim / gelişim',
   'Alınan geri bildirim',
+  'Kurumsal gelişme',
   'Öz eleştiri',
   'Öz değerlendirme',
   'Haftalık faaliyet raporu',
@@ -139,6 +140,70 @@ class RutinMadde {
 
   /// Kişisel haftalık görevin tanım kaydı (görevi kaldırmak için).
   final GelisimKaydi? tanim;
+}
+
+/// Kurumsal gelişmeler: kişi değil rol düzeyinde taraf (KVKK: kişi adı, görüş, aile ya da siyasi bağlantı yazılmaz).
+const kurumsalTaraflar = ['Üst yönetim', 'Holding / üst kurul', 'Ekip yöneticileri', 'Ekip / personel', 'Diğer birimler', 'Dış paydaş'];
+const kurumsalKonular = ['Bilgi akışı', 'Yetki ve karar', 'Güven ve ilişki', 'Uyum ve risk', 'Fırsat / iş birliği', 'Çatışma / gerginlik'];
+const kurumsalEtkiler = ['Olumlu', 'Nötr', 'Olumsuz'];
+
+/// Kurumsal konum boyutları (Durum sekmesi; öz değerlendirmede de puanlanır).
+const kurumsalBoyutlar = [
+  'Üst yönetimle güven',
+  'Ekip içinde kabul',
+  'Birimler arası ilişki',
+  'Bilgi akışı',
+  'Yetki ve sorumluluk dengesi',
+  'Uyum ve risk yönetimi',
+];
+
+/// Kurumsal yapıda genel davranış ilkeleri (Kurumsal sekmesinin başında).
+const kurumsalIlkeler = [
+  'Taraflar arasında taraf olmayın; kurumun yöneticisi olarak sonuç üretin.',
+  'Üst yönetimi bir tercih yapmak zorunda bırakacak açık çatışmadan kaçının; güveni şikâyete harcamayın.',
+  'Üstünüzü atlamayın: seçenekleri siz hazırlayın, kararı yetkiliye bırakın; sürpriz yaşatmayın.',
+  'Kurum içinde siyasi ve seçim tartışmalarına girmeyin; dış ilişkileri kurumsal ve kayıtlı yürütün.',
+  'Sorumluluğu size yükleyecek yazılı onaylardan kaçının; sorunu süreç düzeyinde, kaynağında çözün.',
+  'Önemli kararlarda tarafsız bir yazılı iz bırakın: kişiyi değil, olayı ve kararı yazın.',
+  'Tanıdık ve akraba ilişkilerinde çıkar çatışmasını yazılı beyan edin; herkese aynı ölçüyü uygulayın.',
+  'Bilgiyi kişilere değil sisteme bağlayın: gösterge, rapor, karar kaydı ve süreç talimatı.',
+];
+
+/// Taraf ve konu türüne göre öneri (önce taraf + konu, yoksa konu).
+String kurumsalOneri(String taraf, String konu) {
+  const ozel = {
+    'Bilgi akışı|Üst yönetim':
+        'Haftalık rapora "karar beklenen konular" bölümü ekleyin; önemli gelişmeleri sürprizsiz, kısa ve yazılı iletin; mümkünse ekip yöneticisiyle birlikte götürün.',
+    'Bilgi akışı|Ekip yöneticileri':
+        'İmzadan önce kısa bir bilgi notu düzenini birlikte kurun; bunu kontrol için değil, birbirinizi korumak için istediğinizi vurgulayın.',
+    'Yetki ve karar|Üst yönetim': 'Kararı yetkiliye bırakın, seçenekleri ve önerinizi siz hazırlayın; üstünüzü atlamayın.',
+    'Yetki ve karar|Ekip yöneticileri':
+        'Günlük operasyonu ekip yöneticisine bırakıp strateji, bütçe ve dış ilişkileri üstlenin; bağımlılığı süreç ve kayıtla azaltın.',
+    'Güven ve ilişki|Üst yönetim': 'Güveni şikâyete harcamayın; ortak başarıları ve uyumu üst yönetimin yanında anın.',
+    'Güven ve ilişki|Holding / üst kurul': 'Yalnızca kendi biriminizin işini ve rakamlarını anlatın; kurum içi dengeler hakkında yorum yapmayın.',
+    'Güven ve ilişki|Ekip / personel': 'Sahada dinleyin, küçük ama somut bir sorunu çözün ve verdiğiniz sözü tutun.',
+    'Güven ve ilişki|Diğer birimler': 'Gündemsiz tanışma ziyaretleri yapın; "bizden kaynaklı ne aksıyor?" diye sorun.',
+    'Fırsat / iş birliği|Dış paydaş':
+        'Fırsatı önce üst yönetime götürün ve başarıyı paylaşın; çıkar çatışması ihtimali varsa yazılı beyan edin, kararı ilgili birime bırakın.',
+  };
+  const genel = {
+    'Bilgi akışı': 'Bilgiyi kişilere değil düzene bağlayın: haftalık rapor, karar kaydı ve kısa yazılı bilgilendirme.',
+    'Yetki ve karar': 'Yetkiyi bir güç aracı gibi kullanmayın; bilgisiz karar vermeyin, kararı da geciktirerek baskı kurmayın.',
+    'Güven ve ilişki': 'Güveni sonuçla ve tutarlılıkla kazanın; söylediğinizin aynısını yapın.',
+    'Uyum ve risk':
+        'Sorumluluğu size yükleyecek yazılı onaylardan kaçının; sorunu kaynağında düzeltin ve kuralı İK ya da hukuk birimiyle teyit edin.',
+    'Fırsat / iş birliği': 'Fırsatı kurumsal kanaldan, üst yönetimin bilgisi dahilinde yürütün; başarıyı paylaşın.',
+    'Çatışma / gerginlik':
+        'Taraf olmayın; kişiyi değil olayı ve çözümü konuşun, baş başa ve sakin kalın; dedikoduya katılmayın.',
+  };
+  return ozel['$konu|$taraf'] ?? genel[konu] ?? 'Olayı ve kararınızı tarafsız biçimde kaydedin; sonucunu takip edin.';
+}
+
+/// Bir konu türünün son 90 gündeki özeti.
+class KurumsalKonuOzeti {
+  const KurumsalKonuOzeti(this.konu, this.olumlu, this.olumsuz, this.notr, this.oneri);
+  final String konu, oneri;
+  final int olumlu, olumsuz, notr;
 }
 
 /// Eski adlar (önceki sürümün öz değerlendirmeleri) → yeni boyut.
@@ -323,7 +388,15 @@ class GelisimDegerlendirme {
     this.anket,
     this.haftalikRaporSayisi = 0,
     this.rutin = const [],
+    this.kurumsal = const [],
+    this.kurumsalKonular = const [],
+    this.kurumsalKayitlar = const [],
   });
+  final List<Boyut> kurumsal;
+  final List<KurumsalKonuOzeti> kurumsalKonular;
+
+  /// Son kurumsal gelişmeler (yeniden eskiye)
+  final List<GelisimKaydi> kurumsalKayitlar;
   final List<RutinMadde> rutin;
   final Duzey genel;
   final List<Boyut> boyutlar;
@@ -759,6 +832,51 @@ GelisimDegerlendirme gelisimDegerlendir({
     gruplar.add(GrupAnalizi(g, olumlu, gel.length, [for (final e in one) (e.key, e.value)], etk, oneriler));
   }
 
+  // Kurumsal konum (son 90 gün, rol düzeyinde kayıtlar)
+  final kg = tur('Kurumsal gelişme').where((k) => son(k, 90)).toList();
+  final kb = <Boyut>[];
+  void kurumsalEkle(String ad, bool Function(GelisimKaydi) f, String olcut, String oneriIyi, String oneriZayif, [List<(String, String)> ek = const []]) {
+    final l = kg.where(f).toList();
+    final o = l.where((k) => k.alan('Etki') == 'Olumlu').length, n = l.where((k) => k.alan('Etki') == 'Olumsuz').length;
+    final d = o + n == 0 ? Duzey.veriYok : _duzey(1 + 3 * o / (o + n));
+    final oz = ozP[ad];
+    final yalnizOz = d == Duzey.veriYok && oz != null;
+    kb.add(Boyut(ad, yalnizOz ? _ozDuzey(oz) : d, [('Olumlu / olumsuz gelişme (90 gün)', '$o / $n'), ('Toplam kayıt', '${l.length}'), ...ek], olcut,
+        d == Duzey.guclu || d == Duzey.iyi ? oneriIyi : oneriZayif,
+        oz: oz, yalnizOz: yalnizOz));
+  }
+
+  const oranOlcut = 'Son 90 günde kaydettiğiniz kurumsal gelişmelerde olumlu olanların oranı: %75 ve üzeri güçlü, %50 iyi, %25 gelişiyor.';
+  kurumsalEkle('Üst yönetimle güven', (k) => const {'Üst yönetim', 'Holding / üst kurul'}.contains(k.alan('Taraf')), oranOlcut,
+      kurumsalOneri('Üst yönetim', 'Güven ve ilişki'), 'Sürprizsiz, rakamlı ve çözüm önerili iletişim kurun; kararı üst yönetime bırakın, seçenekleri siz hazırlayın.');
+  kurumsalEkle('Ekip içinde kabul', (k) => const {'Ekip yöneticileri', 'Ekip / personel'}.contains(k.alan('Taraf')), oranOlcut,
+      'Ekip yöneticilerine görünür bir alan bırakmaya ve başarıları paylaşmaya devam edin.', kurumsalOneri('Ekip / personel', 'Güven ve ilişki'));
+  kurumsalEkle('Birimler arası ilişki', (k) => k.alan('Taraf') == 'Diğer birimler', oranOlcut,
+      'Ortak işlerde verdiğiniz sözleri zamanında tutmaya devam edin.', kurumsalOneri('Diğer birimler', 'Güven ve ilişki'),
+      [('Diğer birim ziyareti (90 gün)', '${say('Diğer birim ziyareti', 90)}')]);
+  kurumsalEkle('Bilgi akışı', (k) => k.alan('Konu') == 'Bilgi akışı', oranOlcut,
+      'Bilgi akışı düzeni oturuyor; karar kaydı ve haftalık raporla sürdürün.', kurumsalOneri('Ekip yöneticileri', 'Bilgi akışı'));
+  kurumsalEkle('Yetki ve sorumluluk dengesi', (k) => k.alan('Konu') == 'Yetki ve karar', oranOlcut,
+      'Yetki dağılımı dengeli; operasyon ve strateji ayrımını koruyun.', kurumsalOneri('Ekip yöneticileri', 'Yetki ve karar'));
+  kurumsalEkle('Uyum ve risk yönetimi', (k) => k.alan('Konu') == 'Uyum ve risk',
+      'Uyum ve risk konularında "Olumlu": riskin önlendiği ya da sürecin düzeltildiği olay; "Olumsuz": sorumluluğun size kaldığı ya da riskin gerçekleştiği olay.',
+      'Kuralları süreç talimatına dönüştürmeye devam edin.', kurumsalOneri('', 'Uyum ve risk'));
+
+  final konuOzet = [
+    for (final c in kurumsalKonular)
+      () {
+        final l = kg.where((k) => k.alan('Konu') == c).toList();
+        final taraflar = <String, int>{};
+        for (final k in l.where((k) => k.alan('Etki') == 'Olumsuz')) {
+          taraflar[k.alan('Taraf')] = (taraflar[k.alan('Taraf')] ?? 0) + 1;
+        }
+        final enCok = (taraflar.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).firstOrNull?.key ?? '';
+        return KurumsalKonuOzeti(c, l.where((k) => k.alan('Etki') == 'Olumlu').length, l.where((k) => k.alan('Etki') == 'Olumsuz').length,
+            l.where((k) => k.alan('Etki') == 'Nötr').length, kurumsalOneri(enCok, c));
+      }(),
+  ];
+  final kurumsalSon = tur('Kurumsal gelişme').where((k) => k.tarih != null).toList()..sort((a, b) => b.tarih!.compareTo(a.tarih!));
+
   // Haftalık rutin
   final koordlar = [
     ...tur('Koordinasyon toplantısı'),
@@ -815,6 +933,9 @@ GelisimDegerlendirme gelisimDegerlendir({
   ];
 
   return GelisimDegerlendirme(
+    kurumsal: kb,
+    kurumsalKonular: konuOzet,
+    kurumsalKayitlar: kurumsalSon.take(30).toList(),
     rutin: rutin,
     genel: _ort(b.map((x) => x.duzey)),
     boyutlar: b,

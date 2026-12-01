@@ -365,8 +365,9 @@ class VeriDeposu extends ChangeNotifier {
   /// Yönetici Gelişimi: yeni kayıt (karar, açık konu, üst yönetim / ekip etkileşimi, saha ziyareti…).
   /// KVKK: kişi adı gönderilmez.
   Future<void> gelisimEkle(
-          {required String tur, required String konu, String aciklama = '', String takip = '', String durum = 'Açık', String etiket = ''}) =>
-      _islem('gelisimEkle', {'kayitTuru': tur, 'konu': konu, 'aciklama': aciklama, 'takip': takip, 'durum': durum, 'etiket': etiket});
+          {required String tur, required String konu, String aciklama = '', String takip = '', String durum = 'Açık', String etiket = '', String sonuc = ''}) =>
+      _islem('gelisimEkle',
+          {'kayitTuru': tur, 'konu': konu, 'aciklama': aciklama, 'takip': takip, 'durum': durum, 'etiket': etiket, 'sonuc': sonuc});
 
   /// Ekip Görüş Anketi'ni (isimsiz Google Formu) oluşturur; bağlantıyı döndürür.
   Future<String> anketKur() async {
