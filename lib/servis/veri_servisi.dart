@@ -386,6 +386,9 @@ class VeriDeposu extends ChangeNotifier {
   /// Kaynak Kapsamı: bütün kaynak dosyaların sayfa / sütun / not envanteri.
   Future<Map<String, dynamic>> kaynakEnvanteri() => _islem('kaynakEnvanteri', const {});
 
+  /// Sürü Envanteri: SAP hayvan envanteri dökümlerinin toplu özeti (küpe ve kişi bilgisi gelmez).
+  Future<Map<String, dynamic>> suruEnvanteri({bool yeniden = false}) => _islem('suruEnvanteri', {'yeniden': yeniden ? '1' : '0'});
+
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
   Future<Map<String, dynamic>> kmTara({bool yeniden = false}) => _islem('kmTara', {'yeniden': yeniden ? '1' : '0'});

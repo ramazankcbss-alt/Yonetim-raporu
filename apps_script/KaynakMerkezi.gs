@@ -155,7 +155,7 @@ function kmOtoDahil_() {
   var l = (v.dosyalar || []).filter(function (d) {
     var izinHatasi = d.durum === 'okunamadi' && /izin|permission|yetki|scope/i.test(d.hata || '');
     if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 && !izinHatasi) return false;
-    if (!kmKapsamda_(d)) return false;
+    if (!kmKapsamda_(d) || seEnvDosyasi_(d.ad)) return false;
     var h = hatalar[d.id];
     // Aynı sürümde hata verdiyse yeniden denenmez; izin hataları (izin verildikten sonra) yeniden denenir.
     return !(h && h.guncelleme === d.guncelleme && !/izin|permission|yetki|scope/i.test(h.hata));
@@ -215,8 +215,9 @@ function kmListe_() {
     });
   });
   var dahil = kmJsonOku_(KM_DAHIL_DOSYA_, {}), haric = kmJsonOku_(KM_HARIC_DOSYA_, {});
-  // Kapsam dışına çıkan ve daha önce alınmış dosyalar (PDF, fotoğraf, belge, teklif / sipariş) sistemden kaldırılır.
-  var temizle = dizin.dosyalar.filter(function (d) { return dahil[d.id] && !kmKapsamda_(d); });
+  // Kapsam dışına çıkan ve daha önce alınmış dosyalar (PDF, fotoğraf, belge, teklif / sipariş) sistemden kaldırılır;
+  // hayvan envanterleri (… env) ham olarak tutulmaz, yalnızca Sürü Envanteri'nin toplu sayıları kalır.
+  var temizle = dizin.dosyalar.filter(function (d) { return dahil[d.id] && (!kmKapsamda_(d) || seEnvDosyasi_(d.ad)); });
   if (temizle.length) {
     var kl = kmIcerikKlasoru_();
     temizle.forEach(function (d) {
@@ -229,6 +230,7 @@ function kmListe_() {
   // Kodun doğrudan okuduğu dosyalar (kimlik ya da ad kuralı): envanterin güncelliğinden bağımsız "kullanılıyor".
   var kurallar = kaynakKullanim_();
   function kuralYeri(d) {
+    if (seEnvDosyasi_(d.ad)) return 'Hayvancılık › Sürü Envanteri (SAP, yalnızca toplu sayılar)';
     for (var i = 0; i < kurallar.length; i++) {
       var k = kurallar[i];
       if (typeof k[0] === 'string' ? k[0] === d.id : k[0].test(d.ad)) return k[2];
