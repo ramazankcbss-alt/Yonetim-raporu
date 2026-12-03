@@ -581,15 +581,20 @@ class _RasyonEkranState extends State<RasyonEkran> {
       BolumBasligi('Hayvan sayısı: rasyon ve günlük rapor', ikon: Icons.fact_check_outlined,
           aciklama: 'Günlük rapor: ${a.ciftlik == 'Şekersüt' ? 'Fethiye Şube' : 'Erentepe Şube'} $t'),
       VeriTablosu(
-        basliklar: const ['Ölçü', 'Rasyon', 'Günlük rapor', 'Fark'],
+        basliklar: const ['Ölçü', 'Rasyon baş', 'Günlük rapor baş', 'Fark', 'Rasyon kg/gün', 'Rapora göre kg/gün'],
         ilkSutunGenislik: 170,
-        satirlar: [for (final (o, r, g) in k.satirlar) [o, sayi(r), sayi(g), fark(r - g)]],
+        vurguluSonSatir: true,
+        satirlar: [
+          for (final (o, r, g, kg) in k.satirlar)
+            [o, sayi(r), sayi(g), fark(r - g), sayi(kg), r > 0 ? sayi(kg / r * g) : '—'],
+        ],
       ),
       const Padding(
         padding: EdgeInsets.only(top: 6),
         child: Text('Rasyon dosyası yalnızca mikserle (TMR) yemlenen grupları ve "Hay. Say." bloklarındaki hayvanları kapsar. Sütle ve '
             'buzağı maması ile beslenen buzağılar ile rasyona alınmamış hayvanlar günlük raporda vardır; fark çoğunlukla bu gruplardan '
-            'gelir. Rasyon sayıları ay başında yazılır, günlük rapor ise o günün sayısıdır.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            'gelir. Rasyon sayıları ay başında yazılır, günlük rapor ise o günün sayısıdır. "Rapora göre kg/gün": rasyonun baş başı '
+            'miktarının günlük rapordaki hayvan sayısıyla çarpımı (rasyonda olmayan buzağılar dahil edilemez).', style: TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
     ];
   }

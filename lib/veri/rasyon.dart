@@ -875,8 +875,8 @@ class RsSuruKarsilastirma {
   RsSuruKarsilastirma(this.tarih, this.satirlar);
   final DateTime tarih;
 
-  /// (ölçü, rasyon, günlük rapor)
-  final List<(String, double, double)> satirlar;
+  /// (ölçü, rasyon baş, günlük rapor baş, rasyondaki günlük kg). Günlük rapora göre ihtiyaç = kg / rasyon baş × rapor baş.
+  final List<(String, double, double, double)> satirlar;
 }
 
 RsSuruKarsilastirma? rsSuruKarsilastir(RsAy a, List<GunlukSatir> gunluk) {
@@ -887,16 +887,15 @@ RsSuruKarsilastirma? rsSuruKarsilastir(RsAy a, List<GunlukSatir> gunluk) {
   final g = ayin.isNotEmpty ? ayin.last : (once.isNotEmpty ? once.last : null);
   if (g == null) return null;
   final r = s(g)!;
-  double cins(String c, [bool Function(RsGrup)? f]) =>
-      a.gruplar.where((x) => rsCins(x.ad) == c && (f == null || f(x))).fold(0.0, (t, x) => t + x.hayvan);
   bool closeUp(RsGrup x) => RegExp(r'close|kuru').hasMatch(_ascii(x.ad));
-  final sagmal = cins('Sağmal', (x) => !closeUp(x)), kuru = cins('Sağmal', closeUp);
-  final genc = cins('Düve') + cins('Buzağı');
+  Iterable<RsGrup> sec(List<String> c, [bool Function(RsGrup)? f]) => a.gruplar.where((x) => c.contains(rsCins(x.ad)) && (f == null || f(x)));
+  (double, double) top(Iterable<RsGrup> l) => (l.fold(0.0, (t, x) => t + x.hayvan), l.fold(0.0, (t, x) => t + x.gunlukKg));
+  final sg = top(sec(['Sağmal'], (x) => !closeUp(x))), ku = top(sec(['Sağmal'], closeUp)), be = top(sec(['Besi'])), ge = top(sec(['Düve', 'Buzağı']));
   return RsSuruKarsilastirma(g.tarih, [
-    ('Toplam hayvan', a.hayvan, r.toplam),
-    ('Sağmal (sağılan)', sagmal, r.sagmal),
-    ('Kuru gebe (close up)', kuru, r.kuruGebe),
-    ('Erkek / besi', cins('Besi'), r.erkek),
-    ('Düve ve dişi buzağı', genc, r.toplam - r.sagmal - r.kuruGebe - r.erkek),
+    ('Sağmal (sağılan)', sg.$1, r.sagmal, sg.$2),
+    ('Kuru gebe (close up)', ku.$1, r.kuruGebe, ku.$2),
+    ('Erkek / besi', be.$1, r.erkek, be.$2),
+    ('Düve ve dişi buzağı', ge.$1, r.toplam - r.sagmal - r.kuruGebe - r.erkek, ge.$2),
+    ('Toplam hayvan', a.hayvan, r.toplam, a.gunlukKg),
   ]);
 }
