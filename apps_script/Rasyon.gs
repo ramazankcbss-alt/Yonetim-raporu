@@ -397,12 +397,18 @@ function rsListe_(yeniden) {
   var sonuc = { ok: true, surum: RS_SURUM_, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
     ortakDrive: rsDriveAra_.tani || null,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
-  kmJsonYaz_(RS_SONUC_, sonuc);
+  rsSonucYaz_(sonuc);
   return sonuc;
 }
 
 // ---- Hızlı açılış: gece hazırlanan sonuç + ay bazında ayrıntı ----
 var RS_SONUC_ = 'rasyon_sonuc.json';
+var RS_HAFIF_ = 'rasyon_hafif.json';  // uygulamanın açılışta okuduğu küçük özet (tam sonuç her istekte okunmaz)
+
+function rsSonucYaz_(h) {
+  kmJsonYaz_(RS_SONUC_, h);
+  try { kmJsonYaz_(RS_HAFIF_, rsHafif_(h)); } catch (e) {}
+}
 
 /** Ekran listesi için hafif özet: ay toplamları ve hammadde birim fiyatları (çiftlikler arası fiyat karşılaştırması için). */
 function rsHafif_(x) {
@@ -450,15 +456,18 @@ function rsHafif_(x) {
  *  Dosya okuma hiçbir zaman isteğin içinde yapılmaz (telefonun bağlantısı uzun işlemde kopuyordu): arka plan işi başlatılır,
  *  hazır sonuç (varsa) hemen döner, "hazirlaniyor" işaretiyle uygulama kısa aralıklarla tekrar sorar. */
 function rsOzetListe_(mod) {
-  rsGunlukKur_();
-  var h = kmJsonOku_(RS_SONUC_, null), p = PropertiesService.getScriptProperties();
+  // Tetik denetimi 6 saatte bir (her istekte tetik listesi okumak açılışı yavaşlatıyordu).
+  var ck = CacheService.getScriptCache();
+  if (!ck.get('RS_TETIK')) { rsGunlukKur_(); ck.put('RS_TETIK', '1', 21600); }
+  var o0 = kmJsonOku_(RS_HAFIF_, null), h = o0 ? null : kmJsonOku_(RS_SONUC_, null), p = PropertiesService.getScriptProperties();
+  if (!o0 && h) { o0 = rsHafif_(h); try { kmJsonYaz_(RS_HAFIF_, o0); } catch (e) {} }
   // 20 dakikadan eski "çalışıyor" işareti takılı kalmış sayılır (iş yarıda kesildiyse).
   var calisiyor = !!p.getProperty('RS_ARKA') && Date.now() - Number(p.getProperty('RS_ARKA_ZAMAN') || 0) < 20 * 60 * 1000;
-  if (mod === 'tara' || mod === 'yeniden' || !h || h.eksik) {
+  if (mod === 'tara' || mod === 'yeniden' || !o0 || o0.eksik) {
     if (!calisiyor || mod === 'yeniden') rsArkaBaslat_(mod === 'yeniden');
     calisiyor = true;
   }
-  var o = h ? rsHafif_(h) : { ok: true, aylar: [], hatalar: [], atlanan: [], eksik: 0, dosyaSayisi: 0, zaman: '' };
+  var o = o0 || { ok: true, aylar: [], hatalar: [], atlanan: [], eksik: 0, dosyaSayisi: 0, zaman: '' };
   o.hazirlaniyor = calisiyor;
   return o;
 }
@@ -472,7 +481,9 @@ function rsArkaBaslat_(yeniden) {
 }
 /** Arka plan işi: okur, bitmediyse 1 dakika sonra kaldığı yerden sürer. */
 function rsArka_() {
-  var kilit = LockService.getScriptLock();
+  // Rasyon okuması kendi kilidini kullanır (kullanıcı kilidi): uygulamanın Eşitle düğmesi ve dakikalık özet takibi betik kilidini
+  // kullandığından uzun süren rasyon okuması onları bekletmez (uygulamanın yavaşlamasının nedeni buydu).
+  var kilit = LockService.getUserLock();
   // Başka bir eşitleme kilidi tutuyorsa okuma bırakılmaz: 2 dakika sonra yeniden denenir (önceden zincir burada kopuyordu).
   if (!kilit.tryLock(30000)) {
     ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsArka_'; })
@@ -755,7 +766,7 @@ function rsKupeBaslat_(dk) {
   ScriptApp.newTrigger('rsKupeArka_').timeBased().after(dk * 60 * 1000).create();
 }
 function rsKupeArka_() {
-  var kilit = LockService.getScriptLock();
+  var kilit = LockService.getUserLock();
   if (!kilit.tryLock(30000)) { rsKupeBaslat_(2); return; }
   try {
     rsKupeBaslat_(8);  // güvenlik ağı: süre sınırında kesilirse zincir kopmaz
@@ -792,7 +803,7 @@ function rsKupeTur_() {
     var h = kmJsonOku_(RS_SONUC_, null);
     if (h && h.aylar) {
       h.aylar.forEach(function (a) { if (a.id === id) a.kupe = ku; });
-      kmJsonYaz_(RS_SONUC_, h);
+      rsSonucYaz_(h);
     }
   });
   // İlerleme kaydı (tanı için): kaç ay işlendi, kaç ay kaldı, süre.
@@ -800,7 +811,7 @@ function rsKupeTur_() {
   if (hs) {
     hs.kupeTur = { zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm'), bekleyen: bekleyen.length, islenen: islenen,
       kalan: kalan, sure: Date.now() - RS_BAS_, indeksSure: ssIndeks_.o ? ssIndeks_.o.sure : null };
-    kmJsonYaz_(RS_SONUC_, hs);
+    rsSonucYaz_(hs);
   }
   return kalan;
 }
