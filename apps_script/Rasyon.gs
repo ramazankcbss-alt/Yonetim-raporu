@@ -412,6 +412,19 @@ function rsHafif_(x) {
       if (a.tur === 'tuketim') {
         var t = { tur: 'tuketim', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, uyariSayisi: (a.uyarilar || []).length,
           saglik: !!(a.kupe && a.kupe.saglik && !a.kupe.saglik.hata) };
+        // Sağlık ve Beslenme ekranı (günlük / haftalık / aylık / yıllık): yalnızca sayılar.
+        if (t.saglik) {
+          var sg = a.kupe.saglik;
+          t.saglikGun = sg.gunluk || {};
+          t.donemler = sg.donem || [];
+          t.saglikOzet = { tarih: sg.tarih, kayitli: sg.kayitli, kayitsiz: sg.kayitsiz, gebelikSuresi: sg.gebelikSuresi };
+          t.kupeGruplar = (a.kupe.gruplar || []).map(function (g) {
+            var en = Object.keys(g.sinif || {}).sort(function (x, y) { return g.sinif[y] - g.sinif[x]; }).slice(0, 5), sinif = {};
+            en.forEach(function (k) { sinif[k] = g.sinif[k]; });
+            return { ad: g.ad, liste: g.liste, bulunan: g.bulunan, cikmis: g.cikmis, bulunamayan: g.bulunamayan, mukerrer: g.mukerrer, sinif: sinif };
+          });
+          t.sapTarih = a.kupe.sapTarih || '';
+        }
         (a.bloklar || []).forEach(function (b) {
           var kg = 0, hy = 0;
           b.gruplar.forEach(function (g) { hy += g.hayvan || 0; g.kalemler.forEach(function (k) { kg += k.aylikKg || 0; }); });
@@ -704,7 +717,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 6;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
+var YT_KUPE_SURUM_ = 7;  // 7: günlük sağlık olayları (yeni vaka, doğum, tohumlama, gebelik, ölüm)  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */

@@ -185,6 +185,12 @@ class RsOzet {
   RsOzet.json(Map<String, dynamic> j)
       : tur = '${j['tur'] ?? 'rasyon'}',
         saglikVar = j['saglik'] == true,
+        saglikGun = _ikiDuzey(j['saglikGun']),
+        donemler = [for (final x in (j['donemler'] as List? ?? const [])) if (x is Map<String, dynamic>) YtDonem.json(x)],
+        kupeGruplar = [for (final x in (j['kupeGruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtKupeGrup.json(x)],
+        sapTarih = '${j['sapTarih'] ?? ''}',
+        saglikKayitli = _n((j['saglikOzet'] as Map?)?['kayitli']).toInt(),
+        saglikKayitsiz = _n((j['saglikOzet'] as Map?)?['kayitsiz']).toInt(),
         rasyonKg = _n(j['rasyonKg']),
         sistemKg = _n(j['sistemKg']),
         ad = '${j['ad'] ?? ''}'.trim(),
@@ -206,6 +212,15 @@ class RsOzet {
 
   /// Yem tüketimi dosyası: grup küpe listeleri veteriner kayıtları ve SAP ile eşleştirildi (sağlık analizi var).
   final bool saglikVar;
+
+  /// Gün ("yyyy-MM-dd") → "vaka|kategori|grup", "dogum|grup", "toh|grup", "gebe|grup", "bos|grup", "olum|kategori|grup" → sayı.
+  final Map<String, Map<String, double>> saglikGun;
+
+  /// Ay sonu fizyolojik dönem – rasyon grubu uyumu ve grup küpe listelerinin SAP karşılığı.
+  final List<YtDonem> donemler;
+  final List<YtKupeGrup> kupeGruplar;
+  final String sapTarih;
+  final int saglikKayitli, saglikKayitsiz;
 
   /// Yem tüketimi dosyası: rasyona göre ve sistem (fire + sayım farkı dahil) aylık toplam kg.
   final double rasyonKg, sistemKg;

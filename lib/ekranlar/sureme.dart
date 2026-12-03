@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../bicim.dart';
 import '../tema.dart';
 import '../veri/hastalik.dart' show aylar;
+import '../servis/veri_servisi.dart';
+import '../veri/rasyon.dart' as rs;
 import '../veri/sureme.dart';
 import 'gonder.dart';
+import 'rasyon.dart' show RasyonEkran;
 
 /// Sürü Sağlığı ve Üreme: doğum, tohumlama, gebelik muayenesi, senkronizasyon, sürü durumu,
 /// aşı, gelen hayvan, hayvan satışı, süt analizi ve diğer veteriner uygulamaları.
@@ -531,4 +534,423 @@ class _Diger extends StatelessWidget {
         ozet: (k) => _liste(_grupla(k, (x) => x.tur, 'adet')),
         detay: (k) => _gunluk(k, (g) => _liste(_grupla(g, (x) => x.tur, 'adet'))),
       );
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sağlık ve Beslenme: rasyon grupları (yem tüketimi küpe listeleri) × SAP envanteri × veteriner kayıtları × metabolik profil.
+// Sürü Sağlığı ve Üreme ekranıyla aynı düzen: yıl, çiftlik ve günlük / haftalık / aylık / yıllık seçimi.
+
+class SaglikBeslenmeEkran extends StatefulWidget {
+  const SaglikBeslenmeEkran({super.key});
+  @override
+  State<SaglikBeslenmeEkran> createState() => _SaglikBeslenmeState();
+}
+
+class _SbVeri {
+  _SbVeri(this.r) {
+    for (final t in r.tuketimler.where((t) => t.saglikVar)) {
+      for (final e in t.saglikGun.entries) {
+        final g = DateTime.tryParse(e.key);
+        if (g != null) olay.add(SuremeSatir(g, t.ciftlik, 'olay', e.value));
+      }
+      final son = DateTime(t.yil, t.ay + 1, 0);
+      donem.add(SuremeSatir(son, t.ciftlik, 'donem', {
+        for (final d in t.donemler) ...{
+          'toplam|${d.etiket}': d.toplam.toDouble(),
+          if (d.beklenen.isNotEmpty) 'farkli|${d.etiket}': (d.toplam - d.uygun).toDouble(),
+          for (final x in d.gruplar.entries) 'grup|${d.etiket}|${x.key}': x.value,
+          if (d.beklenen.isNotEmpty) for (final b in d.beklenen) 'bek|${d.etiket}|$b': 1,
+        },
+      }));
+      grup.add(SuremeSatir(son, t.ciftlik, 'grup', {
+        for (final g in t.kupeGruplar) ...{
+          'liste|${g.ad}': g.liste.toDouble(),
+          'bulunan|${g.ad}': g.bulunan.toDouble(),
+          'cikmis|${g.ad}': g.cikmis.toDouble(),
+          'yok|${g.ad}': g.bulunamayan.toDouble(),
+          'mukerrer|${g.ad}': g.mukerrer.toDouble(),
+          for (final x in g.sinif.entries) 'sinif|${g.ad}|${x.key}': x.value,
+        },
+      }, alt: t.sapTarih));
+    }
+    for (final m in r.metabolik) {
+      final p = m.tarih.split('.');
+      if (p.length != 3) continue;
+      final t = DateTime.tryParse('${p[2]}-${p[1]}-${p[0]}');
+      if (t == null) continue;
+      metabolik.add(SuremeSatir(t, m.ciftlik, 'mp', {
+        for (final g in m.gruplar) ...{
+          'n|${g.harf}': g.n.toDouble(),
+          for (final q in m.referans)
+            if (g.disari(q.kod) > 0) 'disari|${q.ad}|${g.harf}': g.disari(q.kod).toDouble(),
+          for (final q in m.referans)
+            if ((g.yuksek[q.kod] ?? 0) > 0) 'yuksek|${q.ad}|${g.harf}': g.yuksek[q.kod]!,
+          for (final q in m.referans)
+            if (g.ort[q.kod] != null) 'ort|${q.ad}|${g.harf}': g.ort[q.kod]!,
+        },
+      }, alt: m.raporNo));
+      mpRapor[t] = m;
+    }
+  }
+  final rs.Rasyonlar r;
+  final olay = <SuremeSatir>[], donem = <SuremeSatir>[], grup = <SuremeSatir>[], metabolik = <SuremeSatir>[];
+  final mpRapor = <DateTime, rs.MpRapor>{};
+}
+
+/// "tür|a|b" anahtarlarının toplamı: önek eşleşen, [parca] numaralı parçaya göre.
+Map<String, double> _sbTopla(Iterable<SuremeSatir> l, String onek, int parca) {
+  final m = <String, double>{};
+  for (final x in l) {
+    for (final e in x.d.entries) {
+      if (!e.key.startsWith('$onek|')) continue;
+      final p = e.key.split('|');
+      if (p.length <= parca) continue;
+      m.update(p[parca], (v) => v + e.value, ifAbsent: () => e.value);
+    }
+  }
+  return m;
+}
+
+class _SaglikBeslenmeState extends State<SaglikBeslenmeEkran> {
+  late Future<_SbVeri> _f = _yukle();
+  int _donem = 2;
+  int? _yil;
+  String? _ciftlik;
+
+  Future<_SbVeri> _yukle({String mod = 'hizli'}) async => _SbVeri(rs.Rasyonlar.json(await VeriDeposu.ben.rasyon(mod: mod)));
+
+  List<SuremeSatir> _suz(List<SuremeSatir> l) =>
+      [for (final x in l) if ((_yil == null || x.t.year == _yil) && (_ciftlik == null || x.ciftlik == _ciftlik)) x];
+
+  static const _sekmeler = ['Hastalık', 'Doğum ve Üreme', 'Ölüm', 'Dönem Uyumu', 'Grup ve SAP', 'Metabolik Profil'];
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: _sekmeler.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Sağlık ve Beslenme'),
+          actions: [
+            IconButton(
+              tooltip: 'Aylık ayrıntı, yem farkı ve sağlık haritası',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RasyonEkran(saglik: true))),
+            ),
+            IconButton(
+              tooltip: 'Yenile',
+              icon: const Icon(Icons.refresh),
+              onPressed: () => setState(() => _f = _yukle(mod: 'tara')),
+            ),
+          ],
+          bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final s in _sekmeler) Tab(text: s)]),
+        ),
+        body: FutureBuilder<_SbVeri>(
+          future: _f,
+          builder: (context, s) {
+            if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('${s.error}')));
+            final v = s.data!;
+            if (v.olay.isEmpty && v.metabolik.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                    child: Text(
+                        v.r.hazirlaniyor
+                            ? 'Eşleştirme sunucuda arka planda sürüyor; birkaç dakika sonra yenileyin.'
+                            : 'Henüz eşleştirilmiş veri yok. Yem tüketimi dosyalarındaki grup küpe listeleri, SAP envanteri ve veteriner kayıtlarıyla eşleştirildikçe burada görünür.',
+                        textAlign: TextAlign.center)),
+              );
+            }
+            return Column(children: [
+              _filtreler(v),
+              if (v.r.hazirlaniyor)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  child: Text('Sunucuda yeni aylar eşleştiriliyor; birkaç dakika sonra yenileyin.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                ),
+              Expanded(
+                child: _Donem(
+                  donem: _donem,
+                  child: TabBarView(children: [
+                    for (final (i, sk) in _sekmeler.indexed)
+                      GonderAlani(konu: 'Sağlık ve Beslenme – $sk (${_donemAd[_donem]})', child: _sekme(i, v)),
+                  ]),
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _sekme(int i, _SbVeri v) => switch (i) {
+        0 => _SbHastalik(l: _suz(v.olay)),
+        1 => _SbUreme(l: _suz(v.olay)),
+        2 => _SbOlum(l: _suz(v.olay)),
+        3 => _SbDonem(l: _suz(v.donem)),
+        4 => _SbGrup(l: _suz(v.grup)),
+        _ => _SbMetabolik(l: _suz(v.metabolik), raporlar: v.mpRapor),
+      };
+
+  Widget _filtreler(_SbVeri v) {
+    final tum = [...v.olay, ...v.donem, ...v.metabolik];
+    final yillar = tum.map((x) => x.t.year).toSet().toList()..sort((x, y) => y.compareTo(x));
+    final cf = tum.map((x) => x.ciftlik).where((c) => c.isNotEmpty).toSet().toList()..sort();
+    Widget satir<T>(List<T?> l, T? sec, String Function(T?) ad, ValueChanged<T?> deg) => SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            children: [
+              for (final x in l)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6, top: 4),
+                  child: ChoiceChip(
+                    label: Text(ad(x)),
+                    selected: sec == x,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => deg(x)),
+                  ),
+                ),
+            ],
+          ),
+        );
+    return Material(
+      color: Renk.kart,
+      child: Column(children: [
+        satir<int>([null, ...yillar], _yil, (y) => y?.toString() ?? 'Tüm yıllar', (y) => _yil = y),
+        satir<String>([null, ...cf], _ciftlik, (c) => c ?? 'Tüm çiftlikler', (c) => _ciftlik = c),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: [for (var i = 0; i < 4; i++) ButtonSegment(value: i, label: Text(_donemAd[i]))],
+              selected: {_donem},
+              onSelectionChanged: (s) => setState(() => _donem = s.first),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Divider(height: 1),
+      ]),
+    );
+  }
+}
+
+/// "onek|ara|grup" anahtarlarında belirli grup için ara değere göre toplam (ör. vaka|Mastit|SAĞMAL → Mastit).
+Map<String, double> _sbAra(Iterable<SuremeSatir> l, String onek, String grup) {
+  final m = <String, double>{};
+  for (final x in l) {
+    for (final e in x.d.entries) {
+      final p = e.key.split('|');
+      if (p.length == 3 && p[0] == onek && p[2] == grup) m.update(p[1], (v) => v + e.value, ifAbsent: () => e.value);
+    }
+  }
+  return m;
+}
+
+/// Grup → metin satırları (ayrıntı).
+List<Widget> _sbGrupSatirlari(Map<String, String> m) => [
+      for (final e in m.entries)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 130, child: Text(e.key, style: const TextStyle(fontWeight: FontWeight.w600))),
+            Expanded(child: Text(e.value)),
+          ]),
+        ),
+    ];
+
+class _SbHastalik extends StatelessWidget {
+  const _SbHastalik({required this.l});
+  final List<SuremeSatir> l;
+  @override
+  Widget build(BuildContext context) {
+    final v = [for (final x in l) if (x.d.keys.any((k) => k.startsWith('vaka|'))) x];
+    return _AyListe(
+      l: v,
+      not: 'Yeni vaka sayısı: aynı hayvanda aynı hastalık grubunda son 7 günde kayıt yoksa yeni vaka sayılır (revir listeleri günlüktür). '
+          'Grup, o ayın yem tüketimi dosyasındaki küpe listesidir. Kaynak: veteriner uygulama ve revir-fresh dosyaları.',
+      ozet: (k) => _liste(_sbTopla(k, 'vaka', 1)),
+      detay: (k) {
+        final gruplar = _sbTopla(k, 'vaka', 2).keys.toList()..sort();
+        return _sbGrupSatirlari({for (final g in gruplar) g: _liste(_sbAra(k, 'vaka', g))});
+      },
+    );
+  }
+}
+
+class _SbUreme extends StatelessWidget {
+  const _SbUreme({required this.l});
+  final List<SuremeSatir> l;
+  @override
+  Widget build(BuildContext context) {
+    final v = [for (final x in l) if (x.d.keys.any((k) => RegExp(r'^(dogum|toh|gebe|bos)\|').hasMatch(k))) x];
+    String ozet(List<SuremeSatir> k) {
+      double t(String o) => _sbTopla(k, o, 1).values.fold(0.0, (a, b) => a + b);
+      final gebe = t('gebe'), bos = t('bos');
+      return [
+        if (t('dogum') > 0) 'Doğum ${_s(t('dogum'))}',
+        if (t('toh') > 0) 'Tohumlama ${_s(t('toh'))}',
+        if (gebe + bos > 0) 'Gebelik muayenesi: gebe ${_s(gebe)}, boş ${_s(bos)} (${_yuzde(gebe, gebe + bos)})',
+      ].join(' · ');
+    }
+
+    return _AyListe(
+      l: v,
+      not: 'Doğum, tohumlama ve gebelik muayenesi sonuçları hayvanın o ay bulunduğu rasyon grubuna göre. '
+          'Doğumların close-up grubundan gelmesi beklenir.',
+      ozet: ozet,
+      detay: (k) {
+        final gr = {..._sbTopla(k, 'dogum', 1).keys, ..._sbTopla(k, 'toh', 1).keys, ..._sbTopla(k, 'gebe', 1).keys, ..._sbTopla(k, 'bos', 1).keys}.toList()..sort();
+        double t(String o, String g) => k.fold(0.0, (a, x) => a + x.v('$o|$g'));
+        return _sbGrupSatirlari({
+          for (final g in gr)
+            g: [
+              if (t('dogum', g) > 0) 'doğum ${_s(t('dogum', g))}',
+              if (t('toh', g) > 0) 'tohumlama ${_s(t('toh', g))}',
+              if (t('gebe', g) + t('bos', g) > 0) 'gebe ${_s(t('gebe', g))} / boş ${_s(t('bos', g))} (${_yuzde(t('gebe', g), t('gebe', g) + t('bos', g))})',
+            ].join(' · '),
+        });
+      },
+    );
+  }
+}
+
+class _SbOlum extends StatelessWidget {
+  const _SbOlum({required this.l});
+  final List<SuremeSatir> l;
+  @override
+  Widget build(BuildContext context) {
+    final v = [for (final x in l) if (x.d.keys.any((k) => k.startsWith('olum|'))) x];
+    return _AyListe(
+      l: v,
+      not: 'Ölümler, ölüm kaydındaki sebep / otopsi sonucuna göre gruplanır; grup, hayvanın o ayki rasyon grubudur.',
+      ozet: (k) => _liste(_sbTopla(k, 'olum', 1)),
+      detay: (k) => _sbGrupSatirlari({for (final e in _sbTopla(k, 'olum', 2).entries) e.key: '${_s(e.value)} baş'}),
+    );
+  }
+}
+
+class _SbDonem extends StatelessWidget {
+  const _SbDonem({required this.l});
+  final List<SuremeSatir> l;
+  @override
+  Widget build(BuildContext context) {
+    String ozet(List<SuremeSatir> k) {
+      final son = (k..sort((a, b) => b.t.compareTo(a.t))).first;
+      final top = _sbTopla([son], 'toplam', 1), fark = _sbTopla([son], 'farkli', 1);
+      return [for (final e in top.entries) '${e.key} ${_s(e.value)}${(fark[e.key] ?? 0) > 0 ? ' (${_s(fark[e.key]!)} farklı grupta)' : ''}'].join(' · ');
+    }
+
+    return _AyListe(
+      l: l,
+      not: 'Ay sonu ölçümü: her hayvanın ay sonundaki dönemi (taze, sağmal, kuru, close-up, doğuma yakın gebe düve) veteriner '
+          'kayıtlarından hesaplanır ve bulunduğu rasyon grubuyla karşılaştırılır. Günlük ve haftalık görünümde ay sonu tarihinde görünür; '
+          'yıllık görünümde ay ay listelenir.',
+      ozet: ozet,
+      detay: (k) {
+        final son = k.first;
+        final top = _sbTopla([son], 'toplam', 1);
+        return _sbGrupSatirlari({
+          for (final d in top.keys)
+            d: [
+              for (final e in son.d.entries)
+                if (e.key.startsWith('grup|$d|'))
+                  '${e.key.split('|')[2]} ${_s(e.value)}${son.v('bek|$d|${e.key.split('|')[2]}') > 0 ? ' ✓' : ''}',
+            ].join(' · '),
+        })
+          ..add(const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('✓ olması gereken grup. Yem farkı ve harita için sağ üstteki harita simgesi.', style: TextStyle(fontSize: 12, color: Renk.soluk))));
+      },
+    );
+  }
+}
+
+class _SbGrup extends StatelessWidget {
+  const _SbGrup({required this.l});
+  final List<SuremeSatir> l;
+  @override
+  Widget build(BuildContext context) {
+    String ozet(List<SuremeSatir> k) {
+      final son = (k..sort((a, b) => b.t.compareTo(a.t))).first;
+      double t(String o) => _sbTopla([son], o, 1).values.fold(0.0, (a, b) => a + b);
+      return 'Listelerde ${_s(t('liste'))} küpe · SAP\'te aktif ${_s(t('bulunan'))}'
+          '${t('cikmis') > 0 ? ' · çıkışı yapılmış ${_s(t('cikmis'))}' : ''}${t('yok') > 0 ? ' · SAP\'te yok ${_s(t('yok'))}' : ''}'
+          '${t('mukerrer') > 0 ? ' · mükerrer ${_s(t('mukerrer'))}' : ''}${son.alt.isEmpty ? ' · SAP dökümü yok' : ''}';
+    }
+
+    return _AyListe(
+      l: l,
+      not: 'Yem tüketimi dosyasındaki grup küpe listeleri ay sonu SAP envanter dökümüyle eşleştirilir; her grubun SAP kategori, cinsiyet, '
+          'menşei ve ırk dağılımı. SAP dişileri yaşa göre sınıflar: 0–6 ay buzağı, 6–12 ay dişi dana, 12–24 ay düve.',
+      ozet: ozet,
+      detay: (k) {
+        final son = k.first;
+        final gruplar = _sbTopla([son], 'liste', 1);
+        return _sbGrupSatirlari({
+          for (final g in gruplar.keys)
+            '$g (${_s(gruplar[g]!)})': [
+              for (final e in son.d.entries)
+                if (e.key.startsWith('sinif|$g|')) '${rs.ytSinifAdi(e.key.substring('sinif|$g|'.length))} ${_s(e.value)}',
+              if (son.v('cikmis|$g') > 0) 'çıkışı yapılmış ${_s(son.v('cikmis|$g'))}',
+              if (son.v('yok|$g') > 0) 'SAP\'te yok ${_s(son.v('yok|$g'))}',
+            ].join(' · '),
+        });
+      },
+    );
+  }
+}
+
+class _SbMetabolik extends StatelessWidget {
+  const _SbMetabolik({required this.l, required this.raporlar});
+  final List<SuremeSatir> l;
+  final Map<DateTime, rs.MpRapor> raporlar;
+  @override
+  Widget build(BuildContext context) {
+    String ozet(List<SuremeSatir> k) {
+      final gruplar = _sbTopla(k, 'n', 1);
+      return [
+        for (final g in gruplar.keys)
+          '$g grubu: ${_liste(_sbAra(k, 'disari', g), son: ' aralık dışı').ifEmpty('tüm değerler aralıkta')}',
+      ].join(' · ');
+    }
+
+    return _AyListe(
+      l: l,
+      not: 'Laboratuvar metabolik profil raporları (kan serumu). Referans aralıkları raporun kendisinden. Sonuç grup bazında okunur: '
+          'grup harfi numune kodunun sonundaki harftir (ör. Ş-2319-K → K). Numune ve hayvan numaraları saklanmaz.',
+      ozet: ozet,
+      detay: (k) => [
+        for (final x in k)
+          if (raporlar[x.t] case final m?)
+            for (final g in m.gruplar) ...[
+              _baslik('${g.harf == '—' ? 'Grup harfi yok' : '${g.harf} grubu'} (${g.n} numune)'),
+              for (final q in m.referans)
+                if (g.ort[q.kod] != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(children: [
+                      SizedBox(width: 110, child: Text(q.ad)),
+                      SizedBox(width: 70, child: Text(sayi(g.ort[q.kod], ondalik: 2))),
+                      Expanded(
+                          child: Text(
+                              '${q.aralik} ${q.birim}${g.disari(q.kod) > 0 ? '   ${(g.yuksek[q.kod] ?? 0) > 0 ? '▲' : '▼'} ${g.disari(q.kod)}/${(g.olculen[q.kod] ?? g.n).toInt()}' : ''}',
+                              style: TextStyle(color: g.disari(q.kod) > 0 ? Colors.red.shade700 : Renk.soluk))),
+                    ]),
+                  ),
+            ],
+      ],
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String y) => isEmpty ? y : this;
 }
