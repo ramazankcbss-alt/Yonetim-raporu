@@ -266,14 +266,18 @@ function rsDosyalar_() {
 function rsDriveAra_(ifade, uygun) {
   var l = [];
   if (typeof Drive === 'undefined') return l;
-  var tok = null, n = 0, tur = " and (mimeType = 'application/vnd.google-apps.spreadsheet' or mimeType contains 'spreadsheetml' or mimeType contains 'ms-excel')";
+  // Not: Drive sorgusunda mimeType için yalnızca = kullanılabilir ("contains" sorguyu geçersiz kılar).
+  var tok = null, n = 0, tur = " and (mimeType = 'application/vnd.google-apps.spreadsheet'" +
+    " or mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'" +
+    " or mimeType = 'application/vnd.ms-excel' or mimeType = 'application/vnd.ms-excel.sheet.macroEnabled.12')";
   try {
     do {
       var r, fl;
       try {
         r = Drive.Files.list({ q: "name contains '" + ifade + "' and trashed = false" + tur, corpora: 'allDrives', includeItemsFromAllDrives: true,
           supportsAllDrives: true, pageSize: 500, pageToken: tok, fields: 'nextPageToken,files(id,name,mimeType)' });
-        fl = (r.files || []).map(function (x) { return [x.id, x.name, x.mimeType]; });
+        if (!r.files) throw new Error('v2');
+        fl = r.files.map(function (x) { return [x.id, x.name, x.mimeType]; });
       } catch (e) {
         r = Drive.Files.list({ q: "title contains '" + ifade + "' and trashed = false" + tur, corpora: 'allDrives', includeItemsFromAllDrives: true,
           supportsAllDrives: true, maxResults: 500, pageToken: tok });
@@ -285,7 +289,8 @@ function rsDriveAra_(ifade, uygun) {
       });
       tok = r.nextPageToken;
     } while (tok && ++n < 20);
-  } catch (e3) {}
+  } catch (e3) { rsDriveAra_.hata = String(e3).slice(0, 300); }
+  rsDriveAra_.bulunan = (rsDriveAra_.bulunan || 0) + l.length;
   return l;
 }
 
@@ -358,6 +363,7 @@ function rsListe_(yeniden) {
     return x;
   }).sort(function (p, q) { return p.ciftlik.localeCompare(q.ciftlik) || (q.yil * 12 + q.ay) - (p.yil * 12 + p.ay); });
   var sonuc = { ok: true, surum: RS_SURUM_, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
+    ortakDrive: { bulunan: rsDriveAra_.bulunan || 0, hata: rsDriveAra_.hata || '' },
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(RS_SONUC_, sonuc);
   return sonuc;
