@@ -323,7 +323,7 @@ void main() {
   test('Veteriner konum kısaltmaları', () {
     expect(veterinerKonumu('A-5 SOL'), 'ahir 5 sol');
     expect(veterinerKonumu('A-6 SAĞ'), 'ahir 6 sag');
-    expect(veterinerKonumu('A.A. 4 SOL 3'), 'acik ahir 4 sol 3');
+    expect(veterinerKonumu('A.A. 4 SOL 3'), 'yari acik 4 sol 3');
     expect(veterinerKonumu('A2 SOL1 TOPALLAR'), 'ahir 2 sol 1 topallar');
     expect(veterinerKonumu('AHIR 6 SOL'), 'ahir 6 sol');
     expect(veterinerKonumu('FRESH'), 'fresh');
