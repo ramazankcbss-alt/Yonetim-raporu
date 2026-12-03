@@ -216,4 +216,35 @@ void main() {
     expect(m.muhasebe['saman']!.$1, 1000);
     expect(m.basGunlukTl(a.sistem!.gruplar.single), closeTo(660 * 3 / 10 / 30, 0.0001));
   });
+
+  test('ahır yerleşkesi: bina kenarındaki taraf yazıları iç bölmeleri adlandırır (örnek şema)', () {
+    final k = <RsKutu>[
+      (ad: 'AHIR 8 SAĞ', r: 0, c: 0, rs: 10, cs: 1), // kenar yazısı
+      (ad: 'GEBE DÜVELER', r: 0, c: 1, rs: 10, cs: 1),
+      (ad: 'GEBE DÜVELER', r: 0, c: 2, rs: 10, cs: 1),
+      (ad: 'AHIR 8 SOL', r: 0, c: 3, rs: 10, cs: 1), // kenar yazısı
+      (ad: 'AHIR 9 sol', r: 0, c: 5, rs: 10, cs: 1), // kendi içinde yazılı bölme
+      (ad: 'AHIR 9 sağ', r: 0, c: 6, rs: 10, cs: 1),
+      (ad: 'SAĞIMHANE', r: 0, c: 7, rs: 5, cs: 2),
+      (ad: 'YARI AÇIK 7 SAĞ', r: 12, c: 0, rs: 10, cs: 1),
+      (ad: '', r: 12, c: 1, rs: 4, cs: 1),
+      (ad: 'DÜVELER', r: 16, c: 1, rs: 6, cs: 1),
+      (ad: 'DÜVELER', r: 12, c: 2, rs: 10, cs: 1),
+      (ad: 'YARI AÇIK 7 SOL', r: 12, c: 3, rs: 10, cs: 1),
+    ];
+    final b = rsBolmeler(k);
+    RsBolme bul(String ad) => b.firstWhere((x) => x.ad == ad);
+    expect(bul('AHIR 8 SAĞ').c, 1);
+    expect(bul('AHIR 8 SOL').c, 2);
+    expect(bul('AHIR 8 SAĞ').icerik, ['GEBE DÜVELER']);
+    expect(bul('YARI AÇIK 7 SAĞ').parcalar.length, 2);
+    expect(bul('YARI AÇIK 7 SAĞ').rs, 10);
+    expect(bul('YARI AÇIK 7 SOL').c, 2);
+    expect(bul('AHIR 9 sağ').c, 6); // sağımhane yanındaki bölme kendi başına kalır
+    expect(bul('SAĞIMHANE').c, 7);
+    expect(b.where((x) => x.ad == 'GEBE DÜVELER' || x.ad == 'DÜVELER'), isEmpty);
+    final kutu = [for (final x in b) x.kutu];
+    expect(kutu[rsAhirEsle('AÇIK AHIR 7 SAĞ 2', kutu)].ad, 'YARI AÇIK 7 SAĞ');
+    expect(kutu[rsAhirEsle('AHIR 8 SOL 2', kutu)].ad, 'AHIR 8 SOL');
+  });
 }

@@ -503,6 +503,9 @@ class RsYerleske {
   final String sayfa;
   final int satir, sutun;
   final List<RsKutu> kutular;
+
+  /// Bina tarafları: kenarındaki "AHIR 3 SAĞ" gibi yazıların, binanın o tarafındaki bölmelerle birleştirilmiş hali.
+  late final List<RsBolme> bolmeler = rsBolmeler(kutular);
   final List<({String ad, int r, int c})> notlar;
   final List<({String ad, double miktar, String tur})> silaj;
 }
@@ -540,6 +543,67 @@ class _AhirAdi {
   late final bool yari, acik, eski, ahir;
   String? no, yon;
   late final String kok, ek;
+}
+
+/// Haritada çizilen bölüm: bir binanın sağ / sol tarafı (birden çok iç bölmeyle) ya da tek başına bir bölme.
+class RsBolme {
+  RsBolme(this.ad, this.icerik, this.parcalar)
+      : r = parcalar.map((k) => k.r).reduce((a, b) => a < b ? a : b),
+        c = parcalar.map((k) => k.c).reduce((a, b) => a < b ? a : b),
+        rs = parcalar.map((k) => k.r + k.rs).reduce((a, b) => a > b ? a : b) - parcalar.map((k) => k.r).reduce((a, b) => a < b ? a : b),
+        cs = parcalar.map((k) => k.c + k.cs).reduce((a, b) => a > b ? a : b) - parcalar.map((k) => k.c).reduce((a, b) => a < b ? a : b);
+  final String ad;
+
+  /// İç bölmelerde yazan içerik (GEBE DÜVELER, REVİR …).
+  final List<String> icerik;
+  final List<RsKutu> parcalar;
+  final int r, c, rs, cs;
+  RsKutu get kutu => (ad: ad, r: r, c: c, rs: rs, cs: cs);
+}
+
+/// Şemadaki taraf yazıları: "AHIR 3 SAĞ" ve "AHIR 3 SOL" gibi bir binanın iki kenarına yazılmış adlar ayrı bina değildir;
+/// binanın o tarafındaki iç bölmeleri adlandırır. Yazının hangi yandaki bölmeleri kapsadığı, aynı binanın karşı taraf
+/// yazısının bulunduğu yöne göre belirlenir (karşı taraf yoksa, yanında taraf adı taşımayan bölme olan yöne göre).
+/// Kendi içinde taraf adı yazan bölmeler (AHIR 1 sol / AHIR 1 sağ) olduğu gibi kalır.
+List<RsBolme> rsBolmeler(List<RsKutu> kutular) {
+  final p = [for (final k in kutular) k.ad.isEmpty ? null : _AhirAdi(k.ad)];
+  bool tarafli(int i) => p[i]?.yon != null;
+  bool ortusur(RsKutu a, RsKutu b) => a.r < b.r + b.rs && b.r < a.r + a.rs;
+  String bina(_AhirAdi x) => '${x.yari}|${x.acik}|${x.ahir}|${x.eski}|${x.no}|${x.kok}';
+  final sahip = <int, int>{}; // iç bölme → taraf yazısı
+  final yazilar = <int>[];
+  for (var i = 0; i < kutular.length; i++) {
+    if (!tarafli(i)) continue;
+    final k = kutular[i];
+    final karsi = [
+      for (var j = 0; j < kutular.length; j++)
+        if (j != i && tarafli(j) && p[j]!.yon != p[i]!.yon && bina(p[j]!) == bina(p[i]!) && ortusur(kutular[j], k)) j,
+    ];
+    final yonler = karsi.isEmpty ? [-1, 1] : [kutular[karsi.first].c < k.c ? -1 : 1];
+    for (final y in yonler) {
+      final kom = [
+        for (var j = 0; j < kutular.length; j++)
+          if (j != i && !tarafli(j) && ortusur(kutular[j], k) && (y < 0 ? kutular[j].c + kutular[j].cs == k.c : kutular[j].c == k.c + k.cs)) j,
+      ];
+      if (kom.isEmpty) continue;
+      yazilar.add(i);
+      for (final j in kom) {
+        sahip.putIfAbsent(j, () => i);
+      }
+      break;
+    }
+  }
+  final l = <RsBolme>[];
+  for (final i in yazilar) {
+    final ic = [for (final e in sahip.entries) if (e.value == i) e.key];
+    if (ic.isEmpty) continue;
+    l.add(RsBolme(kutular[i].ad, [for (final j in ic) if (kutular[j].ad.isNotEmpty) kutular[j].ad].toSet().toList(), [for (final j in ic) kutular[j]]));
+  }
+  for (var i = 0; i < kutular.length; i++) {
+    if (yazilar.contains(i) || sahip.containsKey(i)) continue;
+    l.add(RsBolme(kutular[i].ad, const [], [kutular[i]]));
+  }
+  return l;
 }
 
 /// Rasyon dosyasındaki dağıtım noktasını (ahır adı) şemadaki bölmeye eşler; bulunamazsa -1.
@@ -604,7 +668,7 @@ typedef RsBolmeYuku = ({RsGrup grup, String ahir, double hayvan, double yemlenen
 class RsYerleskeYuku {
   RsYerleskeYuku(this.bolmeler, this.eslenmeyen);
 
-  /// Bölme sırası (yerleske.kutular indeksi) → yükler.
+  /// Bölüm sırası (yerleske.bolmeler indeksi) → yükler.
   final Map<int, List<RsBolmeYuku>> bolmeler;
 
   /// Şemada yeri bulunamayan dağıtım noktaları.
@@ -617,12 +681,13 @@ RsYerleskeYuku rsYerleskeYuku(RsAy a, RsMaliyet m) {
   final y = a.yerleske;
   final b = <int, List<RsBolmeYuku>>{}, e = <RsBolmeYuku>[];
   if (y == null) return RsYerleskeYuku(b, e);
+  final kutular = [for (final x in y.bolmeler) x.kutu];
   for (final g in a.gruplar) {
     final kgTl = g.basKg > 0 ? m.grupBasTl(g) / g.basKg : 0.0;
     for (final h in g.ahirlar) {
       if (h.hayvan <= 0 && h.gunlukKg <= 0) continue;
       final yk = (grup: g, ahir: h.ad, hayvan: h.hayvan, yemlenen: h.yemlenen, gunlukKg: h.gunlukKg, ogundeKg: h.ogundeKg, gunlukTl: h.gunlukKg * kgTl);
-      final i = rsAhirEsle(h.ad, y.kutular);
+      final i = rsAhirEsle(h.ad, kutular);
       if (i < 0) {
         e.add(yk);
       } else {

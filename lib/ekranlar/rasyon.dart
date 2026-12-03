@@ -604,7 +604,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
           ]),
       ]),
       const SizedBox(height: 8),
-      _YerleskeHaritasi(yerleske: y, yuk: yuk, renk: renk, onTap: (i) => _bolmeAc(y.kutular[i], yuk.bolmeler[i] ?? const [], m)),
+      _YerleskeHaritasi(yerleske: y, yuk: yuk, renk: renk, onTap: (i) => _bolmeAc(y.bolmeler[i], yuk.bolmeler[i] ?? const [], m)),
       Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text('Haritaya işlenen: ${sayi(yuk.eslenenKg / 1000, ondalik: 1)} t/gün · rasyon toplamı ${sayi(a.gunlukKg / 1000, ondalik: 1)} t/gün',
@@ -620,7 +620,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
         satirlar: [
           for (final e in (yuk.bolmeler.entries.toList()
             ..sort((p, q) => q.value.fold<double>(0, (t, x) => t + x.hayvan).compareTo(p.value.fold<double>(0, (t, x) => t + x.hayvan)))))
-            [y.kutular[e.key].ad, e.value.map((x) => x.grup.ad).toSet().join(' + '), sayi(e.value.fold<double>(0, (t, x) => t + x.hayvan)),
+            [y.bolmeler[e.key].ad, e.value.map((x) => x.grup.ad).toSet().join(' + '), sayi(e.value.fold<double>(0, (t, x) => t + x.hayvan)),
               sayi(e.value.fold<double>(0, (t, x) => t + x.gunlukKg)), e.value.map((x) => x.grup.ogun > 0 ? sayi(x.grup.ogun) : '—').toSet().join(' / ')],
           ['Toplam', '', sayi(yuk.bolmeler.values.expand((l) => l).fold<double>(0, (t, x) => t + x.hayvan)), sayi(yuk.eslenenKg), ''],
         ],
@@ -658,7 +658,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  void _bolmeAc(RsKutu k, List<RsBolmeYuku> l, RsMaliyet m) {
+  void _bolmeAc(RsBolme k, List<RsBolmeYuku> l, RsMaliyet m) {
     final hm = <String, (String, double)>{};
     for (final y in l) {
       if (y.grup.basKg <= 0) continue;
@@ -678,6 +678,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
         initialChildSize: l.isEmpty ? 0.3 : 0.7,
         builder: (c, sk) => ListView(controller: sk, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
           Text(k.ad.isEmpty ? 'Adsız bölme' : k.ad, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          if (k.icerik.isNotEmpty) Text('Bölmeler: ${k.icerik.join(', ')}', style: const TextStyle(color: Renk.soluk)),
           if (l.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -841,7 +842,7 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
     final y = widget.yerleske;
     // Boş kenar satır / sütunları kırp.
     var r0 = y.satir, c0 = y.sutun;
-    for (final k in y.kutular) {
+    for (final k in y.bolmeler) {
       if (k.r < r0) r0 = k.r;
       if (k.c < c0) c0 = k.c;
     }
@@ -881,7 +882,7 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
               width: w,
               height: h,
               child: Stack(children: [
-                for (var i = 0; i < y.kutular.length; i++) _kutu(i, y.kutular[i], r0, c0),
+                for (var i = 0; i < y.bolmeler.length; i++) _kutu(i, y.bolmeler[i], r0, c0),
                 for (final n in y.notlar)
                   Positioned(
                     left: 8 + (n.c - c0) * _sw,
@@ -898,17 +899,20 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
     });
   }
 
-  Widget _kutu(int i, RsKutu k, int r0, int c0) {
+  Widget _kutu(int i, RsBolme k, int r0, int c0) {
     final l = widget.yuk.bolmeler[i] ?? const <RsBolmeYuku>[];
     final renk = l.isEmpty ? null : widget.renk[l.first.grup];
     final kw = k.cs * _sw - _bosluk * 2, kh = k.rs * _sh - _bosluk * 2;
+    final w = kw < 20 ? 20.0 : kw, h = kh < 16 ? 16.0 : kh;
     final hayvan = l.fold<double>(0, (t, y) => t + y.hayvan), kg = l.fold<double>(0, (t, y) => t + y.gunlukKg);
     final yazi = Column(mainAxisSize: MainAxisSize.min, children: [
       if (k.ad.isNotEmpty)
-        Text(k.ad, textAlign: TextAlign.center, maxLines: 4,
-            style: TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w600, color: l.isEmpty ? Renk.soluk : Renk.yazi)),
+        Text(k.ad, textAlign: TextAlign.center, maxLines: 3,
+            style: TextStyle(fontSize: 11.5, height: 1.15, fontWeight: FontWeight.w700, color: l.isEmpty ? Renk.soluk : Renk.yazi)),
+      if (k.icerik.isNotEmpty)
+        Text(k.icerik.join(' · '), textAlign: TextAlign.center, maxLines: 3, style: const TextStyle(fontSize: 9.5, color: Renk.soluk)),
       const SizedBox(height: 4),
-      // Her bölmede hayvan sayısı: rasyon dosyasında bu bölmeye dağıtım yoksa "—".
+      // Her bölümde hayvan sayısı: rasyon dosyasında bu bölüme dağıtım yoksa "—".
       Text(l.isEmpty ? '— baş' : '${sayi(hayvan)} baş',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: l.isEmpty ? Renk.soluk : Renk.yazi)),
       if (l.isNotEmpty) ...[
@@ -917,21 +921,38 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
             style: TextStyle(fontSize: 9.5, color: renk ?? Renk.soluk, fontWeight: FontWeight.w600)),
       ],
     ]);
+    final cizgi = renk ?? const Color(0xFF94A3B8);
     return Positioned(
       left: 8 + (k.c - c0) * _sw + _bosluk,
       top: 8 + (k.r - r0) * _sh + _bosluk,
-      width: kw < 20 ? 20 : kw,
-      height: kh < 16 ? 16 : kh,
+      width: w,
+      height: h,
       child: GestureDetector(
         onTap: () => widget.onTap(i),
         child: Container(
           decoration: BoxDecoration(
             color: renk?.withValues(alpha: 0.18) ?? Renk.zemin,
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: renk ?? const Color(0xFF94A3B8), width: renk == null ? 1 : 2),
+            border: Border.all(color: cizgi, width: renk == null ? 1 : 2),
           ),
-          padding: const EdgeInsets.all(4),
-          child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: (kw < 20 ? 20 : kw) - 8, child: yazi))),
+          child: Stack(children: [
+            // Aynı tarafın iç bölmeleri ince çizgiyle ayrılır.
+            if (k.parcalar.length > 1)
+              for (final p in k.parcalar)
+                Positioned(
+                  left: (p.c - k.c) * _sw,
+                  top: (p.r - k.r) * _sh,
+                  width: p.cs * _sw - _bosluk * 2,
+                  height: p.rs * _sh - _bosluk * 2,
+                  child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: cizgi.withValues(alpha: 0.35), width: 0.8))),
+                ),
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: w - 8, child: yazi))),
+              ),
+            ),
+          ]),
         ),
       ),
     );
