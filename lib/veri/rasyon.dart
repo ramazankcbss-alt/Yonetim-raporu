@@ -890,7 +890,9 @@ class YtKupe {
         sapToplam = _n(j['sapToplam']).toInt(),
         grupsuzToplam = _n(j['grupsuzToplam']).toInt(),
         grupsuz = _sayilar(j['grupsuz']),
-        gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtKupeGrup.json(x)];
+        gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtKupeGrup.json(x)],
+        saglik = j['saglik'] is Map<String, dynamic> ? YtSaglik.json(j['saglik'] as Map<String, dynamic>) : null;
+  final YtSaglik? saglik;
   final DateTime? sapTarih;
   final String sapAd, hata, yok;
   final bool sapYok;
@@ -903,6 +905,110 @@ class YtKupe {
   int get cikmis => gruplar.fold(0, (t, g) => t + g.cikmis);
   int get bulunamayan => gruplar.fold(0, (t, g) => t + g.bulunamayan);
   int get mukerrer => gruplar.fold(0, (t, g) => t + g.mukerrer);
+}
+
+Map<String, Map<String, double>> _ikiDuzey(Object? v) =>
+    v is Map ? {for (final e in v.entries) '${e.key}': _sayilar(e.value)} : const {};
+
+/// Veteriner kayıtlarından çıkarılan ay sonu fizyolojik dönemi ve rasyon grubu uyumu.
+class YtDonem {
+  YtDonem.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}',
+        etiket = '${j['etiket'] ?? ''}',
+        toplam = _n(j['toplam']).toInt(),
+        uygun = _n(j['uygun']).toInt(),
+        beklenen = [for (final x in (j['beklenen'] as List? ?? const [])) '$x'],
+        gruplar = _sayilar(j['gruplar']);
+  final String ad, etiket;
+  final int toplam, uygun;
+
+  /// Bu dönemdeki hayvanın bulunması gereken grup(lar); boşsa dosyada uygun grup yok ya da yalnızca bilgi amaçlı.
+  final List<String> beklenen;
+  final Map<String, double> gruplar;
+
+  bool uygunMu(String grup) =>
+      beklenen.contains(grup) || (ad == 'sagmal' && beklenen.isNotEmpty && const {'sagmal', 'yuksek', 'orta', 'fresh'}.contains(ytSinif(grup)));
+}
+
+/// Sürü sağlığı ve beslenme entegrasyonu (yalnızca sayılar).
+class YtSaglik {
+  YtSaglik.json(Map<String, dynamic> j)
+      : tarih = DateTime.tryParse('${j['tarih'] ?? ''}'),
+        hata = '${j['hata'] ?? ''}',
+        gebelikSuresi = _n(j['gebelikSuresi']).toInt(),
+        gebelikOrnek = _n(j['gebelikOrnek']).toInt(),
+        kayitli = _n(j['kayitli']).toInt(),
+        kayitsiz = _n(j['kayitsiz']).toInt(),
+        cozulmeyenTasma = _n(j['cozulmeyenTasma']).toInt(),
+        donemler = [for (final x in (j['donem'] as List? ?? const [])) if (x is Map<String, dynamic>) YtDonem.json(x)],
+        vaka = _ikiDuzey(j['vaka']),
+        olum = _ikiDuzey(j['olum']),
+        yer = _ikiDuzey(j['yer']),
+        tedaviGun = _sayilar(j['tedaviGun']),
+        konum = _sayilar(j['konum']),
+        dogum = _sayilar(j['dogum']),
+        toh = _sayilar(j['toh']),
+        listeDisi = _sayilar(j['listeDisi']),
+        geb = {
+          if (j['geb'] is Map)
+            for (final e in (j['geb'] as Map).entries)
+              '${e.key}': e.value is List && (e.value as List).length == 2 ? (_n((e.value as List)[0]), _n((e.value as List)[1])) : (0.0, 0.0),
+        },
+        dosyalar = [for (final x in (j['dosyalar'] as List? ?? const [])) '$x'];
+  final DateTime? tarih;
+  final String hata;
+  final int gebelikSuresi, gebelikOrnek, kayitli, kayitsiz, cozulmeyenTasma;
+  final List<YtDonem> donemler;
+
+  /// Kategori → grup → hasta hayvan · ölüm kategorisi → grup → baş · konum → dönem → baş (son bilinen yer).
+  final Map<String, Map<String, double>> vaka, olum, yer;
+  final Map<String, double> tedaviGun, konum, dogum, toh, listeDisi;
+
+  /// Grup → (gebe, boş) muayene sonucu.
+  final Map<String, (double, double)> geb;
+  final List<String> dosyalar;
+}
+
+/// Grup adının sınıfı (sunucudaki ssSinif_ ile aynı kural).
+String ytSinif(String ad) {
+  final a = _ascii(ad);
+  bool v(String d) => RegExp(d).hasMatch(a);
+  if (v(r'close|yakin|transition|dogum oncesi')) return 'close';
+  if (v(r'fresh|taze')) return 'fresh';
+  if (v(r'revir|hasta|topal')) return 'revir';
+  if (v(r'kuru')) return 'kuru';
+  if (v(r'gebe ?duve')) return 'gebeduve';
+  if (v(r'besi|ithal|dana|tosun|erkek')) return 'besi';
+  if (v(r'duve')) return 'duve';
+  if (v(r'yuksek')) return 'yuksek';
+  if (v(r'orta|dusuk')) return 'orta';
+  if (v(r'sagmal|verim|sagilan|inek')) return 'sagmal';
+  if (v(r'buzagi|mama|kulube|iglo|sut emen')) return 'buzagi';
+  return 'diger';
+}
+
+/// Küpe listesindeki grup adının yem tüketimi tablosundaki karşılığı (aynı ad, yoksa aynı sınıf).
+YtGrup? ytRasyonGrubu(YtBlok? b, String ad) {
+  if (b == null) return null;
+  final a = _ascii(ad);
+  return b.gruplar.where((g) => _ascii(g.ad) == a).firstOrNull ??
+      b.gruplar.where((g) => ytSinif(g.ad) == ytSinif(ad) && ytSinif(ad) != 'diger').firstOrNull;
+}
+
+/// Hayvanın bulunması gereken grubun rasyonu ile bulunduğu grubun rasyonu arasındaki baş başı günlük fark (hammadde anahtarı → kg).
+/// Pozitif: hayvan olması gerekenden az alıyor (eksik); negatif: fazla.
+Map<String, double>? ytBeslenmeFarki(YtAy a, String beklenen, String bulundugu) {
+  final b = a.rasyon ?? a.esas;
+  final e = ytRasyonGrubu(b, beklenen), g = ytRasyonGrubu(b, bulundugu);
+  if (e == null || g == null || identical(e, g)) return null;
+  final m = <String, double>{};
+  for (final k in e.kalemler) {
+    m[k.anahtar] = (m[k.anahtar] ?? 0) + k.basKg;
+  }
+  for (final k in g.kalemler) {
+    m[k.anahtar] = (m[k.anahtar] ?? 0) - k.basKg;
+  }
+  return m;
 }
 
 /// "DANA|D|Y|HOLSTEIN" → "Dana · dişi · yerli · Holstein" (SAP Cins / Cinsiyet / Menşei uyarlama tabloları).
