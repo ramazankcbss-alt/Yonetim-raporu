@@ -184,6 +184,7 @@ class RsAy {
 class RsOzet {
   RsOzet.json(Map<String, dynamic> j)
       : tur = '${j['tur'] ?? 'rasyon'}',
+        saglikVar = j['saglik'] == true,
         rasyonKg = _n(j['rasyonKg']),
         sistemKg = _n(j['sistemKg']),
         ad = '${j['ad'] ?? ''}'.trim(),
