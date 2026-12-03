@@ -499,10 +499,14 @@ class RsYerleske {
         silaj = [
           for (final x in (j['silaj'] as List? ?? const []))
             if (x is Map) (ad: '${x['ad'] ?? ''}'.trim(), miktar: _n(x['miktar']), tur: '${x['tur'] ?? ''}'.trim()),
-        ];
+        ],
+        cizim = j['cizim'] is Map<String, dynamic> && (j['cizim'] as Map)['sut'] is List ? RsCizim.json(j['cizim'] as Map<String, dynamic>) : null;
   final String sayfa;
   final int satir, sutun;
   final List<RsKutu> kutular;
+
+  /// Sayfanın birebir çizimi (kenarlık, renk, yazı); sunucu okuyamadıysa null.
+  final RsCizim? cizim;
 
   /// Bina tarafları: kenarındaki "AHIR 3 SAĞ" gibi yazıların, binanın o tarafındaki bölmelerle birleştirilmiş hali.
   late final List<RsBolme> bolmeler = rsBolmeler(kutular);
@@ -543,6 +547,56 @@ class _AhirAdi {
   late final bool yari, acik, eski, ahir;
   String? no, yon;
   late final String kok, ek;
+}
+
+/// Yerleşke sayfasının birebir çizimi (piksel; A1'in sol üst köşesi 0,0).
+class RsCizim {
+  RsCizim.json(Map<String, dynamic> j)
+      : sut = [for (final x in (j['sut'] as List? ?? const [])) _n(x)],
+        sat = [for (final x in (j['sat'] as List? ?? const [])) _n(x)],
+        cizgiler = [
+          for (final x in (j['cizgi'] as List? ?? const []))
+            if (x is List && x.length >= 5) (x1: _n(x[0]), y1: _n(x[1]), x2: _n(x[2]), y2: _n(x[3]), kalinlik: _n(x[4])),
+        ],
+        dolgular = [
+          for (final x in (j['dolgu'] as List? ?? const []))
+            if (x is List && x.length >= 5) (x: _n(x[0]), y: _n(x[1]), w: _n(x[2]), h: _n(x[3]), renk: int.tryParse('${x[4]}', radix: 16) ?? 0xFFFFFF),
+        ],
+        yazilar = [
+          for (final x in (j['yazi'] as List? ?? const []))
+            if (x is List && x.length >= 9)
+              (x: _n(x[0]), y: _n(x[1]), w: _n(x[2]), h: _n(x[3]), metin: '${x[4]}', aci: _n(x[5]), dikey: _n(x[6]) == 1, boy: _n(x[7]),
+                kalin: _n(x[8]) == 1, yatay: x.length > 9 ? '${x[9]}' : '', dusey: x.length > 10 ? '${x[10]}' : ''),
+        ] {
+    var t = 0.0;
+    for (final w in sut) {
+      x.add(t);
+      t += w;
+    }
+    x.add(t);
+    t = 0;
+    for (final h in sat) {
+      y.add(t);
+      t += h;
+    }
+    y.add(t);
+  }
+  final List<double> sut, sat;
+  final List<({double x1, double y1, double x2, double y2, double kalinlik})> cizgiler;
+  final List<({double x, double y, double w, double h, int renk})> dolgular;
+  final List<({double x, double y, double w, double h, String metin, double aci, bool dikey, double boy, bool kalin, String yatay, String dusey})> yazilar;
+
+  /// Sütun / satır başlangıçları (piksel); son eleman toplam genişlik / yükseklik.
+  final List<double> x = [], y = [];
+  double get genislik => x.last;
+  double get yukseklik => y.last;
+
+  /// Hücre aralığının piksel dikdörtgeni (r, c 0 tabanlı).
+  ({double x, double y, double w, double h}) alan(int r, int c, int rs, int cs) {
+    double px(int i) => x[i.clamp(0, x.length - 1)];
+    double py(int i) => y[i.clamp(0, y.length - 1)];
+    return (x: px(c), y: py(r), w: px(c + cs) - px(c), h: py(r + rs) - py(r));
+  }
 }
 
 /// Haritada çizilen bölüm: bir binanın sağ / sol tarafı (birden çok iç bölmeyle) ya da tek başına bir bölme.

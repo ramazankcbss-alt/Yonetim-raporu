@@ -840,6 +840,7 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
   @override
   Widget build(BuildContext context) {
     final y = widget.yerleske;
+    if (y.cizim != null) return _birebir(context, y.cizim!);
     // Boş kenar satır / sütunları kırp.
     var r0 = y.satir, c0 = y.sutun;
     for (final k in y.bolmeler) {
@@ -897,6 +898,102 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
         ),
       ]);
     });
+  }
+
+  /// Sayfadaki çizimin birebir kopyası; rasyon dağıtımı olan bölümler grup rengiyle boyanır, üzerine hayvan sayısı yazılır.
+  Widget _birebir(BuildContext context, RsCizim c) {
+    final y = widget.yerleske;
+    return LayoutBuilder(builder: (context, cs) {
+      final sigdir = (cs.maxWidth / c.genislik).clamp(0.15, 1.0);
+      final acilis = sigdir < 0.55 ? 0.55 : sigdir;
+      if (_genislik != cs.maxWidth) {
+        _genislik = cs.maxWidth;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _olcekle(acilis);
+        });
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          TextButton.icon(onPressed: () => _olcekle(sigdir), icon: const Icon(Icons.fit_screen_outlined, size: 18), label: const Text('Tamamı')),
+          TextButton.icon(onPressed: () => _olcekle(acilis), icon: const Icon(Icons.zoom_in, size: 18), label: const Text('Okunur boy')),
+          const Spacer(),
+          const Text('Sürükleyerek gezin', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+        ]),
+        Container(
+          height: (MediaQuery.of(context).size.height * 0.62).clamp(380.0, 760.0),
+          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Renk.cizgi), borderRadius: BorderRadius.circular(10)),
+          clipBehavior: Clip.antiAlias,
+          child: InteractiveViewer(
+            transformationController: _tc,
+            constrained: false,
+            minScale: 0.1,
+            maxScale: 5,
+            boundaryMargin: const EdgeInsets.all(150),
+            child: SizedBox(
+              width: c.genislik,
+              height: c.yukseklik,
+              child: Stack(children: [
+                // Önce bölüm boyaları (çizginin altında kalsın), sonra sayfanın kendisi, en üstte hayvan sayıları.
+                for (var i = 0; i < y.bolmeler.length; i++)
+                  if (widget.yuk.bolmeler[i] case final l? when l.isNotEmpty)
+                    for (final p in y.bolmeler[i].parcalar)
+                      () {
+                        final a = c.alan(p.r, p.c, p.rs, p.cs);
+                        return Positioned(left: a.x, top: a.y, width: a.w, height: a.h,
+                            child: ColoredBox(color: (widget.renk[l.first.grup] ?? Renk.ana).withValues(alpha: 0.28)));
+                      }(),
+                Positioned.fill(child: CustomPaint(painter: _SayfaCizimi(c))),
+                for (var i = 0; i < y.bolmeler.length; i++) _etiket(i, y.bolmeler[i], c),
+              ]),
+            ),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  /// Bölümün üstündeki dokunma alanı ve hayvan sayısı rozeti.
+  Widget _etiket(int i, RsBolme k, RsCizim c) {
+    final l = widget.yuk.bolmeler[i] ?? const <RsBolmeYuku>[];
+    final a = c.alan(k.r, k.c, k.rs, k.cs);
+    final ahir = k.parcalar.length > 1 || k.icerik.isNotEmpty || RegExp(r'ahır|ahir|açık|acik|padoks|revir|düve|duve|besi', caseSensitive: false).hasMatch(k.ad);
+    final renk = l.isEmpty ? null : widget.renk[l.first.grup];
+    final hayvan = l.fold<double>(0, (t, y) => t + y.hayvan), kg = l.fold<double>(0, (t, y) => t + y.gunlukKg);
+    return Positioned(
+      left: a.x,
+      top: a.y,
+      width: a.w,
+      height: a.h,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => widget.onTap(i),
+        child: (l.isEmpty && !ahir)
+            ? const SizedBox.expand()
+            : Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Container(
+                    margin: const EdgeInsets.all(2),
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: renk ?? const Color(0xFF94A3B8), width: renk == null ? 1 : 1.6),
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(l.isEmpty ? '— baş' : '${sayi(hayvan)} baş',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: l.isEmpty ? Renk.soluk : Renk.yazi)),
+                      if (l.isNotEmpty) ...[
+                        Text('${sayi(kg / 1000, ondalik: 1)} t/gün', style: const TextStyle(fontSize: 10.5, color: Renk.yazi)),
+                        Text(l.map((y) => y.grup.ad).toSet().join(' + '),
+                            style: TextStyle(fontSize: 9.5, color: renk ?? Renk.soluk, fontWeight: FontWeight.w700)),
+                      ],
+                    ]),
+                  ),
+                ),
+              ),
+      ),
+    );
   }
 
   Widget _kutu(int i, RsBolme k, int r0, int c0) {
@@ -957,4 +1054,52 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
       ),
     );
   }
+}
+
+/// Sayfanın kendi çizimi: dolgu renkleri, kenarlıklar (kalınlıklarıyla) ve yazılar (sayfadaki açıyla).
+class _SayfaCizimi extends CustomPainter {
+  _SayfaCizimi(this.c);
+  final RsCizim c;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final d in c.dolgular) {
+      canvas.drawRect(Rect.fromLTWH(d.x, d.y, d.w, d.h), Paint()..color = Color(0xFF000000 | d.renk));
+    }
+    final p = Paint()
+      ..color = const Color(0xFF1F2937)
+      ..strokeCap = StrokeCap.square;
+    for (final l in c.cizgiler) {
+      p.strokeWidth = l.kalinlik;
+      canvas.drawLine(Offset(l.x1, l.y1), Offset(l.x2, l.y2), p);
+    }
+    for (final t in c.yazilar) {
+      final dikey = t.dikey;
+      final yan = t.aci.abs() >= 45;
+      final metin = dikey ? t.metin.split('').join('\n') : t.metin;
+      final tp = TextPainter(
+        text: TextSpan(
+            text: metin,
+            style: TextStyle(fontSize: t.boy * 1.25, fontWeight: t.kalin ? FontWeight.w700 : FontWeight.w400, color: const Color(0xFF374151), height: 1.1)),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: dikey ? 40 : (yan ? (t.h > 0 ? t.h : 400) : (t.w > 20 ? t.w + 200 : 400)));
+      canvas.save();
+      if (yan) {
+        canvas.translate(t.x + t.w / 2, t.y + t.h / 2);
+        canvas.rotate(-t.aci * 3.141592653589793 / 180);
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+      } else {
+        final ortala = t.yatay == 'CENTER' || dikey;
+        final sag = t.yatay == 'RIGHT';
+        final dx = ortala ? t.x + (t.w - tp.width) / 2 : (sag ? t.x + t.w - tp.width - 3 : t.x + 3);
+        final dy = t.dusey == 'TOP' ? t.y + 2 : (t.dusey == 'MIDDLE' || dikey ? t.y + (t.h - tp.height) / 2 : t.y + t.h - tp.height - 2);
+        tp.paint(canvas, Offset(dx, dy));
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SayfaCizimi old) => old.c != c;
 }
