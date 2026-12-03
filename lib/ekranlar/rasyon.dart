@@ -599,6 +599,47 @@ class _RasyonEkranState extends State<RasyonEkran> {
             'güncellenmemiş ya da grup tanımı rapordan farklıdır (ör. antibiyotikli inekler, sütten kesilen buzağıların hangi rasyona '
             'alındığı). Süt emen buzağılar rasyon dışıdır.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
+      // Üçüncü kaynak: SAP hayvan envanteri (son döküm; cins bazında).
+      FutureBuilder<SuruEnvanteri?>(
+        future: _suru ??= _suruYukle(),
+        builder: (context, s) {
+          final d = s.data?.son(a.ciftlik);
+          if (d == null) return const SizedBox.shrink();
+          final rap = {for (final x in k.satirlar) x.olcu: x.rapor};
+          final ras = {for (final x in k.satirlar) x.olcu: x.rasyon};
+          double r(List<String> l) => l.fold(0.0, (t, o) => t + (rap[o] ?? 0));
+          double q(List<String> l) => l.fold(0.0, (t, o) => t + (ras[o] ?? 0));
+          final c = d.cins;
+          final inek = ['Sağmal (sağılan)', 'Kuru gebe (close up)', 'Kuru boş / deforme inek'];
+          final besi = ['İthal besi', 'Yerli besi'];
+          final buz = ['Sütten kesilen dişi buzağı', 'Süt emen buzağı'];
+          final tarih = d.tarih == null ? '' : '${d.tarih!.day.toString().padLeft(2, '0')}.${d.tarih!.month.toString().padLeft(2, '0')}.${d.tarih!.year}';
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 12),
+            Text('Üç kaynak: rasyon, şube raporu ve SAP envanteri ($tarih)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            VeriTablosu(
+              basliklar: const ['Cins', 'Rasyon', 'Şube raporu', 'SAP envanteri', 'Rapor − SAP'],
+              ilkSutunGenislik: 140,
+              vurguluSonSatir: true,
+              satirlar: [
+                ['İnek', sayi(q(inek)), sayi(r(inek)), sayi(c['İNEK'] ?? 0), fark(r(inek) - (c['İNEK'] ?? 0))],
+                ['Düve', sayi(q(['Düve'])), sayi(r(['Düve'])), sayi(c['DÜVE'] ?? 0), fark(r(['Düve']) - (c['DÜVE'] ?? 0))],
+                ['Dana / besi (boğa dahil)', sayi(q(besi)), sayi(r(besi)), sayi((c['DANA'] ?? 0) + (c['BOĞA'] ?? 0)),
+                  fark(r(besi) - (c['DANA'] ?? 0) - (c['BOĞA'] ?? 0))],
+                ['Buzağı', sayi(q(buz)), sayi(r(buz)), sayi(c['BUZAĞI'] ?? 0), fark(r(buz) - (c['BUZAĞI'] ?? 0))],
+                ['Toplam', sayi(a.hayvan), sayi(rap['Toplam'] ?? 0), sayi(d.toplam.toDouble()), fark((rap['Toplam'] ?? 0) - d.toplam)],
+              ],
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('SAP envanteri ay sonu dökümüdür; cins SAP kaydındaki yaşa göredir (buzağı 0–6 ay, dana 6 ay üzeri). Şube raporunda '
+                  'sütten kesilen erkek buzağılar besi satırında sayılır; bu nedenle buzağı ve dana satırları arasında kayma olabilir.',
+                  style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            ),
+          ]);
+        },
+      ),
     ];
   }
 
