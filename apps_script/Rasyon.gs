@@ -7,7 +7,7 @@
 // KVKK: dosyalarda kişisel veri beklenmez; yine de yalnızca hammadde, grup ve sayısal alanlar alınır, metinler maskelenir.
 
 var RS_DOSYA_ = 'rasyon_ozeti.json';
-var RS_SURUM_ = 2;
+var RS_SURUM_ = 3;  // 3: vardiya yükleme ve ahır dağıtımı
 var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/;
 // Not: JS'de /i bayrağı Türkçe "İ" harfini "i" saymaz ("VARDİYA" ≠ /vardiya/i); bu yüzden adlar önce kmKucuk_ ile küçültülür.
 var RS_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
@@ -149,7 +149,7 @@ function rsOzetle_(f) {
   var dn = kaynakDonustur_(f);
   if (!dn) return { hata: 'tablo değil' };
   if (dn.hata) return { hata: dn.hata };
-  var ss = SpreadsheetApp.openById(dn.id), fiyatlar = rsFiyatListesi_(ss), gruplar = [], uyarilar = [], gorulen = {}, sayfalar = [];
+  var ss = SpreadsheetApp.openById(dn.id), fiyatlar = rsFiyatListesi_(ss), gruplar = [], uyarilar = [], gorulen = {}, sayfalar = [], vardiyalar = [];
   ss.getSheets().forEach(function (sh) {
     var ad = sh.getName(), r = sh.getLastRow(), c = sh.getLastColumn();
     sayfalar.push(ad);
@@ -163,6 +163,13 @@ function rsOzetle_(f) {
       d.forEach(function (s) { s.forEach(function (x) { var m = String(x).match(/^\d{2}\.\d{2}\.(20\d\d)$/); if (m) yillar[m[1]] = true; }); });
       var ys = Object.keys(yillar);
       if (ys.length) uyarilar.push('"' + ad + '" sayfasındaki tarihler ' + ys.join(', ') + ' yılına ait; sayfa güncel ay için doldurulmamış görünüyor.');
+    }
+    // Vardiya yükleme listeleri: maliyet ve toplamlara katılmaz (grup sayfalarının kopyası), ayrı gösterilir.
+    var vn = kmKucuk_(ad).match(/(\d+)\s*\.?\s*vardiya/);
+    if (/vardiya/.test(kmKucuk_(ad))) {
+      var vb = rsVardiyaBloklari_(d);
+      if (vb.length) vardiyalar.push({ sayfa: ad, no: vn ? +vn[1] : vardiyalar.length + 1, tarih: rsSayfaTarihi_(d), gruplar: vb });
+      return;
     }
     if (RS_HARIC_SAYFA_.test(kmKucuk_(ad))) return;
     rsBloklar_(d).forEach(function (b) {
@@ -203,7 +210,8 @@ function rsOzetle_(f) {
     if (mn > 0 && mx / mn > 1.05)
       uyarilar.push(l[0][2] + ' birim fiyatı gruplar arasında farklı: ' + l.map(function (x) { return x[0] + ' ' + x[1] + ' TL'; }).join(', ') + '. Satır kayması olabilir; kontrol edilmeli.');
   });
-  return { gruplar: gruplar, uyarilar: uyarilar, fiyatListesi: Object.keys(fiyatlar).length > 0, sayfaSayisi: sayfalar.length };
+  vardiyalar.sort(function (a, b) { return a.no - b.no; });
+  return { gruplar: gruplar, vardiyalar: vardiyalar, uyarilar: uyarilar, fiyatListesi: Object.keys(fiyatlar).length > 0, sayfaSayisi: sayfalar.length };
 }
 
 function rsDosyalar_() {
@@ -357,3 +365,67 @@ function rsGunlukKur_() {
 }
 function rsGunluk_() { var r = rsListe_(false); if (r.eksik) rsArkaBaslat_(false); }
 function seGunluk_() { seListe_(false); }
+
+
+// ---- Vardiya yükleme listeleri (YEM RASYONLAR 1. / 2. VARDİYA) ----
+/** Sayfanın ilk satırlarındaki tarih (gg.aa.yyyy). */
+function rsSayfaTarihi_(d) {
+  for (var r = 0; r < Math.min(3, d.length); r++)
+    for (var c = 0; c < d[r].length; c++) { var m = String(d[r][c]).match(/(\d{2})\.(\d{2})\.(\d{4})/); if (m) return m[0]; }
+  return '';
+}
+
+/** Vardiya bloğu: grup adı, öğün sayısı; hammadde satırları (baş/gün miktar, öğün oranı, vardiyadaki kg, kümülatif yükleme);
+ *  ahır satırları (hayvan sayısı, öğünde verilen kg, yüzde, mikserde kalan). */
+function rsVardiyaBloklari_(d) {
+  var l = [];
+  function hucre(r, c) { return r >= 0 && r < d.length && c >= 0 ? String(d[r][c] == null ? '' : d[r][c]).trim() : ''; }
+  for (var r = 0; r < d.length; r++) {
+    for (var c = 0; c < d[r].length; c++) {
+      if (!/^hammaddeler$/i.test(hucre(r, c))) continue;
+      var h = d[r].map(function (x) { return kmKucuk_(x).trim(); });
+      function kol(desen) { for (var j = c + 1; j < Math.min(h.length, c + 12); j++) if (desen.test(h[j])) return j; return -1; }
+      var kMik = kol(/^miktar/), kOgun = kol(/^öğün$|^ogun$/), kKg = kol(/^hammadde$/), kYuk = kol(/^yükleme$|^yukleme$/);
+      if (kKg < 0) continue;
+      var baslik = '', ogun = 0;
+      for (var j0 = c; j0 < (d[r - 1] || []).length && j0 < c + 10; j0++) {
+        var x0 = hucre(r - 1, j0);
+        if (/öğün sayısı|ogun sayisi/i.test(x0)) { for (var j1 = j0 + 1; j1 < j0 + 4; j1++) if (seSayi_(hucre(r - 1, j1)) > 0) { ogun = seSayi_(hucre(r - 1, j1)); break; } break; }
+        if (!baslik && x0 && !/^[\d.,\s]+$/.test(x0)) baslik = x0;
+      }
+      var b = { ad: kmMaske_(baslik || 'Grup'), ogun: ogun, kalemler: [], ahirlar: [], toplamKg: 0 }, i = r + 1;
+      for (; i < d.length && i < r + 40; i++) {
+        var ad = hucre(i, c);
+        if (/^toplam$/i.test(ad)) { b.toplamKg = seSayi_(hucre(i, kKg)); break; }
+        if (!ad) continue;
+        var kg = seSayi_(hucre(i, kKg));
+        if (kg <= 0) continue;
+        b.kalemler.push({ ad: kmMaske_(ad), anahtar: rsAnahtar_(ad), miktar: kMik >= 0 ? seSayi_(hucre(i, kMik)) : 0,
+          ogunOrani: kOgun >= 0 ? seSayi_(hucre(i, kOgun)) : 0, kg: kg, yukleme: kYuk >= 0 ? seSayi_(hucre(i, kYuk)) : 0 });
+      }
+      if (!b.toplamKg) b.toplamKg = b.kalemler.reduce(function (t, k) { return t + k.kg; }, 0);
+      // Ahır dağıtımı: "Öğünde" başlıklı satır
+      for (var k = i + 1; k < Math.min(d.length, i + 4); k++) {
+        var hh = d[k].map(function (x) { return kmKucuk_(x).trim(); }), kOg = -1, kHs = -1, kYz = -1, kDg = -1;
+        for (var j2 = c; j2 < Math.min(hh.length, c + 12); j2++) {
+          if (/^öğünde$|^ogunde$/.test(hh[j2])) kOg = j2;
+          else if (/^hay\.? ?sa/.test(hh[j2])) kHs = j2;
+          else if (/^yüzde$|^yuzde$/.test(hh[j2]) && kYz < 0) kYz = j2;
+          else if (/^dağıtım$|^dagitim$/.test(hh[j2])) kDg = j2;
+        }
+        if (kOg < 0) continue;
+        for (var m = k + 1; m < Math.min(d.length, k + 20); m++) {
+          var ah = hucre(m, c);
+          if (!ah || /^hammaddeler$|^toplam$/i.test(ah) || d[m].some(function (x) { return /öğün sayısı/i.test(String(x)); })) break;
+          var og = seSayi_(hucre(m, kOg));
+          if (og <= 0 && (kHs < 0 || seSayi_(hucre(m, kHs)) <= 0)) continue;
+          b.ahirlar.push({ ad: kmMaske_(ah), hayvan: kHs >= 0 ? seSayi_(hucre(m, kHs)) : 0, kg: og,
+            yuzde: kYz >= 0 ? seSayi_(hucre(m, kYz)) : 0, kalan: kDg >= 0 ? seSayi_(hucre(m, kDg)) : 0 });
+        }
+        break;
+      }
+      if (b.kalemler.length) l.push(b);
+    }
+  }
+  return l;
+}

@@ -102,4 +102,23 @@ void main() {
     expect(m.gunlukTl, closeTo(1900 * 2.12 + 190 * 10.47, 0.01));
     expect(rasyonMaliyeti(a, null).gunlukTl, 0);
   });
+
+  test('vardiya yükleme ve ahır dağıtımı', () {
+    final a = RsAy.json({
+      'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 12,
+      'gruplar': [
+        {'ad': 'Sağmal Yüksek Verim', 'gunlukKg': 10422, 'kalemler': []},
+      ],
+      'vardiyalar': [
+        {'sayfa': 'YEM RASYONLAR 1. VARDİYA', 'no': 1, 'tarih': '02.12.2026', 'gruplar': [
+          {'ad': 'Sağmal Yüksek Verim', 'ogun': 2, 'toplamKg': 5211,
+            'kalemler': [{'ad': 'YONCA', 'anahtar': 'yonca', 'miktar': 3, 'ogunOrani': 0.5, 'kg': 376, 'yukleme': 376}],
+            'ahirlar': [{'ad': 'AHIR 5 SOL', 'hayvan': 86, 'kg': 1844, 'yuzde': 1.03, 'kalan': 3368}]},
+        ]},
+      ],
+    });
+    expect(a.vardiyalar.single.gruplar.single.hayvan, 86);
+    expect(a.vardiyalar.single.gruplar.single.kalemler.single.yukleme, 376);
+    expect(rsGrupAnahtari('Sağmal Yüksek Verim '), rsGrupAnahtari(a.gruplar.single.ad));
+  });
 }
