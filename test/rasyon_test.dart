@@ -297,4 +297,26 @@ void main() {
     expect(rapor('Toplam'), 215);
     expect(rapor('· Yüksek verim'), 60);
   });
+
+  test('Yem tüketimi küpe eşleştirmesi (yalnızca sayılar) ve SAP sınıf adı', () {
+    final a = YtAy.json({
+      'ad': 'Deneme', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9, 'bloklar': [],
+      'kupe': {
+        'sapTarih': '2026-09-30', 'sapToplam': 10, 'grupsuzToplam': 2, 'grupsuz': {'BUZAĞI|E|Y|HOLSTEIN': 2},
+        'gruplar': [
+          {'ad': 'BESİ 1', 'liste': 5, 'bulunan': 4, 'cikmis': 1, 'bulunamayan': 0, 'mukerrer': 0,
+            'sinif': {'DANA|D|Y|HOLSTEIN': 3, 'DANA|E|Y|HOLSTEIN': 1}},
+          {'ad': 'GEBE DÜVE', 'liste': 4, 'bulunan': 4, 'sinif': {'DÜVE|D|Y|HOLSTEIN': 4}},
+        ],
+      },
+    });
+    final k = a.kupe!;
+    expect(k.liste, 9);
+    expect(k.bulunan, 8);
+    expect(k.cikmis, 1);
+    expect(k.gruplar.first.sirali.first.key, 'DANA|D|Y|HOLSTEIN');
+    expect(ytSinifAdi('DANA|D|Y|HOLSTEIN'), 'Dana · dişi · yerli · Holstein');
+    expect(ytSinifAdi('TOSUN|E|İ|—'), 'Tosun · erkek · ithal');
+    expect(ytSinifAdi('BUZAĞI|D|Y|HOLSTEIN'), 'Buzağı · dişi · yerli · Holstein');
+  });
 }

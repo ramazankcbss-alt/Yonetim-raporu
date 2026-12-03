@@ -485,7 +485,77 @@ class _RasyonEkranState extends State<RasyonEkran> {
         child: Text('Tutar: maliyete esas tablodaki aylık kg × muhasebe birim fiyatı. Muhasebe kg: o ay muhasebeye işlenen yem tüketimi; '
             'dosyadaki sistem tüketimiyle farkı incelenmelidir.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
+      ..._kupeEsleme(a.kupe),
       ..._tuketimKalite(a),
+    ];
+  }
+
+  /// Grup küpe listeleri × SAP envanteri: her grubun SAP cins, cinsiyet, menşei ve ırk dağılımı (yalnızca sayılar).
+  List<Widget> _kupeEsleme(YtKupe? k) {
+    if (k == null || k.gruplar.isEmpty && k.hata.isEmpty) return const [];
+    String g(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+    String dagilim(YtKupeGrup x) => x.sirali.map((e) => '${ytSinifAdi(e.key)} ${sayi(e.value)}').join('; ');
+    final aciklama = k.hata.isNotEmpty
+        ? 'Eşleştirme yapılamadı'
+        : k.sapYok
+            ? 'Ay sonu SAP envanter dökümü bulunamadı; yalnızca liste sayıları gösteriliyor'
+            : 'SAP ${k.sapTarih == null ? '' : g(k.sapTarih!)} dökümü · ${sayi(k.liste.toDouble())} küpeden ${sayi(k.bulunan.toDouble())} tanesi SAP\'te aktif';
+    return [
+      BolumBasligi('Grup listeleri ve SAP envanteri', ikon: Icons.qr_code_2_outlined, aciklama: aciklama),
+      if (k.hata.isNotEmpty) BilgiKutusu(uyari: true, yazi: k.hata),
+      if (k.gruplar.isNotEmpty)
+        VeriTablosu(
+          basliklar: k.sapYok
+              ? const ['Grup', 'Listedeki baş']
+              : const ['Grup', 'Listede', 'SAP\'te aktif', 'Çıkışı yapılmış', 'SAP\'te yok', 'Mükerrer', 'SAP sınıfı (cins · cinsiyet · menşei · ırk)'],
+          ilkSutunGenislik: 150,
+          vurguluSonSatir: true,
+          satirlar: [
+            for (final x in k.gruplar)
+              k.sapYok
+                  ? [x.ad, sayi(x.liste.toDouble())]
+                  : [x.ad, sayi(x.liste.toDouble()), sayi(x.bulunan.toDouble()), x.cikmis == 0 ? '' : sayi(x.cikmis.toDouble()),
+                      x.bulunamayan == 0 ? '' : sayi(x.bulunamayan.toDouble()), x.mukerrer == 0 ? '' : sayi(x.mukerrer.toDouble()), dagilim(x)],
+            k.sapYok
+                ? ['Toplam', sayi(k.liste.toDouble())]
+                : ['Toplam', sayi(k.liste.toDouble()), sayi(k.bulunan.toDouble()), sayi(k.cikmis.toDouble()), sayi(k.bulunamayan.toDouble()),
+                    sayi(k.mukerrer.toDouble()), 'SAP aktif toplam ${sayi(k.sapToplam.toDouble())}'],
+          ],
+        ),
+      if (!k.sapYok && k.grupsuzToplam > 0) ...[
+        const SizedBox(height: 10),
+        Text('SAP\'te aktif olup hiçbir grup listesinde bulunmayan: ${sayi(k.grupsuzToplam.toDouble())} baş',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        VeriTablosu(
+          basliklar: const ['SAP sınıfı', 'Baş'],
+          ilkSutunGenislik: 220,
+          satirlar: [
+            for (final e in (k.grupsuz.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))) [ytSinifAdi(e.key), sayi(e.value)],
+          ],
+        ),
+      ],
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Yem tüketimi dosyasındaki grup küpe listeleri, ay sonu SAP envanter dökümüyle sunucuda eşleştirilir. Küpe numaraları '
+            'yalnızca eşleştirme anında kullanılır; uygulamaya, önbelleğe ve Drive\'a kaydedilmez. "Çıkışı yapılmış": SAP\'te satış ya da '
+            'ölüm çıkışı işlenmiş, listede hâlâ duran hayvan. "SAP\'te yok": küpe SAP dökümünde bulunamadı (kayıt ya da yazım farkı). '
+            '"Mükerrer": aynı küpe birden çok grup listesinde.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+    ];
+  }
+
+  /// Beslenme görünümünde aynı ayın yem tüketimi dosyasındaki küpe eşleştirmesi.
+  List<Widget> _kupeBeslenme(Rasyonlar r, RsAy a) {
+    final o = r.tuketimler.where((t) => t.ciftlik == a.ciftlik && t.yil == a.yil && t.ay == a.ay).firstOrNull;
+    if (o == null) return const [];
+    return [
+      FutureBuilder<YtAy>(
+        future: _tDetay(o),
+        builder: (c, s) => s.data?.kupe == null
+            ? const SizedBox.shrink()
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _kupeEsleme(s.data!.kupe)),
+      ),
     ];
   }
 
@@ -570,7 +640,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._suruKarsilastirma(a), ..._karsilastirma(a), ..._kalite(r, a)];
+  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._suruKarsilastirma(a), ..._kupeBeslenme(r, a), ..._karsilastirma(a), ..._kalite(r, a)];
 
   /// Rasyondaki hayvan sayısı ile işletme günlük raporunun karşılaştırması.
   List<Widget> _suruKarsilastirma(RsAy a) => [..._suruDetay(a), ..._suruOzet(a)];

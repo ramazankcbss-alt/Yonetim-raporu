@@ -265,7 +265,11 @@ function rsListe_(yeniden) {
   var dosyalar = rsDosyalar_();
   dosyalar.forEach(function (f) {
     var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
-    if (k && k.imza === imza) { yeni[id] = k; return; }
+    if (k && k.imza === imza) {
+      // Grup küpe listesi × SAP: dosya değişmese de ay sonu SAP dökümü sonradan gelirse eşleştirme yenilenir.
+      if (k.tur === 'tuketim' && !k.atlandi && !k.hata && !ytKupeGuncel_(k) && Date.now() - bas < 240000) k.kupe = ytKupeGuvenli_(f, k.ciftlik, k.yil, k.ay);
+      yeni[id] = k; return;
+    }
     if (Date.now() - bas > 240000) { eksik++; return; }
     var dn = rsDonem_(f.getName()), cf = rsCiftlik_(f.getName()), kaynak = 'ad';
     if (!cf || !dn.yil) {
@@ -288,6 +292,7 @@ function rsListe_(yeniden) {
     else if (cf && dn.yil && dn.ay) { try { oz = tuk ? ytOzetle_(f) : rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; } }
     else oz = { atlandi: true };
     oz.tur = tuk ? 'tuketim' : 'rasyon';
+    if (tuk && !oz.atlandi && !oz.hata) oz.kupe = ytKupeGuvenli_(f, cf, dn.yil, dn.ay);
     oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = cf; oz.yil = dn.yil; oz.ay = dn.ay;
     if (dn.yilTahmin && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Dosya adında yıl yok; yıl dosyanın oluşturulma tarihinden alındı (' + dn.yil + ').']);
     if (kaynak === 'klasör' && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Çiftlik dosya adında yok; klasör adından alındı (' + cf + ').']);
@@ -534,7 +539,8 @@ function rsYerleske_(d, bir) {
 // Maliyet hesabının miktar kaynağı. "RASYON TÜKETİM" sayfasında iki tablo vardır: "Çiftlik Tüketim (rasyona göre)" ve
 // "SİSTEM Tüketim (rasyona ilaveten fireler ve sayım farkları dahil)". Her grup: GRUP | HAYVAN SAYISI | 1 günlük | N günlük;
 // altında hammadde, baş başı kg, günlük kg, aylık kg ve TOPLAM satırı.
-// KVKK: yalnızca adında "tüketim" geçen sayfalar okunur; "GRUPLAR VE KÜPELER" ve küpe listesi içeren yardımcı sayfalar okunmaz.
+// KVKK: tüketim tabloları yalnızca adında "tüketim" geçen sayfalardan okunur. "GRUPLAR VE KÜPELER" sayfası yalnızca SAP envanteriyle
+// küpe eşleştirmesi (ytKupeEsle_) için bellekte okunur; küpe numaraları hiçbir yere yazılmaz. Sayfa4, Sayfa8 vb. okunmaz.
 
 function ytDosyasi_(ad, tur) {
   return /yem\s*t[üu]ket[iı]m/.test(kmKucuk_(ad)) && /google-apps\.spreadsheet|spreadsheetml|ms-excel/.test(String(tur || 'google-apps.spreadsheet'));
@@ -612,6 +618,141 @@ function ytBloklar_(d, uyarilar) {
     if (b.gruplar.length) l.push(b);
   }
   return l;
+}
+
+// ---- Grup küpe listeleri × SAP envanteri ----
+// Yem tüketimi dosyasındaki "GRUPLAR VE KÜPELER" sayfası (her sütunda bir grubun küpe listesi) ay sonu SAP envanter dökümüyle
+// eşleştirilir; her grubun SAP cins × cinsiyet × menşei × ırk dağılımı, SAP'te bulunmayan / çıkışı yapılmış hayvanlar ve hiçbir
+// grupta olmayan SAP hayvanları SAYI olarak çıkar.
+// KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
+// Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
+var YT_KUPE_SURUM_ = 1;
+
+function ytKupeNorm_(x) {
+  var s = String(x == null ? '' : x).toLocaleUpperCase('tr-TR').replace(/[\s.\-_\/]/g, '');
+  return /^[A-Z]{2}\d{6,15}$/.test(s) ? s : '';
+}
+
+var ytSeOnb_ = null;
+/** Ay sonuna (±10 gün) en yakın SAP envanter dökümü (sürü envanteri önbelleğinden; E-Tablo kopyası tercih edilir). */
+function ytSapDokumu_(ciftlik, yil, ay) {
+  if (!ytSeOnb_) ytSeOnb_ = (kmJsonOku_(SE_DOSYA_, {}) || {}).dosyalar || {};
+  var son = new Date(yil, ay, 0), en = null, enFark = 1e9;
+  Object.keys(ytSeOnb_).forEach(function (id) {
+    var x = ytSeOnb_[id];
+    if (!x || x.hata || x.ciftlik !== ciftlik || !x.tarih) return;
+    var p = String(x.tarih).split('-'), fark = Math.abs(new Date(+p[0], +p[1] - 1, +p[2]) - son) / 864e5;
+    if (fark > 10) return;
+    if (fark < enFark || (fark === enFark && x.tur === MimeType.GOOGLE_SHEETS)) { en = x; enFark = fark; }
+  });
+  return en ? { id: en.id || id, tarih: en.tarih, ad: en.ad, imza: String(en.imza || '') } : null;
+}
+
+function ytKupeGuncel_(k) {
+  var s = ytSapDokumu_(k.ciftlik, k.yil, k.ay);
+  return !!k.kupe && k.kupe.s === YT_KUPE_SURUM_ && (k.kupe.sapImza || '') === (s ? s.imza : '');
+}
+
+function ytKupeGuvenli_(f, ciftlik, yil, ay) {
+  var s = ytSapDokumu_(ciftlik, yil, ay), o;
+  try { o = ytKupeEsle_(f, ciftlik, yil, ay, s); } catch (e) { o = { hata: String(e).slice(0, 200) }; }
+  o.s = YT_KUPE_SURUM_; o.sapImza = s ? s.imza : '';
+  return o;
+}
+
+/** Küpe listesinin başlığı: aynı sütunda yukarıdaki ilk metin hücresi (sayı ve küpe olmayan). */
+function ytGrupBasligi_(d, i, j) {
+  for (var r = i - 1; r >= Math.max(0, i - 15); r--) {
+    var v = String((d[r] || [])[j] || '').trim();
+    if (v && !ytKupeNorm_(v) && /[a-zçğıöşü]/i.test(v)) return kmMaske_(v);
+  }
+  var h = '', c = j + 1;
+  while (c > 0) { var m = (c - 1) % 26; h = String.fromCharCode(65 + m) + h; c = Math.floor((c - 1) / 26); }
+  return 'Başlıksız liste (' + h + ' sütunu)';
+}
+
+/** SAP dökümündeki hayvanın kendi küpe sütunu (ana / baba / eski küpe sütunları hariç). */
+function ytSapKupeSutunu_(d, s) {
+  var h = d[s.bas].map(function (x) { return kmKucuk_(x).trim(); }), j0 = -1;
+  function yasak(x) { return /ana|anne|baba|dam|sire|eski/.test(x); }
+  h.forEach(function (x, j) { if (j0 < 0 && /k[üu]pe|kulak/.test(x) && !yasak(x)) j0 = j; });
+  if (j0 >= 0) return j0;
+  for (var j = 0; j < h.length; j++) {
+    if (yasak(h[j])) continue;
+    var n = 0, k = 0;
+    for (var r = s.bas + 1; r < Math.min(d.length, s.bas + 80); r++) { var v = String(d[r][j] || '').trim(); if (!v) continue; n++; if (ytKupeNorm_(v)) k++; }
+    if (n >= 5 && k / n > 0.8) return j;
+  }
+  return -1;
+}
+
+function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
+  var dn = kaynakDonustur_(f);
+  if (!dn || dn.hata) return { hata: dn ? dn.hata : 'tablo değil' };
+  var gruplar = [], adIle = {};
+  SpreadsheetApp.openById(dn.id).getSheets().forEach(function (sh) {
+    if (!/k[üu]pe/.test(kmKucuk_(sh.getName()))) return;
+    var r = sh.getLastRow(), c = sh.getLastColumn();
+    if (!r || !c) return;
+    var d = sh.getRange(1, 1, r, c).getDisplayValues();
+    for (var j = 0; j < c; j++) {
+      var g = null;
+      for (var i = 0; i < r; i++) {
+        var v = String(d[i][j] || '').trim(), k = ytKupeNorm_(v);
+        if (k) {
+          if (!g) {
+            var ad = ytGrupBasligi_(d, i, j);
+            g = adIle[ad] || (adIle[ad] = { ad: ad, kupeler: [] });
+            if (gruplar.indexOf(g) < 0) gruplar.push(g);
+          }
+          g.kupeler.push(k);
+        } else if (v && /[a-zçğıöşü]/i.test(v)) g = null;  // aynı sütunda yeni başlık: sonraki liste ayrı grup
+      }
+    }
+  });
+  if (!gruplar.length) return { yok: 'Dosyada grup küpe listesi bulunamadı.' };
+  var o = { gruplar: [] };
+  if (!sap) {
+    o.sapYok = true;
+    o.gruplar = gruplar.map(function (g) { return { ad: g.ad, liste: g.kupeler.length }; });
+    return o;
+  }
+  var sdn = kaynakDonustur_(DriveApp.getFileById(sap.id));
+  if (!sdn || sdn.hata) return { hata: 'SAP dökümü açılamadı: ' + (sdn ? sdn.hata : 'tablo değil') };
+  var sh = SpreadsheetApp.openById(sdn.id).getSheets()[0], sr = sh.getLastRow(), sc = sh.getLastColumn();
+  var sd = sh.getRange(1, 1, sr, sc).getDisplayValues(), s = seSutunlar_(sd);
+  if (!s || s.cins < 0) return { hata: 'SAP dökümünde başlık bulunamadı' };
+  var kj = ytSapKupeSutunu_(sd, s);
+  if (kj < 0) return { hata: 'SAP dökümünde küpe sütunu bulunamadı' };
+  var p = sap.tarih.split('-'), tarih = new Date(+p[0], +p[1] - 1, +p[2]);
+  var aktif = {}, cikan = {}, rakam = {}, sapToplam = 0;
+  function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim().toLocaleUpperCase('tr-TR') : ''; }
+  for (var i = s.bas + 1; i < sd.length; i++) {
+    var satir = sd[i], cins = v(satir, s.cins), k = ytKupeNorm_(satir[kj]);
+    if (!k || !cins || !/[A-ZÇĞİÖŞÜ]/.test(cins)) continue;
+    var cik = seTarih_(satir[s.cikis] || '');
+    if (cik && cik <= tarih) { cikan[k] = true; rakam[k.slice(2)] = k; continue; }
+    aktif[k] = [cins, v(satir, s.cinsiyet) || '—', v(satir, s.mensei) || '—', v(satir, s.irk) || '—'].join('|');
+    rakam[k.slice(2)] = k;
+    sapToplam++;
+  }
+  var gorulen = {};
+  gruplar.forEach(function (g) {
+    var x = { ad: g.ad, liste: g.kupeler.length, bulunan: 0, cikmis: 0, bulunamayan: 0, mukerrer: 0, sinif: {} };
+    g.kupeler.forEach(function (k) {
+      if (!aktif[k] && !cikan[k] && rakam[k.slice(2)]) k = rakam[k.slice(2)];  // ülke kodu farklı yazılmış
+      if (gorulen[k]) { x.mukerrer++; return; }
+      gorulen[k] = true;
+      if (aktif[k]) { x.bulunan++; seEkle_(x.sinif, aktif[k]); }
+      else if (cikan[k]) x.cikmis++;
+      else x.bulunamayan++;
+    });
+    o.gruplar.push(x);
+  });
+  o.grupsuz = {}; o.grupsuzToplam = 0;
+  Object.keys(aktif).forEach(function (k) { if (!gorulen[k]) { seEkle_(o.grupsuz, aktif[k]); o.grupsuzToplam++; } });
+  o.sapToplam = sapToplam; o.sapTarih = sap.tarih; o.sapAd = kmMaske_(sap.ad);
+  return o;
 }
 
 /**
