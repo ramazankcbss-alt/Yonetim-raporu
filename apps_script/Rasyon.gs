@@ -703,7 +703,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 4;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
+var YT_KUPE_SURUM_ = 5;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
@@ -770,7 +770,7 @@ function rsKupeTur_() {
     islenen++;
     var f;
     try { f = DriveApp.getFileById(id); } catch (e) { return; }
-    var ku = ytKupeGuvenli_(f, d[id].ciftlik, d[id].yil, d[id].ay);
+    var ku = ytKupeGuvenli_(f, d[id].ciftlik, d[id].yil, d[id].ay, d[id].bloklar);
     if (!ku) { kalan++; return; }
     d[id].kupe = ku;
     kmJsonYaz_(RS_DOSYA_, onb);
@@ -790,9 +790,9 @@ function rsKupeTur_() {
   return kalan;
 }
 
-function ytKupeGuvenli_(f, ciftlik, yil, ay) {
+function ytKupeGuvenli_(f, ciftlik, yil, ay, bloklar) {
   var s = ytSapDokumu_(ciftlik, yil, ay), o, t0 = Date.now();
-  try { o = ytKupeEsle_(f, ciftlik, yil, ay, s); } catch (e) { o = { hata: String(e).slice(0, 200) }; }
+  try { o = ytKupeEsle_(f, ciftlik, yil, ay, s, bloklar); } catch (e) { o = { hata: String(e).slice(0, 200) }; }
   // Veteriner indeksi süre sınırında yarım kaldıysa sonuç saklanmaz (sonraki çalışmada yeniden denenir).
   if (o && o.saglik && o.saglik.sureDoldu) return null;
   o.sure = Date.now() - t0;
@@ -807,7 +807,7 @@ function ytGrupBasligi_(d, i, j) {
     v = String(v || '').trim();
     // Hatalı yazılmış küpeler ("EEE00018773736") ve hammadde / not satırları başlık değildir.
     return v && !ytKupeNorm_(v) && !/\d{5,}/.test(v) && /[a-zçğıöşü]/i.test(v) && v.length <= 30 &&
-      !/katk[ıi]|koruyucu|premiks|hammadde|^not\b|a[çc][ıi]klama/i.test(kmKucuk_(v)) ? v : '';
+      !/katk[ıi]|koruyucu|premiks|premix|hammadde|t[ıi]rnak|t[ıi]rmak|(^|\s)yem(\s|$)|^not\b|a[çc][ıi]klama/i.test(kmKucuk_(v)) ? v : '';
   }
   for (var r = i - 1; r >= Math.max(0, i - 6); r--) {
     var row = d[r] || [], v = uygun(row[j]) || uygun(row[j + 1]) || uygun(row[j - 1]);
@@ -833,7 +833,7 @@ function ytSapKupeSutunu_(d, s) {
   return -1;
 }
 
-function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
+function ytKupeEsle_(f, ciftlik, yil, ay, sap, bloklar) {
   var dn = kaynakDonustur_(f);
   if (!dn || dn.hata) return { hata: dn ? dn.hata : 'tablo değil' };
   var gruplar = [], adIle = {};
@@ -859,6 +859,19 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
   });
   // 3 küpeden kısa listeler grup değildir (not hücresi, tek tük yazılmış küpe).
   gruplar = gruplar.filter(function (g) { return g.kupeler.length >= 3; });
+  // Başlığı okunamayan liste: aynı dosyanın rasyon tüketim tablosunda hayvan sayısı listeyle tutan (±%3) grubun adı verilir
+  // (ör. 477 küpelik liste = 477 başlık SAĞMAL grubu). Tutan grup yoksa "Başlıksız liste" kalır.
+  var tablo = [];
+  (bloklar || []).forEach(function (b) { if (b.tur === 'rasyon') b.gruplar.forEach(function (g) { if (g.hayvan > 0) tablo.push(g); }); });
+  gruplar.forEach(function (g) {
+    if (!/^Başlıksız liste/.test(g.ad)) return;
+    var n = g.kupeler.length, en = null;
+    tablo.forEach(function (t) {
+      if (gruplar.some(function (x) { return x.ad === t.ad; })) return;
+      if (Math.abs(t.hayvan - n) <= Math.max(2, n * 0.03) && (!en || Math.abs(t.hayvan - n) < Math.abs(en.hayvan - n))) en = t;
+    });
+    if (en) { g.ad = en.ad; g.adKaynak = 'tablo'; }
+  });
   if (!gruplar.length) return { yok: 'Dosyada grup küpe listesi bulunamadı.' };
   // Veteriner kayıtları: dönem–grup uyumu, hastalık / doğum / tohumlama / gebelik dağılımı (SuruSaglik.gs).
   var saglik;
