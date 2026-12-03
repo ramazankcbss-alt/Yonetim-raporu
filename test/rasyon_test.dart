@@ -140,7 +140,13 @@ void main() {
     expect(rsAhirEsle('AÇIK AHIR 7 SAĞ 3', kutular), 3);
     expect(rsAhirEsle('AHIR 9 SOL 4', kutular), 4);
     expect(rsAhirEsle('PADOKS SAĞ 1', kutular), 5);
-    expect(rsAhirEsle('AÇIK AHIR 9 SOL', kutular), -1); // açık 9 şemada yok: tahmin edilmez
+    expect(rsAhirEsle('AÇIK AHIR 9 SOL', kutular), 4); // açık 9 ayrı çizilmemiş: aynı numaralı ahır bölmesi
+    expect(rsAhirEsle('AÇIK AHIR 6 SOL', kutular), -1); // 6 numaralı bölme yok: tahmin edilmez
+    expect(rsAhirEsle('PADOSK SOL', kutular), 5);
+    expect(rsCins('Sağmal Yüksek Verim'), 'Sağmal');
+    expect(rsCins('DÜVE-1 '), 'Düve');
+    expect(rsCins('İTHAL DANA'), 'Besi');
+    expect(rsCins('7 AYDAN ÖNCE'), 'Buzağı');
     expect(rsAhirEsle('DOĞUMHANE YANI', kutular), -1);
 
     final a = RsAy.json({
@@ -150,7 +156,7 @@ void main() {
           'kalemler': [{'ad': 'MISIR SILAJ', 'anahtar': 'mısır silajı', 'miktar': 20, 'gunlukKg': 600},
             {'ad': 'ARPA', 'anahtar': 'arpa', 'miktar': 20, 'gunlukKg': 600}],
           'ahirlar': [{'ad': 'AHIR 7 SOL', 'hayvan': 20, 'yemlenen': 20, 'gunlukKg': 800, 'ogundeKg': 400},
-            {'ad': 'AÇIK AHIR 9 SOL', 'hayvan': 10, 'yemlenen': 10, 'gunlukKg': 400, 'ogundeKg': 200}]},
+            {'ad': 'AÇIK AHIR 6 SOL', 'hayvan': 10, 'yemlenen': 10, 'gunlukKg': 400, 'ogundeKg': 200}]},
       ],
       'yerleske': {'sayfa': 'AHIR YERLEŞKESİ', 'satir': 22, 'sutun': 7,
         'kutular': [for (final k in kutular) {'ad': k.ad, 'r': k.r, 'c': k.c, 'rs': k.rs, 'cs': k.cs}],
@@ -163,7 +169,7 @@ void main() {
     final y = rsYerleskeYuku(a, rasyonMaliyeti(a, muh));
     expect(y.bolmeler[0]!.single.gunlukKg, 800);
     expect(y.bolmeler[0]!.single.gunlukTl, closeTo(800 * (20 * 2 + 20 * 10) / 40, 0.01));
-    expect(y.eslenmeyen.single.ahir, 'AÇIK AHIR 9 SOL');
+    expect(y.eslenmeyen.single.ahir, 'AÇIK AHIR 6 SOL');
     expect(y.eslenenKg, 800);
     expect(a.yerleske!.notlar.single.ad, 'YÜKSEK');
     expect(rsSilajYetmeGunu(a), closeTo(12 * 1000 / 600, 0.001));

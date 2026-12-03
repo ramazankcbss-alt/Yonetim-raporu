@@ -543,16 +543,30 @@ class _AhirAdi {
 }
 
 /// Rasyon dosyasındaki dağıtım noktasını (ahır adı) şemadaki bölmeye eşler; bulunamazsa -1.
+/// Hayvan cinsi (grup adından): Sağmal, Düve, Besi, Buzağı; tanınmayan Sınıflandırılmamış.
+String rsCins(String grupAdi) {
+  final a = _ascii(grupAdi);
+  if (RegExp(r'buzagi|kulube|iglo|mama|7 aydan|sosyal').hasMatch(a)) return 'Buzağı';
+  if (RegExp(r'verim|close|sagmal|kuru donem|inek').hasMatch(a)) return 'Sağmal';
+  if (RegExp(r'duve').hasMatch(a)) return 'Düve';
+  if (RegExp(r'besi|dana|ithal|tosun').hasMatch(a)) return 'Besi';
+  return 'Sınıflandırılmamış';
+}
+
+const rsCinsSirasi = ['Sağmal', 'Düve', 'Besi', 'Buzağı', 'Sınıflandırılmamış'];
+
 /// Kurallar (dosyadaki adlandırmaya göre): "AHIR 5 SOL" kapalı ahır yoksa yarı açık "AHIR 5 - SOL" (sağmal) bölmesi;
 /// "AÇIK AHIR 5 SAĞ 1" yarı açık "5 SAĞ" (besi) bölmesi; alt bölme numarası ("SOL 3", "SOL 1-2") varsa önce o aranır.
 /// Numarasız adlar (PADOKS) bölme adının kendisiyle eşlenir. Tahmin yapılmaz: uyan bölme yoksa eşlenmez.
 int rsAhirEsle(String ad, List<RsKutu> kutular) {
   final a = _AhirAdi(ad);
   final p = [for (final k in kutular) k.ad.isEmpty ? null : _AhirAdi(k.ad)];
+  // Harf sırası karışmış yazımlar (PADOSK / PADOKS) aynı ad sayılır.
+  String harfler(String x) => (x.replaceAll(' ', '').split('')..sort()).join();
   if (a.no == null) {
     if (a.kok.isEmpty) return -1;
     for (var i = 0; i < p.length; i++) {
-      if (p[i] != null && p[i]!.no == null && p[i]!.kok == a.kok) return i;
+      if (p[i] != null && p[i]!.no == null && (p[i]!.kok == a.kok || harfler(p[i]!.kok) == harfler(a.kok))) return i;
     }
     return -1;
   }
@@ -560,8 +574,9 @@ int rsAhirEsle(String ad, List<RsKutu> kutular) {
     for (var i = 0; i < p.length; i++)
       if (p[i] != null && !p[i]!.eski && p[i]!.no == a.no && p[i]!.yon == a.yon) i,
   ];
+  // "AÇIK AHIR 1" şemada açık / yarı açık olarak ayrı çizilmemişse aynı numaralı ahır bölmesidir (ör. AHIR 1 sol / sağ).
   final turler = a.acik
-      ? [(int i) => p[i]!.acik && !p[i]!.ahir, (int i) => p[i]!.acik]
+      ? [(int i) => p[i]!.acik && !p[i]!.ahir, (int i) => p[i]!.acik, (int i) => !p[i]!.acik]
       : [(int i) => !p[i]!.acik, (int i) => p[i]!.yari && p[i]!.ahir];
   for (final uy in turler) {
     final l = ayni.where(uy).toList();
