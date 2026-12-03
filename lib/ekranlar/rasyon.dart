@@ -10,6 +10,7 @@ import '../veri/rasyon.dart';
 import '../veri/suru_envanteri.dart';
 import 'bilesenler.dart';
 import 'esk.dart' show tl;
+import 'sureme.dart' show SaglikBeslenmeEkran;
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
 class RasyonEkran extends StatefulWidget {
@@ -494,8 +495,10 @@ class _RasyonEkranState extends State<RasyonEkran> {
         child: Text('Tutar: maliyete esas tablodaki aylık kg × muhasebe birim fiyatı. Muhasebe kg: o ay muhasebeye işlenen yem tüketimi; '
             'dosyadaki sistem tüketimiyle farkı incelenmelidir.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
-      ..._kupeEsleme(a.kupe),
-      ..._saglik(a, muh == null ? null : m),
+      // Küpe–SAP eşleştirmesi ve sürü sağlığı tabloları Sağlık ve Beslenme ekranında (aynı tablo iki yerde olmasın).
+      if (!widget.saglik && a.kupe?.saglik != null) _saglikBaglantisi(),
+      if (widget.saglik) ..._kupeEsleme(a.kupe),
+      if (widget.saglik) ..._saglik(a, muh == null ? null : m),
       ..._tuketimKalite(a),
     ];
   }
@@ -819,23 +822,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  /// Beslenme görünümünde aynı ayın yem tüketimi dosyasındaki küpe eşleştirmesi.
-  List<Widget> _kupeBeslenme(Rasyonlar r, RsAy a) {
-    final o = r.tuketimler.where((t) => t.ciftlik == a.ciftlik && t.yil == a.yil && t.ay == a.ay).firstOrNull;
-    if (o == null) return const [];
-    return [
-      FutureBuilder<YtAy>(
-        future: _tDetay(o),
-        builder: (c, s) => s.data?.kupe == null
-            ? const SizedBox.shrink()
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                ..._kupeEsleme(s.data!.kupe),
-                ..._saglik(s.data!, null),
-                ..._saglikHaritasi(a, s.data!.kupe!.saglik),
-              ]),
-      ),
-    ];
-  }
+
 
   void _ytGrupAc(YtGrup g, YtGrup? ras, YtMaliyet m) {
     showModalBottomSheet(
@@ -918,7 +905,27 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._suruKarsilastirma(a), ..._kupeBeslenme(r, a), ..._karsilastirma(a), ..._kalite(r, a)];
+  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [
+        ..._ay(a),
+        ..._suruKarsilastirma(a),
+        if (r.tuketimler.any((t) => t.ciftlik == a.ciftlik && t.yil == a.yil && t.ay == a.ay && t.saglikVar)) _saglikBaglantisi(),
+        ..._karsilastirma(a),
+        ..._kalite(r, a),
+      ];
+
+  /// Rasyon ve Yem ekranından Sağlık ve Beslenme ekranına geçiş (sağlık tabloları orada).
+  Widget _saglikBaglantisi() => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Card(
+          child: ListTile(
+            leading: const Icon(Icons.health_and_safety_outlined, color: Renk.anaKoyu),
+            title: const Text('Grup listeleri, SAP eşleştirmesi ve sürü sağlığı'),
+            subtitle: const Text('Sağlık ve Beslenme ekranında görüntüle'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SaglikBeslenmeEkran())),
+          ),
+        ),
+      );
 
   /// Rasyondaki hayvan sayısı ile işletme günlük raporunun karşılaştırması.
   List<Widget> _suruKarsilastirma(RsAy a) => [..._suruDetay(a), ..._suruOzet(a)];
