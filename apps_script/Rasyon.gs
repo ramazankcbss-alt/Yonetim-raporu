@@ -257,8 +257,8 @@ function rsDosyalar_() {
   ['rasyon', 'tüketim', 'TÜKETİM', 'tuketim', 'TÜKETİMİ', 'tüketimi', 'TUKETIMI', 'YEM TÜKETİM'].forEach(function (a) {
     var it = DriveApp.searchFiles("title contains '" + a + "' and trashed = false");
     while (it.hasNext()) ekle(it.next());
-    // Ortak Drive'lardaki dosyalar (ör. yem tüketimi dosyaları); adı uymayan dosya açılmaz.
-    rsDriveAra_(a, function (ad, tur) { return rsRasyonDosyasi_(ad, tur) || ytDosyasi_(ad, tur); }).forEach(ekle);
+    // Ortak Drive'lardaki dosyalar (ör. yem tüketimi dosyaları); adı uymayan ya da zaten bulunan dosya açılmaz.
+    rsDriveAra_(a, function (ad, tur) { return rsRasyonDosyasi_(ad, tur) || ytDosyasi_(ad, tur); }, gorulen).forEach(ekle);
   });
   return l;
 }
@@ -266,7 +266,7 @@ function rsDosyalar_() {
 /** Ortak Drive'lar dahil ada göre arama (DriveApp.searchFiles ortak Drive'ları kapsamaz). Drive API v3 ya da v2.
  *  uygun(ad, tur): yalnızca adı ve türü uyan dosyalar açılır (kurumdaki tüm ortak Drive'larda çok sayıda sonuç olabilir).
  *  "Tüm Drive'lar" araması eksik dönebildiği için (incompleteSearch) üyesi olunan her ortak Drive ayrıca aranır. */
-function rsDriveAra_(ifade, uygun) {
+function rsDriveAra_(ifade, uygun, haric) {
   var l = [], gorulen = {}, t = rsDriveAra_.tani = rsDriveAra_.tani || { sorgu: {}, hata: '' };
   if (typeof Drive === 'undefined') { t.hata = 'Drive API hizmeti ekli değil'; return l; }
   // Not: Drive sorgusunda mimeType için yalnızca = kullanılabilir ("contains" sorguyu geçersiz kılar).
@@ -292,7 +292,7 @@ function rsDriveAra_(ifade, uygun) {
       if (r.incompleteSearch) eksik = true;
       ham += fl.length;
       fl.forEach(function (x) {
-        if (gorulen[x[0]]) return;
+        if (gorulen[x[0]] || (haric && haric[x[0]])) return;
         gorulen[x[0]] = true;
         if (uygun && !uygun(x[1], x[2])) return;
         try { l.push(DriveApp.getFileById(x[0])); } catch (e2) {}
@@ -478,9 +478,9 @@ function rsArka_() {
     // Güvenlik ağı: çalışma 6 dakika sınırında kesilirse zincir kopmasın diye 8 dakika sonrası için yedek tetik kurulur.
     ScriptApp.newTrigger('rsArka_').timeBased().after(8 * 60 * 1000).create();
     var r = rsListe_(mod === 'yeniden');
-    // Dosyalar okunduktan sonra (ayrı adımda) küpe ve sağlık eşleştirmesi; her dosyadan sonra sonuç kaydedilir.
-    if (!r.eksik) r.eksik = rsKupeTur_();
     temizle();
+    // Dosyalar okunduktan sonra küpe ve sağlık eşleştirmesi ayrı bir çalışmada (kendi 6 dakikalık süresiyle) yapılır.
+    if (!r.eksik) rsKupeBaslat_(1);
     if (r.eksik) { p.setProperty('RS_ARKA', 'tara'); p.setProperty('RS_ARKA_ZAMAN', String(Date.now())); ScriptApp.newTrigger('rsArka_').timeBased().after(60 * 1000).create(); }
     else p.deleteProperty('RS_ARKA');
   } finally { kilit.releaseLock(); }
@@ -735,6 +735,24 @@ function ytKupeGuncel_(k) {
   return !!k.kupe && k.kupe.s === YT_KUPE_SURUM_ && (k.kupe.sapImza || '') === (s ? s.imza : '') + '|' + ssImza_();
 }
 
+function rsKupeBaslat_(dk) {
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsKupeArka_'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('rsKupeArka_').timeBased().after(dk * 60 * 1000).create();
+}
+function rsKupeArka_() {
+  var kilit = LockService.getScriptLock();
+  if (!kilit.tryLock(30000)) { rsKupeBaslat_(2); return; }
+  try {
+    rsKupeBaslat_(8);  // güvenlik ağı: süre sınırında kesilirse zincir kopmaz
+    RS_BAS_ = Date.now();
+    var kalan = rsKupeTur_();
+    ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsKupeArka_'; })
+      .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+    if (kalan > 0) rsKupeBaslat_(1);
+  } finally { kilit.releaseLock(); }
+}
+
 /** Küpe ve sağlık eşleştirmesi güncel olmayan yem tüketimi dosyaları; süre yettiğince işlenir, her dosyadan sonra kaydedilir.
  *  Dönüş: kalan dosya sayısı. */
 function rsKupeTur_() {
@@ -746,8 +764,10 @@ function rsKupeTur_() {
   });
   // En yeni aylar önce; veteriner indeksi bir kez kurulduğu için aynı çalışmada süre yettiğince çok ay işlenir.
   bekleyen.sort(function (a, b) { return (d[b].yil * 12 + d[b].ay) - (d[a].yil * 12 + d[a].ay); });
+  var islenen = 0;
   bekleyen.forEach(function (id) {
     if (Date.now() - RS_BAS_ > 250000) { kalan++; return; }
+    islenen++;
     var f;
     try { f = DriveApp.getFileById(id); } catch (e) { return; }
     var ku = ytKupeGuvenli_(f, d[id].ciftlik, d[id].yil, d[id].ay);
@@ -760,6 +780,13 @@ function rsKupeTur_() {
       kmJsonYaz_(RS_SONUC_, h);
     }
   });
+  // İlerleme kaydı (tanı için): kaç ay işlendi, kaç ay kaldı, süre.
+  var hs = kmJsonOku_(RS_SONUC_, null);
+  if (hs) {
+    hs.kupeTur = { zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm'), bekleyen: bekleyen.length, islenen: islenen,
+      kalan: kalan, sure: Date.now() - RS_BAS_, indeksSure: ssIndeks_.o ? ssIndeks_.o.sure : null };
+    kmJsonYaz_(RS_SONUC_, hs);
+  }
   return kalan;
 }
 
