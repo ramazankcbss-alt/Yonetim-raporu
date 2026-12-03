@@ -120,7 +120,10 @@ function ssIndeks_() {
     if (e.tip === 'I') h.inek = true;
     if (e.tur) h[e.tur].push(e);
   }
+  var t0 = Date.now(), sureDoldu = false;
   ssDosyalar_().forEach(function (f) {
+    // 6 dakikalık çalışma sınırı: yarım indeksle sonuç üretilmez.
+    if (sureDoldu || (typeof RS_BAS_ !== 'undefined' && RS_BAS_ && Date.now() - RS_BAS_ > 300000)) { sureDoldu = true; return; }
     var dn;
     try { dn = kaynakDonustur_(f); } catch (e) { return; }
     if (!dn || dn.hata) return;
@@ -199,7 +202,8 @@ function ssIndeks_() {
     });
   });
   var gebelikSuresi = sureler.length >= 10 ? Math.round(sureler.reduce(function (a, b) { return a + b; }, 0) / sureler.length) : SS_GEBELIK_VARSAYILAN_;
-  ssIndeks_.o = { hayvan: hayvan, cozulmeyen: cozulmeyen, dosyalar: dosyalar, gebelikSuresi: gebelikSuresi, gebelikOrnek: sureler.length };
+  ssIndeks_.o = { hayvan: hayvan, cozulmeyen: cozulmeyen, dosyalar: dosyalar, gebelikSuresi: gebelikSuresi, gebelikOrnek: sureler.length,
+    sureDoldu: sureDoldu, sure: Date.now() - t0 };
   return ssIndeks_.o;
 }
 
@@ -244,7 +248,8 @@ function ssAnaliz_(gruplar, yil, ay) {
   });
   var o = { tarih: Utilities.formatDate(new Date(D), 'Europe/Istanbul', 'yyyy-MM-dd'), gebelikSuresi: ix.gebelikSuresi,
     gebelikOrnek: ix.gebelikOrnek, kayitli: 0, kayitsiz: 0, donem: [], vaka: {}, tedaviGun: {}, konum: {}, yer: {}, dogum: {}, toh: {}, geb: {},
-    olum: {}, listeDisi: { vaka: 0, dogum: 0, toh: 0 }, cozulmeyenTasma: ix.cozulmeyen, dosyalar: ix.dosyalar };
+    olum: {}, listeDisi: { vaka: 0, dogum: 0, toh: 0 }, cozulmeyenTasma: ix.cozulmeyen, dosyalar: ix.dosyalar, indeksSure: ix.sure };
+  if (ix.sureDoldu) return { sureDoldu: true };
   var donem = {};
   SS_DONEMLER_.forEach(function (x) {
     var bek = null;
