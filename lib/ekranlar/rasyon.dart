@@ -1075,19 +1075,21 @@ class _SayfaCizimi extends CustomPainter {
     }
     for (final t in c.yazilar) {
       final dikey = t.dikey;
-      final yan = t.aci.abs() >= 45;
+      final stil = TextStyle(fontSize: t.boy * 1.25, fontWeight: t.kalin ? FontWeight.w700 : FontWeight.w400, color: const Color(0xFF374151), height: 1.1);
+      // Sheets API, xlsx'ten gelen 90° döndürmeyi bildirmiyor; dar ve uzun hücreye sığmayan yazı sayfadaki gibi aşağıdan yukarı okunur.
+      final tek = TextPainter(text: TextSpan(text: t.metin, style: stil), textDirection: TextDirection.ltr)..layout();
+      final aci = t.aci != 0 ? t.aci : (!dikey && t.h > t.w * 1.3 && tek.width > t.w - 4 ? 90.0 : 0.0);
+      final yan = aci.abs() >= 45;
       final metin = dikey ? t.metin.split('').join('\n') : t.metin;
       final tp = TextPainter(
-        text: TextSpan(
-            text: metin,
-            style: TextStyle(fontSize: t.boy * 1.25, fontWeight: t.kalin ? FontWeight.w700 : FontWeight.w400, color: const Color(0xFF374151), height: 1.1)),
+        text: TextSpan(text: metin, style: stil),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: dikey ? 40 : (yan ? (t.h > 0 ? t.h : 400) : (t.w > 20 ? t.w + 200 : 400)));
       canvas.save();
       if (yan) {
         canvas.translate(t.x + t.w / 2, t.y + t.h / 2);
-        canvas.rotate(-t.aci * 3.141592653589793 / 180);
+        canvas.rotate(-aci * 3.141592653589793 / 180);
         tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
       } else {
         final ortala = t.yatay == 'CENTER' || dikey;
