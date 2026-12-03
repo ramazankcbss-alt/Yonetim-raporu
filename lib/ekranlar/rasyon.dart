@@ -573,12 +573,41 @@ class _RasyonEkranState extends State<RasyonEkran> {
   List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._suruKarsilastirma(a), ..._karsilastirma(a), ..._kalite(r, a)];
 
   /// Rasyondaki hayvan sayısı ile işletme günlük raporunun karşılaştırması.
-  List<Widget> _suruKarsilastirma(RsAy a) {
+  List<Widget> _suruKarsilastirma(RsAy a) => [..._suruDetay(a), ..._suruOzet(a)];
+
+  /// İşletme günlük raporunun (fethiye / erentepe şube raporları) dişi ve erkek kırılımıyla grup grup karşılaştırma.
+  List<Widget> _suruDetay(RsAy a) {
+    final k = rsSuruDetay(a, VeriDeposu.ben.veri?.detay ?? const []);
+    if (k == null) return const [];
+    final t = '${k.tarih.day.toString().padLeft(2, '0')}.${k.tarih.month.toString().padLeft(2, '0')}.${k.tarih.year}';
+    final tutan = k.satirlar.where((x) => !x.alt && x.olcu != 'Toplam' && (x.rasyon - x.rapor).abs() < 0.5).length;
+    return [
+      BolumBasligi('Hayvan sayıları: rasyon ve ${k.isletme} raporu', ikon: Icons.fact_check_outlined,
+          aciklama: '${k.isletme} şube raporu, $t · ${k.satirlar.where((x) => !x.alt).length - 1} kalemden $tutan tanesi tutuyor'),
+      VeriTablosu(
+        basliklar: const ['Ölçü', 'Rasyon', 'Rapor', 'Fark', 'Rapordaki kalemler', 'Rasyondaki gruplar'],
+        ilkSutunGenislik: 170,
+        vurguluSonSatir: true,
+        satirlar: [
+          for (final x in k.satirlar)
+            [x.olcu, sayi(x.rasyon), sayi(x.rapor), (x.rasyon - x.rapor).abs() < 0.5 ? '✓' : fark(x.rasyon - x.rapor), x.raporKalem, x.rasyonGrup],
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Rapor sütunu şube günlük raporunun o ayki son gününden alınır. Fark varsa rasyon dosyasındaki "Hay. Say." sayıları '
+            'güncellenmemiş ya da grup tanımı rapordan farklıdır (ör. antibiyotikli inekler, sütten kesilen buzağıların hangi rasyona '
+            'alındığı). Süt emen buzağılar rasyon dışıdır.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+    ];
+  }
+
+  List<Widget> _suruOzet(RsAy a) {
     final k = rsSuruKarsilastir(a, VeriDeposu.ben.veri?.gunluk ?? const []);
     if (k == null) return const [];
     final t = '${k.tarih.day.toString().padLeft(2, '0')}.${k.tarih.month.toString().padLeft(2, '0')}.${k.tarih.year}';
     return [
-      BolumBasligi('Hayvan sayısı: rasyon ve günlük rapor', ikon: Icons.fact_check_outlined,
+      BolumBasligi('Günlük rapordaki hayvan sayısına göre yem ihtiyacı', ikon: Icons.scale_outlined,
           aciklama: 'Günlük rapor: ${a.ciftlik == 'Şekersüt' ? 'Fethiye Şube' : 'Erentepe Şube'} $t'),
       VeriTablosu(
         basliklar: const ['Ölçü', 'Rasyon baş', 'Günlük rapor baş', 'Fark', 'Rasyon kg/gün', 'Rapora göre kg/gün'],

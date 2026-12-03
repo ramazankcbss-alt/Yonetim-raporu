@@ -1,6 +1,7 @@
 // Sentetik veri: gerçek dosya değildir.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/veri/ciftlik_rapor_tam.dart';
+import 'package:yonetim_raporu/veri/model.dart' show DetaySatir;
 import 'package:yonetim_raporu/veri/rasyon.dart';
 
 Map<String, dynamic> _ay(String c, int ay, double fiyatArpa) => {
@@ -246,5 +247,53 @@ void main() {
     final kutu = [for (final x in b) x.kutu];
     expect(kutu[rsAhirEsle('AÇIK AHIR 7 SAĞ 2', kutu)].ad, 'YARI AÇIK 7 SAĞ');
     expect(kutu[rsAhirEsle('AHIR 8 SOL 2', kutu)].ad, 'AHIR 8 SOL');
+  });
+
+  test('hayvan sayıları: şube raporunun dişi / erkek blokları ile karşılaştırma (örnek veri)', () {
+    final t = DateTime(2026, 12, 2);
+    DetaySatir d(String b, String g, double v) => DetaySatir(t, 'Fethiye Şube', b, g, v);
+    final detay = [
+      d('hayvan sayisi', 'sagılan hay.say.', 100),
+      d('hayvan sayisi', 'yuksek verim', 60),
+      d('hayvan sayisi', 'orta verim', 30),
+      d('hayvan sayisi', 'antibiyotik', 10),
+      d('', 'sut emen buzagi', 5),
+      d('', 'sutten kesilen buzagi', 7),
+      d('', 'disi dana', 8),
+      d('', 'gebe duve', 12),
+      d('', 'kuru gebe inek', 9),
+      d('', 'sagilan hayvan sayisi', 100),
+      d('', 'toplam', 141),
+      d('', 'sut emen buzagi', 4),
+      d('', 'holstein dana', 20),
+      d('', 'dısardan alınan (ithal)', 50),
+      d('', 'Toplam', 74),
+      d('', 'genel toplam', 215),
+    ];
+    final a = RsAy.json({
+      'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 12,
+      'gruplar': [
+        {'ad': 'Sağmal Yüksek Verim', 'hayvan': 70, 'kalemler': []},
+        {'ad': 'Orta verim', 'hayvan': 30, 'kalemler': []},
+        {'ad': ' (CLOSE UP)', 'hayvan': 9, 'kalemler': []},
+        {'ad': 'DÜVE-1', 'hayvan': 20, 'kalemler': []},
+        {'ad': 'İTHAL BESİ', 'hayvan': 50, 'kalemler': []},
+        {'ad': 'BÜYÜK BESİ', 'hayvan': 20, 'kalemler': []},
+      ],
+    });
+    final k = rsSuruDetay(a, detay)!;
+    double rapor(String o) => k.satirlar.firstWhere((x) => x.olcu == o).rapor;
+    double ras(String o) => k.satirlar.firstWhere((x) => x.olcu == o).rasyon;
+    expect(rapor('Sağmal (sağılan)'), 100);
+    expect(ras('Sağmal (sağılan)'), 100);
+    expect(rapor('Kuru gebe (close up)'), 9);
+    expect(rapor('Düve'), 20);
+    expect(ras('Düve'), 20);
+    expect(rapor('İthal besi'), 50);
+    expect(rapor('Yerli besi'), 20);
+    expect(rapor('Sütten kesilen dişi buzağı'), 7);
+    expect(rapor('Süt emen buzağı'), 9);
+    expect(rapor('Toplam'), 215);
+    expect(rapor('· Yüksek verim'), 60);
   });
 }

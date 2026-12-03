@@ -5,7 +5,7 @@ library;
 
 import 'ciftlik_rapor_tam.dart';
 import 'maliyet_takip.dart';
-import 'model.dart' show GunlukSatir, Suru;
+import 'model.dart' show DetaySatir, GunlukSatir, Suru;
 import 'suru_envanteri.dart';
 
 double _n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -898,4 +898,93 @@ RsSuruKarsilastirma? rsSuruKarsilastir(RsAy a, List<GunlukSatir> gunluk) {
     ('Düve ve dişi buzağı', ge.$1, r.toplam - r.sagmal - r.kuruGebe - r.erkek, ge.$2),
     ('Toplam hayvan', a.hayvan, r.toplam, a.gunlukKg),
   ]);
+}
+
+
+/// Rasyondaki hayvan sayılarının işletme günlük raporuyla (fethiye / erentepe şube raporları; Hayvan_Detay) grup grup
+/// karşılaştırması. Raporun "dişiler" ve "erkekler" blokları sırayla okunur (ilk "toplam" dişilerin, sonraki "Toplam"
+/// erkeklerin toplamıdır). Satır: (ölçü, rasyon baş, rapor baş, rapordaki kalemler, rasyondaki gruplar).
+class RsSuruDetay {
+  RsSuruDetay(this.tarih, this.isletme, this.satirlar);
+  final DateTime tarih;
+  final String isletme;
+  final List<({String olcu, double rasyon, double rapor, String raporKalem, String rasyonGrup, bool alt})> satirlar;
+}
+
+RsSuruDetay? rsSuruDetay(RsAy a, List<DetaySatir> detay) {
+  final isl = a.ciftlik == 'Şekersüt' ? 'Fethiye Şube' : (a.ciftlik == 'Pan-Gev' ? 'Erentepe Şube' : null);
+  if (isl == null) return null;
+  final gunler = <DateTime>{
+    for (final d in detay)
+      if (d.isletme == isl && _ascii(d.gosterge) == 'genel toplam' && d.deger > 0 && d.tarih.year == a.yil && d.tarih.month == a.ay) d.tarih,
+  }.toList()
+    ..sort();
+  if (gunler.isEmpty) {
+    final once = <DateTime>{
+      for (final d in detay)
+        if (d.isletme == isl && _ascii(d.gosterge) == 'genel toplam' && d.deger > 0 && d.tarih.isBefore(DateTime(a.yil, a.ay))) d.tarih,
+    }.toList()
+      ..sort();
+    if (once.isEmpty) return null;
+    gunler.add(once.last);
+  }
+  final gun = gunler.last;
+  final l = [for (final d in detay) if (d.isletme == isl && d.tarih == gun) d];
+  final disi = <String, double>{}, erkek = <String, double>{}, sayi = <String, double>{};
+  var blok = 0; // 0: "hayvan sayisi" bölümü, 1: dişiler, 2: erkekler
+  double genel = 0;
+  for (final d in l) {
+    final g = _ascii(d.gosterge);
+    if (g == 'genel toplam') {
+      genel = d.deger;
+      continue;
+    }
+    if (_ascii(d.bolum) == 'hayvan sayisi') {
+      sayi[g] = d.deger;
+      continue;
+    }
+    if (d.bolum.trim().isNotEmpty) continue;
+    if (blok == 0) blok = 1;
+    if (g == 'toplam') {
+      blok = blok == 1 ? 2 : 3;
+      continue;
+    }
+    if (blok == 1) disi[g] = (disi[g] ?? 0) + d.deger;
+    if (blok == 2) erkek[g] = (erkek[g] ?? 0) + d.deger;
+  }
+  double t(Map<String, double> m, List<String> k) => k.fold(0.0, (s, x) => s + (m[x] ?? 0));
+  Iterable<RsGrup> gr(bool Function(RsGrup) f) => a.gruplar.where(f);
+  double bas(Iterable<RsGrup> l) => l.fold(0.0, (s, x) => s + x.hayvan);
+  String adlar(Iterable<RsGrup> l) => l.isEmpty ? 'rasyonda yok' : l.map((x) => '${x.ad} ${x.hayvan.round()}').join(', ');
+  bool closeUp(RsGrup x) => RegExp(r'close|kuru').hasMatch(_ascii(x.ad));
+  bool ithal(RsGrup x) => RegExp(r'ithal').hasMatch(_ascii(x.ad));
+  final sagmal = gr((x) => rsCins(x.ad) == 'Sağmal' && !closeUp(x)), kuru = gr((x) => rsCins(x.ad) == 'Sağmal' && closeUp(x));
+  final duve = gr((x) => rsCins(x.ad) == 'Düve'), ith = gr((x) => rsCins(x.ad) == 'Besi' && ithal(x));
+  final yerli = gr((x) => rsCins(x.ad) == 'Besi' && !ithal(x)), buz = gr((x) => rsCins(x.ad) == 'Buzağı');
+  final yuksek = gr((x) => RegExp(r'yuksek').hasMatch(_ascii(x.ad))), orta = gr((x) => RegExp(r'orta').hasMatch(_ascii(x.ad)));
+  final duveK = ['disi dana', 'boga alti duve', 'gebe duve', 'deforme duve'];
+  final sagilan = disi['sagilan hayvan sayisi'] ?? sayi['sagilan hay say'] ?? 0;
+  final ithalR = t(erkek, [for (final k in erkek.keys) if (k.contains('ithal')) k]);
+  final satirlar = <({String olcu, double rasyon, double rapor, String raporKalem, String rasyonGrup, bool alt})>[
+    (olcu: 'Sağmal (sağılan)', rasyon: bas(sagmal), rapor: sagilan, raporKalem: 'sağılan hayvan sayısı', rasyonGrup: adlar(sagmal), alt: false),
+    if (sayi.containsKey('yuksek verim'))
+      (olcu: '· Yüksek verim', rasyon: bas(yuksek), rapor: sayi['yuksek verim']!, raporKalem: 'rapor: yüksek verim', rasyonGrup: adlar(yuksek), alt: true),
+    if (sayi.containsKey('orta verim') && (sayi['orta verim'] ?? 0) > 0 || orta.isNotEmpty)
+      (olcu: '· Orta verim', rasyon: bas(orta), rapor: sayi['orta verim'] ?? 0, raporKalem: 'rapor: orta verim', rasyonGrup: adlar(orta), alt: true),
+    if ((sayi['antibiyotik'] ?? 0) > 0)
+      (olcu: '· Antibiyotikli', rasyon: 0, rapor: sayi['antibiyotik']!, raporKalem: 'rapor: antibiyotik', rasyonGrup: 'rasyonda ayrı grup yok', alt: true),
+    (olcu: 'Kuru gebe (close up)', rasyon: bas(kuru), rapor: t(disi, ['kuru gebe inek']), raporKalem: 'kuru gebe inek', rasyonGrup: adlar(kuru), alt: false),
+    (olcu: 'Kuru boş / deforme inek', rasyon: 0, rapor: t(disi, ['kuru bos inek', 'kuru deforme inek']), raporKalem: 'kuru boş, kuru-deforme inek',
+      rasyonGrup: '—', alt: false),
+    (olcu: 'Düve', rasyon: bas(duve), rapor: t(disi, duveK), raporKalem: 'dişi dana, boğa altı, gebe, deforme düve', rasyonGrup: adlar(duve), alt: false),
+    (olcu: 'İthal besi', rasyon: bas(ith), rapor: ithalR, raporKalem: 'dışarıdan alınan (ithal)', rasyonGrup: adlar(ith), alt: false),
+    (olcu: 'Yerli besi', rasyon: bas(yerli), rapor: t(erkek, ['holstein dana', 'sutten kesilen buzagi']),
+      raporKalem: 'holstein dana, sütten kesilen erkek buzağı', rasyonGrup: adlar(yerli), alt: false),
+    (olcu: 'Sütten kesilen dişi buzağı', rasyon: 0, rapor: t(disi, ['sutten kesilen buzagi']), raporKalem: 'dişiler: sütten kesilen buzağı',
+      rasyonGrup: adlar(buz), alt: false),
+    (olcu: 'Süt emen buzağı', rasyon: 0, rapor: t(disi, ['sut emen buzagi', 'bugun dogan buzagi']) + t(erkek, ['sut emen buzagi', 'bugun dogan buzagi']),
+      raporKalem: 'dişi ve erkek süt emen, bugün doğan', rasyonGrup: 'süt / mama ile beslenir', alt: false),
+    (olcu: 'Toplam', rasyon: a.hayvan, rapor: genel, raporKalem: 'genel toplam', rasyonGrup: '${a.gruplar.length} grup', alt: false),
+  ];
+  return RsSuruDetay(gun, isl, satirlar);
 }
