@@ -201,7 +201,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
           child: ListTile(
             onTap: () => _grupAc(g, m),
             title: Text(g.ad, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('${sayi(g.hayvan)} baş · baş başı ${sayi(g.basKg, ondalik: 1)} kg / ${tl(m.grupBasTl(g))}'
+            subtitle: Text('${g.hayvan > 0 ? '${sayi(g.hayvan)} baş' : 'bu ay hayvan yok'} · ${g.ogun > 0 ? '${sayi(g.ogun)} öğün · ' : ''}'
+                'baş başı ${sayi(g.basKg, ondalik: 1)} kg / ${tl(m.grupBasTl(g))}'
                 '${g.km > 0 ? ' · KM ${sayi(g.km, ondalik: 1)} kg' : ''}'),
             trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(tl(m.grupGunlukTl(g)), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -259,12 +260,168 @@ class _RasyonEkranState extends State<RasyonEkran> {
               ['Toplam', sayi(g.basKg, ondalik: 2), '', tl(m.grupBasTl(g)), sayi(g.gunlukKg), ''],
             ],
           ),
+          if (g.km > 0 || g.hpOrani > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text([
+                if (g.km > 0) 'Kuru madde: baş başı ${sayi(g.km, ondalik: 2)} kg/gün',
+                if (g.hpOrani > 0) 'Ham protein: %${sayi(g.hpOrani, ondalik: 2)}',
+              ].join(' · '), style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          if (g.ahirlar.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Ahırlara dağıtım', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            VeriTablosu(
+              basliklar: const ['Ahır', 'Hayvan', 'Yemlenen', 'Günlük kg', 'Öğünde kg', 'Oran', 'Mikserde kalan'],
+              ilkSutunGenislik: 140,
+              vurguluSonSatir: true,
+              satirlar: [
+                for (final h in g.ahirlar)
+                  [h.ad, sayi(h.hayvan), sayi(h.yemlenen), sayi(h.gunlukKg), sayi(h.ogundeKg), h.oran > 0 ? sayi(h.oran, ondalik: 2) : '—', sayi(h.kalan)],
+                ['Toplam', sayi(g.ahirlar.fold<double>(0, (t, h) => t + h.hayvan)), sayi(g.ahirlar.fold<double>(0, (t, h) => t + h.yemlenen)),
+                  sayi(g.ahirlar.fold<double>(0, (t, h) => t + h.gunlukKg)), sayi(g.ahirlar.fold<double>(0, (t, h) => t + h.ogundeKg)), '', ''],
+              ],
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Yemlenen: hayvan sayısının oranla düzeltilmiş karşılığı (oran 0,8 = ahıra tam payın %80\'i verilir). '
+                  'Öğünde kg: bir öğünde ahıra verilen yem. Mikserde kalan: o ahırdan sonra mikserde kalan yem.',
+                  style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            ),
+          ],
         ]),
       ),
     );
   }
 
-  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._vardiyalar(a), ..._karsilastirma(a), ..._kalite(r, a)];
+  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._yerleske(a), ..._vardiyalar(a), ..._karsilastirma(a), ..._kalite(r, a)];
+
+  List<Widget> _yerleske(RsAy a) {
+    final y = a.yerleske;
+    if (y == null || y.kutular.isEmpty) return const [];
+    final m = rasyonMaliyeti(a, VeriDeposu.ben.veri?.ciftlikRaporTam);
+    final yuk = rsYerleskeYuku(a, m);
+    final gruplar = [for (final g in a.gruplar) if (g.ahirlar.isNotEmpty) g];
+    final renk = {for (var i = 0; i < gruplar.length; i++) gruplar[i]: _grupRenkleri[i % _grupRenkleri.length]};
+    final gun = rsSilajYetmeGunu(a);
+    final turlar = <String, double>{};
+    for (final s in y.silaj) {
+      turlar[s.tur.isEmpty ? 'belirtilmemiş' : s.tur] = (turlar[s.tur.isEmpty ? 'belirtilmemiş' : s.tur] ?? 0) + s.miktar;
+    }
+    return [
+      BolumBasligi('Ahır yerleşkesi', ikon: Icons.map_outlined,
+          aciklama: 'Dosyadaki "${y.sayfa}" şeması; bölmeye dokunarak yem ve rasyon ayrıntısını açın. İki parmakla yakınlaştırılır.'),
+      Wrap(spacing: 10, runSpacing: 4, children: [
+        for (final g in gruplar)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 12, height: 12, decoration: BoxDecoration(color: renk[g], borderRadius: BorderRadius.circular(3))),
+            const SizedBox(width: 4),
+            Text('${g.ad} · ${sayi(g.ahirlar.fold<double>(0, (t, h) => t + h.gunlukKg) / 1000, ondalik: 1)} t/gün',
+                style: const TextStyle(fontSize: 12)),
+          ]),
+      ]),
+      const SizedBox(height: 8),
+      _YerleskeHaritasi(yerleske: y, yuk: yuk, renk: renk, onTap: (i) => _bolmeAc(y.kutular[i], yuk.bolmeler[i] ?? const [], m)),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text('Haritaya işlenen: ${sayi(yuk.eslenenKg / 1000, ondalik: 1)} t/gün · rasyon toplamı ${sayi(a.gunlukKg / 1000, ondalik: 1)} t/gün',
+            style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+      if (yuk.eslenmeyen.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: BilgiKutusu(
+            uyari: true,
+            yazi: 'Şemada karşılığı bulunamayan dağıtım noktaları (rasyon dosyasındaki ad ile şemadaki bölme adı farklı): '
+                '${yuk.eslenmeyen.map((e) => '${e.ahir} (${e.grup.ad}, ${sayi(e.hayvan)} baş, ${sayi(e.gunlukKg)} kg/gün)').join('; ')}.',
+          ),
+        ),
+      if (y.silaj.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        const Text('Silaj çukurları', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        VeriTablosu(
+          basliklar: const ['Çukur', 'Miktar', 'İçerik'],
+          ilkSutunGenislik: 130,
+          vurguluSonSatir: true,
+          satirlar: [
+            for (final s in y.silaj) [s.ad, sayi(s.miktar, ondalik: 1), s.tur.isEmpty ? '—' : s.tur],
+            for (final e in turlar.entries) ['Toplam ${e.key}', sayi(e.value, ondalik: 1), ''],
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+              'Miktarlar dosyadaki değerdir; birim yazmadığı için ton olarak okundu.'
+              '${gun == null ? '' : ' Mısır silajı, rasyondaki günlük mısır silajı tüketimiyle yaklaşık ${sayi(gun)} gün yeter.'}',
+              style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+        ),
+      ],
+    ];
+  }
+
+  void _bolmeAc(RsKutu k, List<RsBolmeYuku> l, RsMaliyet m) {
+    final hm = <String, (String, double)>{};
+    for (final y in l) {
+      if (y.grup.basKg <= 0) continue;
+      for (final x in y.grup.kalemler) {
+        final kg = y.gunlukKg * x.miktar / y.grup.basKg;
+        hm[x.anahtar] = (hm[x.anahtar]?.$1 ?? x.ad, (hm[x.anahtar]?.$2 ?? 0) + kg);
+      }
+    }
+    final hs = hm.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    final topKg = l.fold<double>(0, (t, y) => t + y.gunlukKg), topTl = l.fold<double>(0, (t, y) => t + y.gunlukTl);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: l.isEmpty ? 0.3 : 0.7,
+        builder: (c, sk) => ListView(controller: sk, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          Text(k.ad.isEmpty ? 'Adsız bölme' : k.ad, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          if (l.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Bu ayın rasyon dosyasında bu bölmeye yem dağıtımı yok.', style: TextStyle(color: Renk.soluk)),
+            )
+          else ...[
+            Text('${sayi(l.fold<double>(0, (t, y) => t + y.hayvan))} baş · ${sayi(topKg)} kg/gün'
+                '${topTl > 0 ? ' · ${tl(topTl)}/gün (muhasebe fiyatıyla)' : ''}',
+                style: const TextStyle(color: Renk.soluk)),
+            const SizedBox(height: 10),
+            VeriTablosu(
+              basliklar: const ['Grup', 'Dosyadaki ahır', 'Hayvan', 'Yemlenen', 'Öğün', 'Günlük kg', 'Öğünde kg', 'Günlük TL'],
+              ilkSutunGenislik: 130,
+              satirlar: [
+                for (final y in l)
+                  [y.grup.ad, y.ahir, sayi(y.hayvan), sayi(y.yemlenen), y.grup.ogun > 0 ? sayi(y.grup.ogun) : '—', sayi(y.gunlukKg),
+                    sayi(y.ogundeKg), y.gunlukTl > 0 ? tl(y.gunlukTl) : '—'],
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text('Bölmeye giden hammaddeler', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            VeriTablosu(
+              basliklar: const ['Hammadde', 'Günlük kg', 'Aylık ton'],
+              ilkSutunGenislik: 150,
+              vurguluSonSatir: true,
+              satirlar: [
+                for (final h in hs) [h.$1, sayi(h.$2, ondalik: h.$2 < 10 ? 1 : 0), sayi(h.$2 * 30 / 1000, ondalik: 2)],
+                ['Toplam', sayi(topKg), sayi(topKg * 30 / 1000, ondalik: 1)],
+              ],
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Hammadde dağılımı grubun baş başı rasyon oranlarıyla bölmenin günlük yemine bölüştürülerek bulunur; aylık ton 30 gün üzerinden.',
+                  style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
 
   List<Widget> _vardiyalar(RsAy a) {
     if (a.vardiyalar.isEmpty) return const [];
@@ -489,5 +646,126 @@ class _RasyonEkranState extends State<RasyonEkran> {
         child: Text('Dosya: ${a.ad}', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
     ];
+  }
+}
+
+const _grupRenkleri = [
+  Color(0xFF16A34A), Color(0xFF2563EB), Color(0xFFD97706), Color(0xFF9333EA), Color(0xFFDC2626),
+  Color(0xFF0891B2), Color(0xFF65A30D), Color(0xFFDB2777), Color(0xFF7C2D12), Color(0xFF475569),
+];
+
+/// Ahır yerleşke şeması: dosyadaki birleştirilmiş hücreler bölme olarak çizilir; rasyon dağıtımı olan bölmeler grup rengiyle
+/// boyanır ve üzerinde hayvan sayısı ile günlük yem yazar.
+class _YerleskeHaritasi extends StatefulWidget {
+  const _YerleskeHaritasi({required this.yerleske, required this.yuk, required this.renk, required this.onTap});
+  final RsYerleske yerleske;
+  final RsYerleskeYuku yuk;
+  final Map<RsGrup, Color> renk;
+  final void Function(int) onTap;
+  @override
+  State<_YerleskeHaritasi> createState() => _YerleskeHaritasiState();
+}
+
+class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
+  static const _sw = 52.0, _sh = 15.0;
+  final _tc = TransformationController();
+  double? _genislik;
+
+  @override
+  void dispose() {
+    _tc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final y = widget.yerleske;
+    // Boş kenar satır / sütunları kırp.
+    var r0 = y.satir, c0 = y.sutun;
+    for (final k in y.kutular) {
+      if (k.r < r0) r0 = k.r;
+      if (k.c < c0) c0 = k.c;
+    }
+    for (final n in y.notlar) {
+      if (n.r < r0) r0 = n.r;
+      if (n.c < c0) c0 = n.c;
+    }
+    final w = (y.sutun - c0) * _sw + 8, h = (y.satir - r0) * _sh + 8;
+    return LayoutBuilder(builder: (context, cs) {
+      final olcek = (cs.maxWidth / w).clamp(0.2, 1.0);
+      if (_genislik != cs.maxWidth) {
+        _genislik = cs.maxWidth;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _tc.value = Matrix4.diagonal3Values(olcek, olcek, 1);
+        });
+      }
+      return Container(
+        height: (h * olcek).clamp(260.0, 560.0),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Renk.cizgi), borderRadius: BorderRadius.circular(10)),
+        clipBehavior: Clip.antiAlias,
+        child: InteractiveViewer(
+          transformationController: _tc,
+          constrained: false,
+          minScale: 0.2,
+          maxScale: 5,
+          boundaryMargin: const EdgeInsets.all(80),
+          child: SizedBox(
+            width: w,
+            height: h,
+            child: Stack(children: [
+              for (var i = 0; i < y.kutular.length; i++) _kutu(i, y.kutular[i], r0, c0),
+              for (final n in y.notlar)
+                Positioned(
+                  left: 4 + (n.c - c0) * _sw,
+                  top: 4 + (n.r - r0) * _sh,
+                  width: _sw,
+                  height: _sh,
+                  child: Center(child: Text(n.ad, style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: Renk.soluk))),
+                ),
+            ]),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _kutu(int i, RsKutu k, int r0, int c0) {
+    final l = widget.yuk.bolmeler[i] ?? const <RsBolmeYuku>[];
+    final renk = l.isEmpty ? null : widget.renk[l.first.grup];
+    final kw = k.cs * _sw, kh = k.rs * _sh;
+    final dik = kh > kw * 1.4;
+    final hayvan = l.fold<double>(0, (t, y) => t + y.hayvan), kg = l.fold<double>(0, (t, y) => t + y.gunlukKg);
+    final yazi = Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(k.ad, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: l.isEmpty ? Renk.soluk : Renk.yazi)),
+      if (l.isNotEmpty)
+        Text('${l.map((y) => y.grup.ad).toSet().join(' + ')} · ${sayi(hayvan)} baş · ${sayi(kg)} kg/gün',
+            textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 7.5, color: Renk.yazi)),
+    ]);
+    return Positioned(
+      left: 4 + (k.c - c0) * _sw,
+      top: 4 + (k.r - r0) * _sh,
+      width: kw,
+      height: kh,
+      child: GestureDetector(
+        onTap: () => widget.onTap(i),
+        child: Container(
+          decoration: BoxDecoration(
+            color: renk?.withValues(alpha: 0.28) ?? Renk.zemin,
+            border: Border.all(color: renk ?? const Color(0xFF94A3B8), width: renk == null ? 0.8 : 1.4),
+          ),
+          padding: const EdgeInsets.all(2),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: dik
+                  ? RotatedBox(quarterTurns: 3, child: SizedBox(width: kh - 4, child: yazi))
+                  : SizedBox(width: kw - 4, child: yazi),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

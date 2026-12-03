@@ -78,9 +78,22 @@ class RsGrup {
         basTl = _n(j['basTl']),
         gunlukKg = _n(j['gunlukKg']),
         gunlukTl = _n(j['gunlukTl']),
+        hpOrani = _n(j['hpOrani']),
+        ahirlar = [
+          for (final x in (j['ahirlar'] as List? ?? const []))
+            if (x is Map)
+              (ad: '${x['ad'] ?? ''}'.trim(), hayvan: _n(x['hayvan']), yemlenen: _n(x['yemlenen']), gunlukKg: _n(x['gunlukKg']),
+                ogundeKg: _n(x['ogundeKg']), oran: _n(x['oran']), kalan: _n(x['kalan'])),
+        ],
         kalemler = [for (final x in (j['kalemler'] as List? ?? const [])) if (x is Map<String, dynamic>) RsKalem.json(x)];
   final String ad, sayfa;
   final double ogun, hayvan, yemlenen, km, basKg, basTl, gunlukKg, gunlukTl;
+
+  /// Rasyonun ham protein oranı (%, kuru maddede; sayfada yazıyorsa).
+  final double hpOrani;
+
+  /// Ahır bazında dağıtım (grup sayfasındaki "Hay. Say." bloğu).
+  final List<({String ad, double hayvan, double yemlenen, double gunlukKg, double ogundeKg, double oran, double kalan})> ahirlar;
   final List<RsKalem> kalemler;
 }
 
@@ -131,12 +144,16 @@ class RsAy {
         fiyatListesi = j['fiyatListesi'] == true,
         gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsGrup.json(x)],
         vardiyalar = [for (final x in (j['vardiyalar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsVardiya.json(x)],
+        yerleske = j['yerleske'] is Map<String, dynamic> ? RsYerleske.json(j['yerleske'] as Map<String, dynamic>) : null,
         uyarilar = [for (final x in (j['uyarilar'] as List? ?? const [])) '$x'];
   final String ad, ciftlik;
   final int yil, ay;
   final bool fiyatListesi;
   final List<RsGrup> gruplar;
   final List<RsVardiya> vardiyalar;
+
+  /// Dosyadaki "AHIR YERLEŞKESİ" sayfasının şeması (yoksa null).
+  final RsYerleske? yerleske;
   final List<String> uyarilar;
 
   String get donem => '${rsAyAdlari[(ay - 1).clamp(0, 11)]} $yil';
@@ -440,4 +457,158 @@ List<String> fiyatTutarsizliklari(Rasyonlar r) {
     });
   }
   return l;
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ahır yerleşkesi: dosyadaki şema sayfası (birleştirilmiş hücrelerden bölmeler) ve rasyon dağıtımının bölmelere eşlenmesi.
+
+/// Şemadaki bir bölme: r, c satır / sütun (0 tabanlı), rs, cs yükseklik / genişlik (hücre).
+typedef RsKutu = ({String ad, int r, int c, int rs, int cs});
+
+class RsYerleske {
+  RsYerleske.json(Map<String, dynamic> j)
+      : sayfa = '${j['sayfa'] ?? ''}',
+        satir = _n(j['satir']).toInt(),
+        sutun = _n(j['sutun']).toInt(),
+        kutular = [
+          for (final x in (j['kutular'] as List? ?? const []))
+            if (x is Map)
+              (ad: '${x['ad'] ?? ''}'.trim(), r: _n(x['r']).toInt(), c: _n(x['c']).toInt(), rs: _n(x['rs']).toInt(), cs: _n(x['cs']).toInt()),
+        ],
+        notlar = [
+          for (final x in (j['notlar'] as List? ?? const []))
+            if (x is Map) (ad: '${x['ad'] ?? ''}'.trim(), r: _n(x['r']).toInt(), c: _n(x['c']).toInt()),
+        ],
+        silaj = [
+          for (final x in (j['silaj'] as List? ?? const []))
+            if (x is Map) (ad: '${x['ad'] ?? ''}'.trim(), miktar: _n(x['miktar']), tur: '${x['tur'] ?? ''}'.trim()),
+        ];
+  final String sayfa;
+  final int satir, sutun;
+  final List<RsKutu> kutular;
+  final List<({String ad, int r, int c})> notlar;
+  final List<({String ad, double miktar, String tur})> silaj;
+}
+
+/// Ahır adının parçaları: "YARI AÇIK AHIR 5 - SOL", "AÇIK AHIR 4 SAĞ 2", "AHIR 4 SOL 1-2", "PADOKS SAĞ 1".
+class _AhirAdi {
+  _AhirAdi(String ad) {
+    final t = _ascii(ad).split(' ').where((x) => x.isNotEmpty).toList();
+    yari = t.contains('yari');
+    acik = t.contains('acik');
+    eski = t.contains('eski');
+    ahir = t.contains('ahir');
+    final kok = <String>[], ek = <String>[];
+    for (final x in t) {
+      if (x == 'sag' || x == 'sol') {
+        if (yon == null) {
+          yon = x;
+          continue;
+        }
+      }
+      if (RegExp(r'^\d+$').hasMatch(x)) {
+        if (yon == null && no == null) {
+          no = x;
+        } else if (yon != null) {
+          ek.add(x);
+        }
+        continue;
+      }
+      if (const {'yari', 'acik', 'eski', 'ahir'}.contains(x)) continue;
+      kok.add(x);
+    }
+    this.kok = kok.join(' ');
+    this.ek = ek.join(' ');
+  }
+  late final bool yari, acik, eski, ahir;
+  String? no, yon;
+  late final String kok, ek;
+}
+
+/// Rasyon dosyasındaki dağıtım noktasını (ahır adı) şemadaki bölmeye eşler; bulunamazsa -1.
+/// Kurallar (dosyadaki adlandırmaya göre): "AHIR 5 SOL" kapalı ahır yoksa yarı açık "AHIR 5 - SOL" (sağmal) bölmesi;
+/// "AÇIK AHIR 5 SAĞ 1" yarı açık "5 SAĞ" (besi) bölmesi; alt bölme numarası ("SOL 3", "SOL 1-2") varsa önce o aranır.
+/// Numarasız adlar (PADOKS) bölme adının kendisiyle eşlenir. Tahmin yapılmaz: uyan bölme yoksa eşlenmez.
+int rsAhirEsle(String ad, List<RsKutu> kutular) {
+  final a = _AhirAdi(ad);
+  final p = [for (final k in kutular) k.ad.isEmpty ? null : _AhirAdi(k.ad)];
+  if (a.no == null) {
+    if (a.kok.isEmpty) return -1;
+    for (var i = 0; i < p.length; i++) {
+      if (p[i] != null && p[i]!.no == null && p[i]!.kok == a.kok) return i;
+    }
+    return -1;
+  }
+  final ayni = [
+    for (var i = 0; i < p.length; i++)
+      if (p[i] != null && !p[i]!.eski && p[i]!.no == a.no && p[i]!.yon == a.yon) i,
+  ];
+  final turler = a.acik
+      ? [(int i) => p[i]!.acik && !p[i]!.ahir, (int i) => p[i]!.acik]
+      : [(int i) => !p[i]!.acik, (int i) => p[i]!.yari && p[i]!.ahir];
+  for (final uy in turler) {
+    final l = ayni.where(uy).toList();
+    if (l.isEmpty) continue;
+    if (a.ek.isNotEmpty) {
+      for (final i in l) {
+        if (p[i]!.ek == a.ek) return i;
+      }
+      for (final i in l) {
+        if (p[i]!.ek.split(' ').contains(a.ek)) return i;
+      }
+    }
+    for (final i in l) {
+      if (p[i]!.ek.isEmpty) return i;
+    }
+    if (l.length == 1 && a.ek.isEmpty) return l.first;
+    return -1;
+  }
+  return -1;
+}
+
+/// Bir bölmeye düşen rasyon dağıtımı: grup, dosyadaki ahır adı, hayvan, günlük kg ve muhasebe fiyatıyla günlük TL.
+typedef RsBolmeYuku = ({RsGrup grup, String ahir, double hayvan, double yemlenen, double gunlukKg, double ogundeKg, double gunlukTl});
+
+class RsYerleskeYuku {
+  RsYerleskeYuku(this.bolmeler, this.eslenmeyen);
+
+  /// Bölme sırası (yerleske.kutular indeksi) → yükler.
+  final Map<int, List<RsBolmeYuku>> bolmeler;
+
+  /// Şemada yeri bulunamayan dağıtım noktaları.
+  final List<RsBolmeYuku> eslenmeyen;
+
+  double get eslenenKg => bolmeler.values.expand((l) => l).fold(0.0, (t, y) => t + y.gunlukKg);
+}
+
+RsYerleskeYuku rsYerleskeYuku(RsAy a, RsMaliyet m) {
+  final y = a.yerleske;
+  final b = <int, List<RsBolmeYuku>>{}, e = <RsBolmeYuku>[];
+  if (y == null) return RsYerleskeYuku(b, e);
+  for (final g in a.gruplar) {
+    final kgTl = g.basKg > 0 ? m.grupBasTl(g) / g.basKg : 0.0;
+    for (final h in g.ahirlar) {
+      if (h.hayvan <= 0 && h.gunlukKg <= 0) continue;
+      final yk = (grup: g, ahir: h.ad, hayvan: h.hayvan, yemlenen: h.yemlenen, gunlukKg: h.gunlukKg, ogundeKg: h.ogundeKg, gunlukTl: h.gunlukKg * kgTl);
+      final i = rsAhirEsle(h.ad, y.kutular);
+      if (i < 0) {
+        e.add(yk);
+      } else {
+        (b[i] ??= []).add(yk);
+      }
+    }
+  }
+  return RsYerleskeYuku(b, e);
+}
+
+/// Silaj çukurlarındaki kayıtlı mısır silajının rasyondaki günlük mısır silajı tüketimine göre yetme süresi (gün).
+/// Çukur miktarı ton kabul edilir (dosyada birim yazmıyor). Tüketim yoksa null.
+double? rsSilajYetmeGunu(RsAy a) {
+  final y = a.yerleske;
+  if (y == null) return null;
+  final ton = y.silaj.where((s) => _ascii(s.tur).contains('misir')).fold(0.0, (t, s) => t + s.miktar);
+  final kg = a.gruplar.expand((g) => g.kalemler).where((k) => k.anahtar == 'mısır silajı').fold(0.0, (t, k) => t + k.gunlukKg);
+  if (ton <= 0 || kg <= 0) return null;
+  return ton * 1000 / kg;
 }
