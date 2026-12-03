@@ -284,15 +284,20 @@ function rsDriveAra_(ifade) {
   return l;
 }
 
+var RS_BAS_ = 0;  // bu çalışmanın başlangıcı (6 dakikalık Apps Script sınırı için süre denetimi)
 function rsListe_(yeniden) {
-  var bas = Date.now(), onb = kmJsonOku_(RS_DOSYA_, {}), yeni = {}, eksik = 0, hatalar = [], atlanan = [];
+  RS_BAS_ = Date.now();
+  var bas = RS_BAS_, onb = kmJsonOku_(RS_DOSYA_, {}), yeni = {}, eksik = 0, hatalar = [], atlanan = [];
   if (onb.surum !== RS_SURUM_ || yeniden) onb = { surum: RS_SURUM_, dosyalar: {} };
   var dosyalar = rsDosyalar_();
   dosyalar.forEach(function (f) {
     var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
     if (k && k.imza === imza) {
       // Grup küpe listesi × SAP: dosya değişmese de ay sonu SAP dökümü sonradan gelirse eşleştirme yenilenir.
-      if (k.tur === 'tuketim' && !k.atlandi && !k.hata && !ytKupeGuncel_(k) && Date.now() - bas < 240000) k.kupe = ytKupeGuvenli_(f, k.ciftlik, k.yil, k.ay);
+      if (k.tur === 'tuketim' && !k.atlandi && !k.hata && !ytKupeGuncel_(k)) {
+        var ku = Date.now() - bas < 200000 ? ytKupeGuvenli_(f, k.ciftlik, k.yil, k.ay) : null;
+        if (ku) k.kupe = ku; else eksik++;  // süre yetmedi: sonraki çalışmada tamamlanır
+      }
       yeni[id] = k; return;
     }
     if (Date.now() - bas > 240000) { eksik++; return; }
@@ -317,7 +322,10 @@ function rsListe_(yeniden) {
     else if (cf && dn.yil && dn.ay) { try { oz = tuk ? ytOzetle_(f) : rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; } }
     else oz = { atlandi: true };
     oz.tur = tuk ? 'tuketim' : 'rasyon';
-    if (tuk && !oz.atlandi && !oz.hata) oz.kupe = ytKupeGuvenli_(f, cf, dn.yil, dn.ay);
+    if (tuk && !oz.atlandi && !oz.hata) {
+      var ku2 = Date.now() - bas < 200000 ? ytKupeGuvenli_(f, cf, dn.yil, dn.ay) : null;
+      if (ku2) oz.kupe = ku2; else eksik++;
+    }
     oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = cf; oz.yil = dn.yil; oz.ay = dn.ay;
     if (dn.yilTahmin && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Dosya adında yıl yok; yıl dosyanın oluşturulma tarihinden alındı (' + dn.yil + ').']);
     if (kaynak === 'klasör' && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Çiftlik dosya adında yok; klasör adından alındı (' + cf + ').']);
@@ -423,12 +431,18 @@ function rsArka_() {
     ScriptApp.newTrigger('rsArka_').timeBased().after(2 * 60 * 1000).create();
     return;
   }
-  try {
+  function temizle() {
     ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsArka_'; })
       .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  }
+  try {
+    temizle();
     var p = PropertiesService.getScriptProperties(), mod = p.getProperty('RS_ARKA');
     if (!mod) return;
+    // Güvenlik ağı: çalışma 6 dakika sınırında kesilirse zincir kopmasın diye 8 dakika sonrası için yedek tetik kurulur.
+    ScriptApp.newTrigger('rsArka_').timeBased().after(8 * 60 * 1000).create();
     var r = rsListe_(mod === 'yeniden');
+    temizle();
     if (r.eksik) { p.setProperty('RS_ARKA', 'tara'); p.setProperty('RS_ARKA_ZAMAN', String(Date.now())); ScriptApp.newTrigger('rsArka_').timeBased().after(60 * 1000).create(); }
     else p.deleteProperty('RS_ARKA');
   } finally { kilit.releaseLock(); }
@@ -684,8 +698,11 @@ function ytKupeGuncel_(k) {
 }
 
 function ytKupeGuvenli_(f, ciftlik, yil, ay) {
-  var s = ytSapDokumu_(ciftlik, yil, ay), o;
+  var s = ytSapDokumu_(ciftlik, yil, ay), o, t0 = Date.now();
   try { o = ytKupeEsle_(f, ciftlik, yil, ay, s); } catch (e) { o = { hata: String(e).slice(0, 200) }; }
+  // Veteriner indeksi süre sınırında yarım kaldıysa sonuç saklanmaz (sonraki çalışmada yeniden denenir).
+  if (o && o.saglik && o.saglik.sureDoldu) return null;
+  o.sure = Date.now() - t0;
   o.s = YT_KUPE_SURUM_; o.sapImza = (s ? s.imza : '') + '|' + ssImza_();
   return o;
 }
