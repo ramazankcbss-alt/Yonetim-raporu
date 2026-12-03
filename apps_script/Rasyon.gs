@@ -703,7 +703,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 3;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
+var YT_KUPE_SURUM_ = 4;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
@@ -744,8 +744,10 @@ function rsKupeTur_() {
     var k = d[id];
     return k.tur === 'tuketim' && !k.atlandi && !k.hata && k.ciftlik && k.yil && k.ay && !ytKupeGuncel_(k);
   });
+  // En yeni aylar önce; veteriner indeksi bir kez kurulduğu için aynı çalışmada süre yettiğince çok ay işlenir.
+  bekleyen.sort(function (a, b) { return (d[b].yil * 12 + d[b].ay) - (d[a].yil * 12 + d[a].ay); });
   bekleyen.forEach(function (id) {
-    if (Date.now() - RS_BAS_ > 150000) { kalan++; return; }
+    if (Date.now() - RS_BAS_ > 250000) { kalan++; return; }
     var f;
     try { f = DriveApp.getFileById(id); } catch (e) { return; }
     var ku = ytKupeGuvenli_(f, d[id].ciftlik, d[id].yil, d[id].ay);
@@ -776,7 +778,9 @@ function ytKupeGuvenli_(f, ciftlik, yil, ay) {
 function ytGrupBasligi_(d, i, j) {
   function uygun(v) {
     v = String(v || '').trim();
-    return v && !ytKupeNorm_(v) && /[a-zçğıöşü]/i.test(v) && v.length <= 30 && !/katk[ıi]|koruyucu|premiks|^not\b|a[çc][ıi]klama/i.test(kmKucuk_(v)) ? v : '';
+    // Hatalı yazılmış küpeler ("EEE00018773736") ve hammadde / not satırları başlık değildir.
+    return v && !ytKupeNorm_(v) && !/\d{5,}/.test(v) && /[a-zçğıöşü]/i.test(v) && v.length <= 30 &&
+      !/katk[ıi]|koruyucu|premiks|hammadde|^not\b|a[çc][ıi]klama/i.test(kmKucuk_(v)) ? v : '';
   }
   for (var r = i - 1; r >= Math.max(0, i - 6); r--) {
     var row = d[r] || [], v = uygun(row[j]) || uygun(row[j + 1]) || uygun(row[j - 1]);
