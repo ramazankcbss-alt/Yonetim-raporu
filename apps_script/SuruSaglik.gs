@@ -95,6 +95,14 @@ function ssTarihler_(satir, haric) {
   return l;
 }
 
+/** Konum hücresi: yalnızca yer bildiren yazılar ("AHIR 6 SOL", "A-5 SAĞ", "FRESH", "İGLO"); "TEMİZ GİTTİ" gibi notlar alınmaz. */
+function ssKonum_(x) {
+  var t = String(x || '').replace(/\s+/g, ' ').trim(), a = rsAscii_(t);
+  if (!t || t.length > 30) return '';
+  if (!/\d|fresh|revir|iglo|kuru|sagmal|topal|padok|ahir|buzag|kulube|dogumhane|close/.test(a)) return '';
+  return kmMaske_(t);
+}
+
 /** Teşhis metni → kategori (beslenmeyle ilişkili metabolik bozukluklar ayrı izlenir). */
 function ssKategori_(t) {
   var a = rsAscii_(t);
@@ -166,12 +174,12 @@ function ssIndeks_() {
         var e = { tur: tur, t: tarih.getTime(), tip: /duve/.test(tipMetin) ? 'D' : /inek|sagmal|kuru/.test(tipMetin) ? 'I' : '' };
         if (tur === 'ted' || tur === 'olum') {
           e.kat = ssKategori_(s.teshis !== undefined ? satir[s.teshis] : '');
-          e.konum = s.konum !== undefined ? kmMaske_(String(satir[s.konum] || '').trim()).slice(0, 40) : '';
+          e.konum = s.konum !== undefined ? ssKonum_(satir[s.konum]) : '';
           var bt = s.bit !== undefined ? seTarih_(satir[s.bit]) : null;
           e.bit = bt && bt >= tarih ? bt.getTime() : e.t;
         }
         if (tur === 'senk') { if (!blokKonum) continue; e.konum = blokKonum; }
-        if (tur === 'geb' && s.konum !== undefined) e.konum = kmMaske_(String(satir[s.konum] || '').trim()).slice(0, 40);
+        if (tur === 'geb' && s.konum !== undefined) e.konum = ssKonum_(satir[s.konum]);
         if (tur === 'geb') {
           var so = s.sonuc !== undefined ? rsAscii_(satir[s.sonuc]) : '';
           e.gebe = /gebe/.test(so) && !/degil|bos/.test(so);
