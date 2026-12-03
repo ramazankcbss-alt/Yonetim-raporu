@@ -257,7 +257,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
               m.muhasebe[k] == null ? '—' : sayi(m.muhasebe[k]!.$1), m.fiyat(k) == null ? '—' : sayi(m.fiyat(k)!.fiyat, ondalik: 2),
               m.fiyat(k) == null || esas.hammaddeler[k] == null ? '—' : tl(esas.hammaddeler[k]!.$2 * m.fiyat(k)!.fiyat), m.fiyat(k)?.kaynak ?? 'muhasebede yok'],
           ['Toplam', ras == null ? '—' : sayi(ras.aylikKg), sis == null ? '—' : sayi(sis.aylikKg),
-            m.muhasebe.isEmpty ? '—' : sayi(m.muhasebe.values.fold(0.0, (t, x) => t + x.$1)), '', tl(tl0), ''],
+            m.muhasebe.isEmpty ? '—' : sayi(m.muhasebe.values.fold<double>(0, (t, x) => t + x.$1)), '', tl(tl0), ''],
         ],
       ),
       const Padding(
