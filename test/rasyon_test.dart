@@ -168,4 +168,46 @@ void main() {
     expect(a.yerleske!.notlar.single.ad, 'YÜKSEK');
     expect(rsSilajYetmeGunu(a), closeTo(12 * 1000 / 600, 0.001));
   });
+
+  test('yem tüketimi dosyası: maliyet = aylık kg × muhasebe fiyatı (örnek veri)', () {
+    expect(rasyonAnahtari('SAP'), 'saman');
+    expect(rasyonAnahtari('P.POSASI'), rasyonAnahtari('DÖKME YAS PANCAR KÜSPESI'));
+    expect(rasyonAnahtari('ENERJİ +'), rasyonAnahtari('YEM PELET ENERJİ'));
+    expect(rasyonAnahtari('SÜT 19 YEMİ PELET'), rasyonAnahtari('SÜT 1980'));
+    expect(rasyonAnahtari('CLOSE UP PREMİX'), rasyonAnahtari('KATKI YEM PREMİX CLOSE UP'));
+    expect(rasyonAnahtari('B.GELİŞTİRME'), rasyonAnahtari('YEM PELET BESİ GELİŞTİRME'));
+    expect(rasyonAnahtari('MAMA'), rasyonAnahtari('MAMA BUZAĞI'));
+    expect(rasyonAnahtari('mTOZU'), 'mermer tozu');
+
+    final r = Rasyonlar.json({
+      'aylar': [
+        {'tur': 'tuketim', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9, 'rasyonKg': 1000, 'sistemKg': 1100, 'hayvan': 10},
+        {'tur': 'rasyon', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9, 'gruplar': []},
+      ],
+    });
+    expect(r.aylar.length, 1);
+    expect(r.tuketimler.single.sistemKg, 1100);
+
+    final a = YtAy.json({
+      'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9,
+      'bloklar': [
+        {'tur': 'rasyon', 'gun': 30, 'gruplar': [
+          {'ad': 'GRUP A', 'hayvan': 10, 'kalemler': [{'ad': 'SAP', 'basKg': 2, 'gunlukKg': 20, 'aylikKg': 600}]},
+        ]},
+        {'tur': 'sistem', 'gun': 30, 'gruplar': [
+          {'ad': 'GRUP A', 'hayvan': 10, 'kalemler': [{'ad': 'SAP', 'basKg': 2, 'gunlukKg': 22, 'aylikKg': 660},
+            {'ad': 'MELAS', 'basKg': 0.1, 'gunlukKg': 1, 'aylikKg': 30}]},
+        ]},
+      ],
+      'uyarilar': ['örnek uyarı'],
+    });
+    expect(a.esas!.tur, 'sistem');
+    final muh = CiftlikRaporTam(yem: const [CrTuketim(2026, 9, '1613', 'SAP BALYASI', 'KG', 1000, 3000)]);
+    final m = yemTuketimMaliyeti(a, muh);
+    expect(m.blokTl(a.sistem), closeTo(660 * 3, 0.001));
+    expect(m.blokTl(a.rasyon), closeTo(600 * 3, 0.001));
+    expect(m.fiyatsiz, ['MELAS']);
+    expect(m.muhasebe['saman']!.$1, 1000);
+    expect(m.basGunlukTl(a.sistem!.gruplar.single), closeTo(660 * 3 / 10 / 30, 0.0001));
+  });
 }
