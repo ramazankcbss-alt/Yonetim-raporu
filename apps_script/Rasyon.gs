@@ -385,7 +385,14 @@ function rsArkaBaslat_(yeniden) {
 /** Arka plan işi: okur, bitmediyse 1 dakika sonra kaldığı yerden sürer. */
 function rsArka_() {
   var kilit = LockService.getScriptLock();
-  if (!kilit.tryLock(1000)) return;
+  // Başka bir eşitleme kilidi tutuyorsa okuma bırakılmaz: 2 dakika sonra yeniden denenir (önceden zincir burada kopuyordu).
+  if (!kilit.tryLock(30000)) {
+    ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsArka_'; })
+      .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+    PropertiesService.getScriptProperties().setProperty('RS_ARKA_ZAMAN', String(Date.now()));
+    ScriptApp.newTrigger('rsArka_').timeBased().after(2 * 60 * 1000).create();
+    return;
+  }
   try {
     ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsArka_'; })
       .forEach(function (t) { ScriptApp.deleteTrigger(t); });
