@@ -822,11 +822,15 @@ class YtAy {
         yil = _n(j['yil']).toInt(),
         ay = _n(j['ay']).toInt(),
         bloklar = [for (final x in (j['bloklar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtBlok.json(x)],
-        uyarilar = [for (final x in (j['uyarilar'] as List? ?? const [])) '$x'];
+        uyarilar = [for (final x in (j['uyarilar'] as List? ?? const [])) '$x'],
+        kupe = j['kupe'] is Map<String, dynamic> ? YtKupe.json(j['kupe'] as Map<String, dynamic>) : null;
   final String ad, ciftlik;
   final int yil, ay;
   final List<YtBlok> bloklar;
   final List<String> uyarilar;
+
+  /// Grup küpe listelerinin SAP envanteriyle eşleştirmesi (yalnızca sayılar; küpe numarası gelmez).
+  final YtKupe? kupe;
 
   String get donem => '${rsAyAdlari[(ay - 1).clamp(0, 11)]} $yil';
   int get gunSayisi => DateTime(yil, ay + 1, 0).day;
@@ -835,6 +839,73 @@ class YtAy {
 
   /// Maliyete esas tablo: sistem tüketimi (SAP'ye işlenen); yoksa rasyona göre tüketim.
   YtBlok? get esas => sistem ?? rasyon;
+}
+
+Map<String, double> _sayilar(Object? v) =>
+    v is Map ? {for (final e in v.entries) '${e.key}': _n(e.value)} : const {};
+
+/// Yem tüketimi dosyasındaki bir grubun küpe listesinin SAP envanterindeki karşılığı.
+class YtKupeGrup {
+  YtKupeGrup.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        liste = _n(j['liste']).toInt(),
+        bulunan = _n(j['bulunan']).toInt(),
+        cikmis = _n(j['cikmis']).toInt(),
+        bulunamayan = _n(j['bulunamayan']).toInt(),
+        mukerrer = _n(j['mukerrer']).toInt(),
+        sinif = _sayilar(j['sinif']);
+  final String ad;
+  final int liste, bulunan, cikmis, bulunamayan, mukerrer;
+
+  /// "CİNS|CİNSİYET|MENŞEİ|IRK" → baş.
+  final Map<String, double> sinif;
+
+  /// Sınıflar, büyükten küçüğe.
+  List<MapEntry<String, double>> get sirali => sinif.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+}
+
+class YtKupe {
+  YtKupe.json(Map<String, dynamic> j)
+      : sapTarih = DateTime.tryParse('${j['sapTarih'] ?? ''}'),
+        sapAd = '${j['sapAd'] ?? ''}',
+        sapYok = j['sapYok'] == true,
+        hata = '${j['hata'] ?? ''}',
+        yok = '${j['yok'] ?? ''}',
+        sapToplam = _n(j['sapToplam']).toInt(),
+        grupsuzToplam = _n(j['grupsuzToplam']).toInt(),
+        grupsuz = _sayilar(j['grupsuz']),
+        gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtKupeGrup.json(x)];
+  final DateTime? sapTarih;
+  final String sapAd, hata, yok;
+  final bool sapYok;
+  final int sapToplam, grupsuzToplam;
+  final Map<String, double> grupsuz;
+  final List<YtKupeGrup> gruplar;
+
+  int get liste => gruplar.fold(0, (t, g) => t + g.liste);
+  int get bulunan => gruplar.fold(0, (t, g) => t + g.bulunan);
+  int get cikmis => gruplar.fold(0, (t, g) => t + g.cikmis);
+  int get bulunamayan => gruplar.fold(0, (t, g) => t + g.bulunamayan);
+  int get mukerrer => gruplar.fold(0, (t, g) => t + g.mukerrer);
+}
+
+/// "DANA|D|Y|HOLSTEIN" → "Dana · dişi · yerli · Holstein" (SAP Cins / Cinsiyet / Menşei uyarlama tabloları).
+String ytSinifAdi(String anahtar) {
+  final p = anahtar.split('|');
+  // Cins Türkçe küçültülür (BUZAĞI → Buzağı); ırk adı Latin harflidir (HOLSTEIN → Holstein).
+  String buyuk(String x, {bool tr = false}) {
+    if (x.isEmpty || x == '—') return '';
+    final k = tr ? x.substring(1).replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase() : x.substring(1).toLowerCase().replaceAll('i̇', 'i');
+    return x[0] + k;
+  }
+  String ascii(String x) => x.replaceAll('İ', 'I').replaceAll('Ş', 'S').replaceAll('Ç', 'C').replaceAll('Ğ', 'G').replaceAll('Ü', 'U').replaceAll('Ö', 'O');
+  final cs = p.length > 1 ? ascii(p[1]) : '', me = p.length > 2 ? ascii(p[2]) : '';
+  return [
+    buyuk(p[0], tr: true),
+    if (cs.startsWith('D')) 'dişi' else if (cs.startsWith('E')) 'erkek',
+    if (me.startsWith('I')) 'ithal' else if (me.startsWith('Y')) 'yerli',
+    if (p.length > 3 && p[3] != '—' && p[3].isNotEmpty) buyuk(p[3]),
+  ].where((x) => x.isNotEmpty).join(' · ');
 }
 
 /// Yem tüketimi maliyeti: dosyadaki aylık kg × muhasebe birim fiyatı.

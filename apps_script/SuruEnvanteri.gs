@@ -1,6 +1,7 @@
 // SuruEnvanteri.gs — SAP "Dinamik liste çıktısı" canlı hayvan envanterleri (… env / … ENV dosyaları)
 // Her dosyadan YALNIZCA toplu sayılar üretilir: küpe numarası, ana/baba küpe, kullanıcı (Yaratan), satıcı ve
-// müşteri sütunları hiç okunmaz; hiçbir hayvan tek tek saklanmaz (KVKK ve veri en aza indirme).
+// müşteri sütunları burada okunmaz; hiçbir hayvan tek tek saklanmaz (KVKK ve veri en aza indirme). Hayvanın kendi küpe sütunu
+// yalnızca Rasyon.gs ytKupeEsle_ içinde, yem tüketimi grup listeleriyle eşleştirme için bellekte kullanılır (saklanmaz).
 
 var SE_DOSYA_ = 'suru_envanteri.json';
 var SE_SURUM_ = 3;  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
