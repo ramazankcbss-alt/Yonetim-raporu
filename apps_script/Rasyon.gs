@@ -7,7 +7,7 @@
 // KVKK: dosyalarda kişisel veri beklenmez; yine de yalnızca hammadde, grup ve sayısal alanlar alınır, metinler maskelenir.
 
 var RS_DOSYA_ = 'rasyon_ozeti.json';
-var RS_SURUM_ = 6;  // 3: vardiya yükleme ve ahır dağıtımı; 5: ahır yerleşke haritası; 6: yem tüketimi dosyaları
+var RS_SURUM_ = 7;  // 3: vardiya yükleme ve ahır dağıtımı; 5: ahır yerleşke haritası; 6: yem tüketimi dosyaları; 7: yerleşke çizimi (kenarlık, renk, yazı yönü)
 var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/;
 // Not: JS'de /i bayrağı Türkçe "İ" harfini "i" saymaz ("VARDİYA" ≠ /vardiya/i); bu yüzden adlar önce kmKucuk_ ile küçültülür.
 var RS_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
@@ -193,7 +193,11 @@ function rsOzetle_(f) {
         return { r: m.getRow() - 1, c: m.getColumn() - 1, rs: m.getNumRows(), cs: m.getNumColumns() };
       });
       var y = rsYerleske_(d, bir);
-      if (y.kutular.length) { y.sayfa = ad; yerleske = y; }
+      if (y.kutular.length) {
+        y.sayfa = ad;
+        try { y.cizim = rsYerleskeCizim_(dn.id, ad); } catch (e) { y.cizim = { hata: String(e).slice(0, 150) }; }
+        yerleske = y;
+      }
       return;
     }
     if (RS_HARIC_SAYFA_.test(kmKucuk_(ad))) return;
@@ -596,4 +600,65 @@ function ytBloklar_(d, uyarilar) {
     if (b.gruplar.length) l.push(b);
   }
   return l;
+}
+
+/**
+ * Ahır yerleşke sayfasının birebir çizimi: hücre kenarlıkları (kalınlıklarıyla), sütun genişlikleri, satır yükseklikleri,
+ * dolgu renkleri ve yazılar (döndürme açısıyla). SpreadsheetApp kenarlık okuyamadığı için Sheets API (salt okunur) kullanılır.
+ * Koordinatlar piksel; A1'in sol üst köşesi (0, 0).
+ */
+function rsYerleskeCizim_(id, sayfa) {
+  var alanlar = 'sheets(merges,data(rowMetadata/pixelSize,columnMetadata/pixelSize,rowData/values(formattedValue,' +
+    'effectiveFormat(borders,backgroundColor,textRotation,textFormat(fontSize,bold),horizontalAlignment,verticalAlignment))))';
+  var url = 'https://sheets.googleapis.com/v4/spreadsheets/' + id + '?includeGridData=true&ranges=' +
+    encodeURIComponent("'" + sayfa.replace(/'/g, "''") + "'") + '&fields=' + encodeURIComponent(alanlar);
+  var r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return { hata: 'Sheets API ' + r.getResponseCode() };
+  var sh = JSON.parse(r.getContentText()).sheets[0], d = (sh.data || [])[0] || {}, satirlar = d.rowData || [];
+  function beyaz(c) { return !c || ((c.red === undefined ? 0 : c.red) > 0.97 && (c.green === undefined ? 0 : c.green) > 0.97 && (c.blue === undefined ? 0 : c.blue) > 0.97); }
+  function hex(c) {
+    return [c.red || 0, c.green || 0, c.blue || 0].map(function (v) { var h = Math.round(v * 255).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+  }
+  // Kullanılan alan: kenarlık, renk ya da yazı olan son satır / sütun.
+  var maxR = 0, maxC = 0;
+  satirlar.forEach(function (row, i) {
+    (row.values || []).forEach(function (v, j) {
+      var f = v.effectiveFormat || {};
+      if (v.formattedValue || f.borders || (f.backgroundColor && !beyaz(f.backgroundColor))) { maxR = Math.max(maxR, i + 1); maxC = Math.max(maxC, j + 1); }
+    });
+  });
+  var bir = {}, kapli = {};
+  (sh.merges || []).forEach(function (m) {
+    if (m.startRowIndex >= maxR + 5 || m.startColumnIndex >= maxC + 5) return;
+    bir[m.startRowIndex + ':' + m.startColumnIndex] = m;
+    for (var i = m.startRowIndex; i < m.endRowIndex; i++) for (var j = m.startColumnIndex; j < m.endColumnIndex; j++) kapli[i + ':' + j] = true;
+    maxR = Math.max(maxR, m.endRowIndex); maxC = Math.max(maxC, m.endColumnIndex);
+  });
+  var sut = [], sat = [], X = [0], Y = [0];
+  for (var c = 0; c < maxC; c++) { sut.push(((d.columnMetadata || [])[c] || {}).pixelSize || 100); X.push(X[c] + sut[c]); }
+  for (var q = 0; q < maxR; q++) { sat.push(((d.rowMetadata || [])[q] || {}).pixelSize || 21); Y.push(Y[q] + sat[q]); }
+  var cizgi = {}, dolgu = [], yazi = [];
+  function ekle(x1, y1, x2, y2, b) {
+    if (!b || !b.style || b.style === 'NONE') return;
+    var k = x1 + ',' + y1 + ',' + x2 + ',' + y2, w = b.width || (b.style === 'SOLID_THICK' ? 3 : b.style === 'SOLID_MEDIUM' ? 2 : 1);
+    if (!cizgi[k] || cizgi[k][4] < w) cizgi[k] = [x1, y1, x2, y2, w];
+  }
+  for (var i = 0; i < Math.min(maxR, satirlar.length); i++) {
+    var vals = satirlar[i].values || [];
+    for (var j = 0; j < Math.min(maxC, vals.length); j++) {
+      var v = vals[j], f = v.effectiveFormat || {}, b = f.borders || {};
+      ekle(X[j], Y[i], X[j + 1], Y[i], b.top); ekle(X[j], Y[i + 1], X[j + 1], Y[i + 1], b.bottom);
+      ekle(X[j], Y[i], X[j], Y[i + 1], b.left); ekle(X[j + 1], Y[i], X[j + 1], Y[i + 1], b.right);
+      var m = bir[i + ':' + j], x0 = X[j], y0 = Y[i], w0 = X[j + 1] - X[j], h0 = Y[i + 1] - Y[i];
+      if (m) { w0 = X[Math.min(m.endColumnIndex, maxC)] - x0; h0 = Y[Math.min(m.endRowIndex, maxR)] - y0; }
+      if (f.backgroundColor && !beyaz(f.backgroundColor) && (m || !kapli[i + ':' + j])) dolgu.push([x0, y0, w0, h0, hex(f.backgroundColor)]);
+      var t = String(v.formattedValue || '').trim();
+      if (t && (m || !kapli[i + ':' + j])) {
+        var tr = f.textRotation || {}, tf = f.textFormat || {};
+        yazi.push([x0, y0, w0, h0, kmMaske_(t), tr.angle || 0, tr.vertical ? 1 : 0, tf.fontSize || 10, tf.bold ? 1 : 0,
+          f.horizontalAlignment || '', f.verticalAlignment || '']);
+      }
+    }
+  }
+  return { sut: sut, sat: sat, cizgi: Object.keys(cizgi).map(function (k) { return cizgi[k]; }), dolgu: dolgu, yazi: yazi };
 }
