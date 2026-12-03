@@ -44,7 +44,8 @@ function ssDosyalar_() {
   return l;
 }
 function ssImza_() {
-  return ssDosyalar_().map(function (f) { return f.getId().slice(0, 6) + f.getLastUpdated().getTime(); }).sort().join(',');
+  if (ssImza_.v) return ssImza_.v;
+  return ssImza_.v = ssDosyalar_().map(function (f) { return f.getId().slice(0, 6) + f.getLastUpdated().getTime(); }).sort().join(',');
 }
 
 function ssTur_(dosya, sayfa) {
