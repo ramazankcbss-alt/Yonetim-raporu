@@ -570,7 +570,29 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._karsilastirma(a), ..._kalite(r, a)];
+  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._suruKarsilastirma(a), ..._karsilastirma(a), ..._kalite(r, a)];
+
+  /// Rasyondaki hayvan sayısı ile işletme günlük raporunun karşılaştırması.
+  List<Widget> _suruKarsilastirma(RsAy a) {
+    final k = rsSuruKarsilastir(a, VeriDeposu.ben.veri?.gunluk ?? const []);
+    if (k == null) return const [];
+    final t = '${k.tarih.day.toString().padLeft(2, '0')}.${k.tarih.month.toString().padLeft(2, '0')}.${k.tarih.year}';
+    return [
+      BolumBasligi('Hayvan sayısı: rasyon ve günlük rapor', ikon: Icons.fact_check_outlined,
+          aciklama: 'Günlük rapor: ${a.ciftlik == 'Şekersüt' ? 'Fethiye Şube' : 'Erentepe Şube'} $t'),
+      VeriTablosu(
+        basliklar: const ['Ölçü', 'Rasyon', 'Günlük rapor', 'Fark'],
+        ilkSutunGenislik: 170,
+        satirlar: [for (final (o, r, g) in k.satirlar) [o, sayi(r), sayi(g), fark(r - g)]],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Rasyon dosyası yalnızca mikserle (TMR) yemlenen grupları ve "Hay. Say." bloklarındaki hayvanları kapsar. Sütle ve '
+            'buzağı maması ile beslenen buzağılar ile rasyona alınmamış hayvanlar günlük raporda vardır; fark çoğunlukla bu gruplardan '
+            'gelir. Rasyon sayıları ay başında yazılır, günlük rapor ise o günün sayısıdır.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+    ];
+  }
 
   List<Widget> _yerleske(RsAy a, {RsGrup? yalniz}) {
     final y = a.yerleske;

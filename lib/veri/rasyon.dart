@@ -5,6 +5,7 @@ library;
 
 import 'ciftlik_rapor_tam.dart';
 import 'maliyet_takip.dart';
+import 'model.dart' show GunlukSatir, Suru;
 import 'suru_envanteri.dart';
 
 double _n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -866,3 +867,36 @@ YtMaliyet yemTuketimMaliyeti(YtAy a, CiftlikRaporTam? muh) => YtMaliyet(
       muh == null ? const {} : muhasebeFiyatlari(muh, a.ciftlik, a.yil, a.ay),
       muh == null ? const {} : _muhasebeKgTl(muhasebeYemi(muh, a.ciftlik, a.yil, a.ay)),
     );
+
+
+/// Rasyondaki hayvan sayısının işletme günlük raporuyla (Hayvan_Günlük: Fethiye = Şekersüt, Erentepe = Pan-Gev) karşılaştırması.
+/// Rasyon yalnızca mikserle yemlenen grupları kapsar; sütle / mama ile beslenen buzağılar genellikle rasyon dosyasında yoktur.
+class RsSuruKarsilastirma {
+  RsSuruKarsilastirma(this.tarih, this.satirlar);
+  final DateTime tarih;
+
+  /// (ölçü, rasyon, günlük rapor)
+  final List<(String, double, double)> satirlar;
+}
+
+RsSuruKarsilastirma? rsSuruKarsilastir(RsAy a, List<GunlukSatir> gunluk) {
+  Suru? s(GunlukSatir g) => a.ciftlik == 'Şekersüt' ? g.fethiye : (a.ciftlik == 'Pan-Gev' ? g.erentepe : null);
+  // Ayın en son dolu günü; ay içinde kayıt yoksa ay başından önceki son gün.
+  final ayin = gunluk.where((g) => g.tarih.year == a.yil && g.tarih.month == a.ay && (s(g)?.toplam ?? 0) > 0).toList();
+  final once = gunluk.where((g) => g.tarih.isBefore(DateTime(a.yil, a.ay)) && (s(g)?.toplam ?? 0) > 0).toList();
+  final g = ayin.isNotEmpty ? ayin.last : (once.isNotEmpty ? once.last : null);
+  if (g == null) return null;
+  final r = s(g)!;
+  double cins(String c, [bool Function(RsGrup)? f]) =>
+      a.gruplar.where((x) => rsCins(x.ad) == c && (f == null || f(x))).fold(0.0, (t, x) => t + x.hayvan);
+  bool closeUp(RsGrup x) => RegExp(r'close|kuru').hasMatch(_ascii(x.ad));
+  final sagmal = cins('Sağmal', (x) => !closeUp(x)), kuru = cins('Sağmal', closeUp);
+  final genc = cins('Düve') + cins('Buzağı');
+  return RsSuruKarsilastirma(g.tarih, [
+    ('Toplam hayvan', a.hayvan, r.toplam),
+    ('Sağmal (sağılan)', sagmal, r.sagmal),
+    ('Kuru gebe (close up)', kuru, r.kuruGebe),
+    ('Erkek / besi', cins('Besi'), r.erkek),
+    ('Düve ve dişi buzağı', genc, r.toplam - r.sagmal - r.kuruGebe - r.erkek),
+  ]);
+}
