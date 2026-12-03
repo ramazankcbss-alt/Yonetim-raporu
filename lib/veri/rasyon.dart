@@ -516,9 +516,22 @@ class RsYerleske {
 }
 
 /// Ahır adının parçaları: "YARI AÇIK AHIR 5 - SOL", "AÇIK AHIR 4 SAĞ 2", "AHIR 4 SOL 1-2", "PADOKS SAĞ 1".
+/// Veteriner kayıtlarındaki kısaltılmış konumlar yerleşke adlarına çevrilir:
+/// "A-5 SOL" / "A5 SOL" → ahır 5 sol · "A.A. 4 SOL 3" → açık ahır 4 sol, 3. bölme · "Y.A. 2 SAĞ" → yarı açık ahır 2 sağ ·
+/// "A2 SOL1 TOPALLAR" → ahır 2 sol, 1. bölme (topallar). Taraftan sonraki sayı bölme numarasıdır.
+String veterinerKonumu(String ad) {
+  // _ascii noktalama işaretlerini boşluğa çevirir: "A-5 SOL" → "a 5 sol", "A.A. 4 SOL 3" → "a a 4 sol 3".
+  var a = ' ${_ascii(ad)} ';
+  a = a.replaceAll(RegExp(r' y a ?(?=\d)'), ' yari acik ahir ');
+  a = a.replaceAll(RegExp(r' a a ?(?=\d)'), ' acik ahir ');
+  a = a.replaceAll(RegExp(r' a ?(?=\d)'), ' ahir ');
+  a = a.replaceAllMapped(RegExp(r'(sag|sol)(\d)'), (m) => '${m[1]} ${m[2]}');
+  return a.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 class _AhirAdi {
   _AhirAdi(String ad) {
-    final t = _ascii(ad).split(' ').where((x) => x.isNotEmpty).toList();
+    final t = veterinerKonumu(ad).split(' ').where((x) => x.isNotEmpty).toList();
     yari = t.contains('yari');
     acik = t.contains('acik');
     eski = t.contains('eski');
