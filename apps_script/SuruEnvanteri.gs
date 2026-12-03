@@ -3,7 +3,8 @@
 // müşteri sütunları hiç okunmaz; hiçbir hayvan tek tek saklanmaz (KVKK ve veri en aza indirme).
 
 var SE_DOSYA_ = 'suru_envanteri.json';
-var SE_SURUM_ = 2;  // hesap kuralı değişince önbellek yenilenir
+var SE_SURUM_ = 3;  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
+var SE_SURUM_ESKI_ = 2;  // hesap kuralı değişince önbellek yenilenir
 // Kararla kapsam dışı bırakılan dökümler (dosya kimliği → neden). Drive'daki dosyaya dokunulmaz.
 var SE_HARIC_ = {
   '1mXHWVfzLdEsi_dNsbYptfxwBoST1_82U': 'Eylül 2025 Şekersüt dökümü: tekil eski döküm, aylık süreklilik yok (kararla kapsam dışı)'
@@ -117,7 +118,7 @@ function seOzetle_(f) {
   var s = seSutunlar_(d);
   if (!s || s.cins < 0) return { hata: 'envanter başlığı bulunamadı' };
   var tarih = seTarih_(f.getName()) || seTarih_(d[0] && d[0][0]);
-  var o = { toplam: 0, cins: {}, irk: {}, cinsiyet: {}, durum: {}, mensei: {}, rasyon: {}, yas: {}, cinsYas: {},
+  var o = { toplam: 0, cins: {}, irk: {}, cinsiyet: {}, durum: {}, mensei: {}, rasyon: {}, yas: {}, cinsYas: {}, capraz: {}, cinsRasyon: {},
     deger: 0, degerCins: {}, duranVarlik: 0, girisAy: 0, girisKg: 0, dogumAy: 0, cikis: 0, cikisCins: {}, olum: {}, satisKg: 0, uretimYeri: {} };
   function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim() : ''; }
   for (var i = s.bas + 1; i < d.length; i++) {
@@ -139,6 +140,9 @@ function seOzetle_(f) {
     seEkle_(o.durum, v(satir, s.durum));
     seEkle_(o.mensei, v(satir, s.mensei).toLocaleUpperCase('tr-TR'));
     seEkle_(o.rasyon, v(satir, s.rasyon).toLocaleUpperCase('tr-TR'));
+    // SAP sınıflaması (Canlı hayvan Cins / Cinsiyet / Menşei uyarlama tabloları): rasyon ve şube raporuyla birebir eşleştirme için.
+    seEkle_(o.capraz, cins + '|' + v(satir, s.cinsiyet).toLocaleUpperCase('tr-TR') + '|' + v(satir, s.mensei).toLocaleUpperCase('tr-TR'));
+    seEkle_(o.cinsRasyon, cins + '|' + (v(satir, s.rasyon).toLocaleUpperCase('tr-TR') || 'BELİRTİLMEMİŞ'));
     var dg = seTarih_(v(satir, s.dogum)), yg = seYasGrubu_(dg, tarih);
     seEkle_(o.yas, yg);
     o.cinsYas[cins] = o.cinsYas[cins] || {}; seEkle_(o.cinsYas[cins], yg);

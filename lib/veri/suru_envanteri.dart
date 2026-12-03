@@ -31,6 +31,8 @@ class SuruDokumu {
     required this.cikisCins,
     required this.olum,
     required this.satisKg,
+    this.capraz = const {},
+    this.cinsRasyon = const {},
   });
 
   factory SuruDokumu.json(Map<String, dynamic> j) => SuruDokumu(
@@ -59,6 +61,8 @@ class SuruDokumu {
         cikisCins: _sayilar(j['cikisCins']),
         olum: _sayilar(j['olum']),
         satisKg: (j['satisKg'] as num?)?.toDouble() ?? 0,
+        capraz: _sayilar(j['capraz']),
+        cinsRasyon: _sayilar(j['cinsRasyon']),
       );
 
   final String ad, ciftlik;
@@ -66,6 +70,27 @@ class SuruDokumu {
   final int toplam, duranVarlik, girisAy, dogumAy, cikis;
   final Map<String, double> cins, irk, cinsiyet, durum, mensei, rasyon, yas, degerCins, cikisCins, olum;
   final Map<String, Map<String, double>> cinsYas;
+
+  /// SAP sınıflaması: "CİNS|CİNSİYET|MENŞEİ" → hayvan sayısı (ör. "DANA|ERKEK|İTHAL").
+  final Map<String, double> capraz;
+
+  /// "CİNS|RASYON" → hayvan sayısı (SAP'teki rasyon ataması).
+  final Map<String, double> cinsRasyon;
+
+  /// SAP sınıflamasına göre sayım. cinsiyet: 'D' / 'E', mensei: 'I' / 'Y' (boşsa hepsi).
+  double say(List<String> cinsler, {String? cinsiyet, String? mensei}) {
+    String a(String t) => t.replaceAll('İ', 'I').replaceAll('Ş', 'S').replaceAll('Ğ', 'G').replaceAll('Ü', 'U').replaceAll('Ö', 'O').replaceAll('Ç', 'C').toUpperCase().trim();
+    final cl = cinsler.map(a).toSet();
+    var t = 0.0;
+    for (final e in capraz.entries) {
+      final p = e.key.split('|');
+      if (p.length < 3 || !cl.contains(a(p[0]))) continue;
+      if (cinsiyet != null && !a(p[1]).startsWith(cinsiyet)) continue;
+      if (mensei != null && !a(p[2]).startsWith(mensei)) continue;
+      t += e.value;
+    }
+    return t;
+  }
   final double deger, girisKg, satisKg;
 
   /// Hayvan başına ortalama kayıtlı değer (kayan ortalama fiyat), TL.

@@ -575,66 +575,50 @@ class _RasyonEkranState extends State<RasyonEkran> {
   /// Rasyondaki hayvan sayısı ile işletme günlük raporunun karşılaştırması.
   List<Widget> _suruKarsilastirma(RsAy a) => [..._suruDetay(a), ..._suruOzet(a)];
 
-  /// İşletme günlük raporunun (fethiye / erentepe şube raporları) dişi ve erkek kırılımıyla grup grup karşılaştırma.
+  /// İşletme günlük raporu (fethiye / erentepe şube raporları; dişi / erkek kırılımı), rasyon grupları ve SAP envanteri
+  /// (cins × cinsiyet × menşei) satır satır.
   List<Widget> _suruDetay(RsAy a) {
-    final k = rsSuruDetay(a, VeriDeposu.ben.veri?.detay ?? const []);
-    if (k == null) return const [];
-    final t = '${k.tarih.day.toString().padLeft(2, '0')}.${k.tarih.month.toString().padLeft(2, '0')}.${k.tarih.year}';
-    final tutan = k.satirlar.where((x) => !x.alt && x.olcu != 'Toplam' && (x.rasyon - x.rapor).abs() < 0.5).length;
+    if (rsSuruDetay(a, VeriDeposu.ben.veri?.detay ?? const []) == null) return const [];
     return [
-      BolumBasligi('Hayvan sayıları: rasyon ve ${k.isletme} raporu', ikon: Icons.fact_check_outlined,
-          aciklama: '${k.isletme} şube raporu, $t · ${k.satirlar.where((x) => !x.alt).length - 1} kalemden $tutan tanesi tutuyor'),
-      VeriTablosu(
-        basliklar: const ['Ölçü', 'Rasyon', 'Rapor', 'Fark', 'Rapordaki kalemler', 'Rasyondaki gruplar'],
-        ilkSutunGenislik: 170,
-        vurguluSonSatir: true,
-        satirlar: [
-          for (final x in k.satirlar)
-            [x.olcu, sayi(x.rasyon), sayi(x.rapor), (x.rasyon - x.rapor).abs() < 0.5 ? '✓' : fark(x.rasyon - x.rapor), x.raporKalem, x.rasyonGrup],
-        ],
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 6),
-        child: Text('Rapor sütunu şube günlük raporunun o ayki son gününden alınır. Fark varsa rasyon dosyasındaki "Hay. Say." sayıları '
-            'güncellenmemiş ya da grup tanımı rapordan farklıdır (ör. antibiyotikli inekler, sütten kesilen buzağıların hangi rasyona '
-            'alındığı). Süt emen buzağılar rasyon dışıdır.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
-      ),
-      // Üçüncü kaynak: SAP hayvan envanteri (son döküm; cins bazında).
       FutureBuilder<SuruEnvanteri?>(
         future: _suru ??= _suruYukle(),
         builder: (context, s) {
-          final d = s.data?.son(a.ciftlik);
-          if (d == null) return const SizedBox.shrink();
-          final rap = {for (final x in k.satirlar) x.olcu: x.rapor};
-          final ras = {for (final x in k.satirlar) x.olcu: x.rasyon};
-          double r(List<String> l) => l.fold(0.0, (t, o) => t + (rap[o] ?? 0));
-          double q(List<String> l) => l.fold(0.0, (t, o) => t + (ras[o] ?? 0));
-          final c = d.cins;
-          final inek = ['Sağmal (sağılan)', 'Kuru gebe (close up)', 'Kuru boş / deforme inek'];
-          final besi = ['İthal besi', 'Yerli besi'];
-          final buz = ['Sütten kesilen dişi buzağı', 'Süt emen buzağı'];
-          final tarih = d.tarih == null ? '' : '${d.tarih!.day.toString().padLeft(2, '0')}.${d.tarih!.month.toString().padLeft(2, '0')}.${d.tarih!.year}';
+          final dl = s.data?.ciftlik(a.ciftlik) ?? const <SuruDokumu>[];
+          // Aynı ayın dökümü (ay sonu), yoksa ay başından önceki son döküm.
+          final sap = dl.where((d) => d.tarih != null && d.tarih!.year == a.yil && d.tarih!.month == a.ay).firstOrNull ??
+              dl.where((d) => d.tarih != null && d.tarih!.isBefore(DateTime(a.yil, a.ay))).firstOrNull;
+          final k = rsSuruDetay(a, VeriDeposu.ben.veri?.detay ?? const [], sap: sap)!;
+          String g(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+          final anaSatir = k.satirlar.where((x) => !x.alt && x.olcu != 'Toplam');
+          final tutan = anaSatir.where((x) => (x.rasyon - x.rapor).abs() < 0.5).length;
+          final sapEski = sap?.tarih != null && (sap!.tarih!.year != a.yil || sap.tarih!.month != a.ay);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const SizedBox(height: 12),
-            Text('Üç kaynak: rasyon, şube raporu ve SAP envanteri ($tarih)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
+            BolumBasligi('Hayvan sayıları: rasyon, ${k.isletme} raporu ve SAP', ikon: Icons.fact_check_outlined,
+                aciklama: 'Rapor ${g(k.tarih)}${sap?.tarih == null ? '' : ' · SAP ${g(sap!.tarih!)}'}${sapEski ? ' (önceki ay sonu)' : ''}'
+                    ' · ${anaSatir.length} kalemden $tutan tanesi rasyonla tutuyor'),
             VeriTablosu(
-              basliklar: const ['Cins', 'Rasyon', 'Şube raporu', 'SAP envanteri', 'Rapor − SAP'],
-              ilkSutunGenislik: 140,
+              basliklar: const ['Ölçü', 'Rasyon', 'Rapor', 'SAP', 'Rasyon − rapor', 'Rapor − SAP', 'Rapordaki kalemler', 'Rasyon grupları / SAP sınıfı'],
+              ilkSutunGenislik: 170,
               vurguluSonSatir: true,
               satirlar: [
-                ['İnek', sayi(q(inek)), sayi(r(inek)), sayi(c['İNEK'] ?? 0), fark(r(inek) - (c['İNEK'] ?? 0))],
-                ['Düve', sayi(q(['Düve'])), sayi(r(['Düve'])), sayi(c['DÜVE'] ?? 0), fark(r(['Düve']) - (c['DÜVE'] ?? 0))],
-                ['Dana / besi (boğa dahil)', sayi(q(besi)), sayi(r(besi)), sayi((c['DANA'] ?? 0) + (c['BOĞA'] ?? 0)),
-                  fark(r(besi) - (c['DANA'] ?? 0) - (c['BOĞA'] ?? 0))],
-                ['Buzağı', sayi(q(buz)), sayi(r(buz)), sayi(c['BUZAĞI'] ?? 0), fark(r(buz) - (c['BUZAĞI'] ?? 0))],
-                ['Toplam', sayi(a.hayvan), sayi(rap['Toplam'] ?? 0), sayi(d.toplam.toDouble()), fark((rap['Toplam'] ?? 0) - d.toplam)],
+                for (final x in k.satirlar)
+                  [
+                    x.olcu,
+                    sayi(x.rasyon),
+                    sayi(x.rapor),
+                    x.sap == null ? '' : sayi(x.sap!),
+                    (x.rasyon - x.rapor).abs() < 0.5 ? '✓' : fark(x.rasyon - x.rapor),
+                    x.sap == null ? '' : ((x.rapor - x.sap!).abs() < 0.5 ? '✓' : fark(x.rapor - x.sap!)),
+                    x.raporKalem,
+                    x.rasyonGrup,
+                  ],
               ],
             ),
             const Padding(
               padding: EdgeInsets.only(top: 6),
-              child: Text('SAP envanteri ay sonu dökümüdür; cins SAP kaydındaki yaşa göredir (buzağı 0–6 ay, dana 6 ay üzeri). Şube raporunda '
-                  'sütten kesilen erkek buzağılar besi satırında sayılır; bu nedenle buzağı ve dana satırları arasında kayma olabilir.',
+              child: Text('Rapor: şube günlük raporunun o ayki son günü. SAP: envanter dökümü (ay sonu), SAP uyarlama tablolarındaki cins, '
+                  'cinsiyet ve menşeiye göre sayılır (Düve = DÜVE + dişi DANA; ithal / yerli besi = erkek DANA, TOSUN, BOĞA). Sütten kesilen '
+                  'buzağılar Besi 1 küçük, holstein danalar büyük besi rasyonuyla eşleştirilir. Süt emen buzağılar rasyon dışıdır.',
                   style: TextStyle(fontSize: 12, color: Renk.soluk)),
             ),
           ]);
