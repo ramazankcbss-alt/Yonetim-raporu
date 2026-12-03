@@ -96,7 +96,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
           }
           final cl = r.ciftlikler;
           final c = cl.contains(_ciftlik) ? _ciftlik! : cl.first;
-          final yillar = rasyonYillari(r.ciftlik(c));
+          final yillar = rasyonYillari(r.ciftlik(c), VeriDeposu.ben.veri?.ciftlikRaporTam);
           final yil = yillar.firstWhere((y) => y.yil == _yil, orElse: () => yillar.first);
           final aylar = yil.aylar;
           final i = (_secili['$c|${yil.yil}'] ?? 0).clamp(0, aylar.length - 1);
@@ -108,7 +108,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
                   yazi: 'Kaynak: çiftliklerin aylık rasyon dosyaları (Drive › RASYON). Grup sayfalarındaki rasyon blokları okunur; '
                       'vardiya yükleme listeleri, yemci çıktıları ve tüketim sayfaları aynı rasyonun kopyası olduğu için ayrıca sayılmaz. '
                       'Rasyon dosyası ayın planlanan rasyonudur: aylık değerler "günlük × ayın gün sayısı" tahminidir. '
-                      'Birim fiyat, dosyada fiyat listesi varsa listeden, yoksa grup sayfasındaki satırdan alınır. Kaynak dosyalara yazılmaz.'),
+                      'Rasyon dosyalarındaki birim fiyatlar kullanılmaz (yanlış girilmiş); dosyadan yalnızca kg miktarları alınır. '
+                      'Maliyet, muhasebe yem tüketim kaydının o çiftlik ve ayki ortalama birim fiyatıyla hesaplanır. Kaynak dosyalara yazılmaz.'),
               if (r.hazirlaniyor)
                 const Padding(
                     padding: EdgeInsets.only(top: 8),
@@ -169,48 +170,70 @@ class _RasyonEkranState extends State<RasyonEkran> {
   }
 
   List<Widget> _ay(RsAy a) {
-    final hm = a.hammaddeler.entries.toList()..sort((x, y) => y.value.$3.compareTo(x.value.$3));
+    final muh = VeriDeposu.ben.veri?.ciftlikRaporTam;
+    final m = rasyonMaliyeti(a, muh);
+    final hm = a.hammaddeler.entries.toList()
+      ..sort((x, y) => (y.value.$2 * (m.fiyatlar[y.key]?.fiyat ?? 0)).compareTo(x.value.$2 * (m.fiyatlar[x.key]?.fiyat ?? 0)));
+    final g0 = muhasebeAyi(muh, a.ciftlik, a.yil, a.ay);
     return [
       GostergeIzgarasi(kartlar: [
-        GostergeKarti(ikon: Icons.payments_outlined, renk: Renk.amber, baslik: 'Günlük yem maliyeti', deger: tl(a.gunlukTl),
-            alt: 'aylık tahmini ${tl(a.aylikTl)}'),
+        GostergeKarti(ikon: Icons.payments_outlined, renk: Renk.amber, baslik: 'Günlük yem maliyeti (rasyon)',
+            deger: muh == null ? '—' : tl(m.gunlukTl), alt: muh == null ? 'muhasebe verisi yüklenmedi' : 'muhasebe fiyatıyla · aylık ${tl(m.aylikTl)}'),
         GostergeKarti(ikon: Icons.pets_outlined, baslik: 'Rasyondaki hayvan', deger: '${sayi(a.hayvan)} baş', alt: '${a.gruplar.length} grup'),
-        GostergeKarti(ikon: Icons.calculate_outlined, renk: Renk.mavi, baslik: 'Baş başı günlük', deger: tl(a.basGunlukTl),
-            alt: 'yem maliyeti'),
-        GostergeKarti(ikon: Icons.scale_outlined, renk: Renk.yesil, baslik: 'Günlük yem', deger: '${sayi(a.gunlukKg / 1000, ondalik: 1)} ton',
+        GostergeKarti(ikon: Icons.calculate_outlined, renk: Renk.mavi, baslik: 'Baş başı günlük', deger: muh == null ? '—' : tl(m.basGunlukTl),
+            alt: 'rasyon planı, muhasebe fiyatıyla'),
+        GostergeKarti(ikon: Icons.scale_outlined, renk: Renk.yesil, baslik: 'Günlük yem (plan)', deger: '${sayi(a.gunlukKg / 1000, ondalik: 1)} ton',
             alt: 'aylık ${sayi(a.aylikKg / 1000, ondalik: 0)} ton'),
+        if (g0 != null)
+          GostergeKarti(ikon: Icons.receipt_long_outlined, renk: Renk.kirmizi, baslik: 'Gerçekleşen (muhasebe)', deger: tl(g0.tl),
+              alt: '${sayi(g0.kg / 1000, ondalik: 0)} ton · plandan ${fark(g0.kg / 1000 - a.aylikKg / 1000)} ton'),
       ]),
+      if (m.fiyatsiz.isNotEmpty && muh != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: BilgiKutusu(uyari: true, yazi: 'Muhasebede fiyatı bulunamadığı için maliyete katılmayanlar: ${m.fiyatsiz.join(', ')}.'),
+        ),
       const BolumBasligi('Grup rasyonları', ikon: Icons.groups_outlined, aciklama: 'Satıra dokunarak rasyonun kalemlerini açın'),
       for (final g in a.gruplar)
         Card(
           margin: const EdgeInsets.only(bottom: 8),
           child: ListTile(
-            onTap: () => _grupAc(g),
+            onTap: () => _grupAc(g, m),
             title: Text(g.ad, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('${sayi(g.hayvan)} baş · baş başı ${sayi(g.basKg, ondalik: 1)} kg / ${tl(g.basTl)}'
+            subtitle: Text('${sayi(g.hayvan)} baş · baş başı ${sayi(g.basKg, ondalik: 1)} kg / ${tl(m.grupBasTl(g))}'
                 '${g.km > 0 ? ' · KM ${sayi(g.km, ondalik: 1)} kg' : ''}'),
             trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(tl(g.gunlukTl), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(tl(m.grupGunlukTl(g)), style: const TextStyle(fontWeight: FontWeight.w700)),
               const Text('günlük', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
             ]),
           ),
         ),
-      const BolumBasligi('Hammadde ihtiyacı', ikon: Icons.inventory_2_outlined, aciklama: 'Bütün grupların toplamı'),
+      const BolumBasligi('Hammadde ihtiyacı', ikon: Icons.inventory_2_outlined,
+          aciklama: 'Bütün grupların toplamı; birim fiyat muhasebe ortalama fiyatıdır'),
       VeriTablosu(
         basliklar: const ['Hammadde', 'Günlük kg', 'Aylık ton', 'Birim TL', 'Aylık TL'],
         ilkSutunGenislik: 140,
         vurguluSonSatir: true,
         satirlar: [
           for (final e in hm)
-            [e.value.$1, sayi(e.value.$2), sayi(e.value.$2 * a.gunSayisi / 1000, ondalik: 1), e.value.$4 > 0 ? sayi(e.value.$4, ondalik: 2) : '—',
-              tl(e.value.$3 * a.gunSayisi)],
-          ['Toplam', sayi(a.gunlukKg), sayi(a.aylikKg / 1000, ondalik: 1), '', tl(a.aylikTl)],
+            () {
+              final f = m.fiyatlar[e.key];
+              return [e.value.$1, sayi(e.value.$2), sayi(e.value.$2 * a.gunSayisi / 1000, ondalik: 1), f == null ? '—' : sayi(f.fiyat, ondalik: 2),
+                f == null ? '—' : tl(e.value.$2 * f.fiyat * a.gunSayisi)];
+            }(),
+          ['Toplam', sayi(a.gunlukKg), sayi(a.aylikKg / 1000, ondalik: 1), '', tl(m.aylikTl)],
         ],
       ),
+      if (m.fiyatlar.values.any((f) => f.kaynak.contains('(son kayıt)') || f.kaynak.contains(',')))
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('Bu ay muhasebe kaydı olmayan hammaddelerde en yakın önceki ayın ya da diğer çiftliklerin ortalama fiyatı kullanıldı; '
+              'kaynağı grup ayrıntısında görünür.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+        ),
     ];
   }
 
-  void _grupAc(RsGrup g) {
+  void _grupAc(RsGrup g, RsMaliyet m) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -225,14 +248,14 @@ class _RasyonEkranState extends State<RasyonEkran> {
               style: const TextStyle(color: Renk.soluk)),
           const SizedBox(height: 10),
           VeriTablosu(
-            basliklar: const ['Hammadde', 'Baş/gün kg', 'Birim TL', 'Baş/gün TL', 'Grup günlük kg'],
+            basliklar: const ['Hammadde', 'Baş/gün kg', 'Birim TL', 'Baş/gün TL', 'Grup günlük kg', 'Fiyat kaynağı'],
             ilkSutunGenislik: 140,
             vurguluSonSatir: true,
             satirlar: [
               for (final x in g.kalemler)
-                [x.ad, sayi(x.miktar, ondalik: x.miktar < 1 ? 3 : 1),
-                  x.fiyat > 0 ? '${sayi(x.fiyat, ondalik: 2)}${x.fiyatKaynak == 'liste' ? ' (liste)' : ''}' : '—', tl(x.basTl), sayi(x.gunlukKg)],
-              ['Toplam', sayi(g.basKg, ondalik: 2), '', tl(g.basTl), sayi(g.gunlukKg)],
+                [x.ad, sayi(x.miktar, ondalik: x.miktar < 1 ? 3 : 1), m.fiyat(x) == null ? '—' : sayi(m.fiyat(x)!.fiyat, ondalik: 2),
+                  tl(m.kalemBasTl(x)), sayi(x.gunlukKg), m.fiyat(x)?.kaynak ?? 'muhasebede yok'],
+              ['Toplam', sayi(g.basKg, ondalik: 2), '', tl(m.grupBasTl(g)), sayi(g.gunlukKg), ''],
             ],
           ),
         ]),
@@ -242,30 +265,47 @@ class _RasyonEkranState extends State<RasyonEkran> {
 
   List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._karsilastirma(a), ..._kalite(r, a)];
 
-  List<Widget> _seyir(RsYil y) => [
-        BolumBasligi('${y.yil} yılı — aylara göre', ikon: Icons.timeline_outlined,
-            aciklama: 'Aylık tutar planlanan rasyonun ay gün sayısıyla çarpımıdır.'),
-        VeriTablosu(
-          basliklar: const ['Ay', 'Hayvan', 'Baş/gün TL', 'Günlük TL', 'Aylık TL'],
-          ilkSutunGenislik: 120,
-          vurguluSonSatir: true,
-          satirlar: [
-            for (final a in y.aylar) [a.donem, sayi(a.hayvan), tl(a.basGunlukTl), tl(a.gunlukTl), tl(a.aylikTl)],
-            ['${y.yil} (${y.aySayisi} ay)', 'ort. ${sayi(y.ortHayvan)}', tl(y.basGunlukTl), '', tl(y.toplamTl)],
-          ],
-        ),
-      ];
+  List<Widget> _seyir(RsYil y) {
+    final muh = y.muhasebe;
+    return [
+      BolumBasligi('${y.yil} yılı — aylara göre', ikon: Icons.timeline_outlined,
+          aciklama: 'Plan: rasyon dosyasındaki kg × ay gün sayısı. Gerçekleşen: muhasebe yem tüketimi (fire ve sayım farkları dahil).'),
+      VeriTablosu(
+        basliklar: const ['Ay', 'Hayvan', 'Plan ton', 'Gerçek ton', 'Fark', 'Gerçek TL', 'Baş/gün TL'],
+        ilkSutunGenislik: 110,
+        vurguluSonSatir: true,
+        satirlar: [
+          for (final a in y.aylar)
+            () {
+              final g = muhasebeAyi(muh, a.ciftlik, a.yil, a.ay);
+              final plan = a.gunlukKg * a.gunSayisi;
+              return [a.donem, sayi(a.hayvan), sayi(plan / 1000, ondalik: 0), g == null ? '—' : sayi(g.kg / 1000, ondalik: 0),
+                g == null || g.kg == 0 ? '—' : '%${sayi((g.kg - plan) / g.kg * 100, ondalik: 0)}',
+                g == null ? '—' : tl(g.tl), g == null || a.hayvan == 0 ? '—' : tl(g.tl / (a.hayvan * a.gunSayisi))];
+            }(),
+          ['${y.yil} (${y.aySayisi} ay)', 'ort. ${sayi(y.ortHayvan)}', sayi(y.planKg / 1000, ondalik: 0), sayi(y.gercekKg / 1000, ondalik: 0), '',
+            tl(y.gercekTl), tl(y.basGunlukTl)],
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Fark: gerçekleşen tüketimin plandan fazlası (fire, sayım farkı, rasyon dışı kullanım; ör. buzağı maması). '
+            'Muhasebe kaydı henüz gelmeyen aylar "—" görünür.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+    ];
+  }
 
   List<Widget> _yillar(List<RsYil> yillar) {
     if (yillar.length < 2) return const [];
     return [
       const BolumBasligi('Yıllara göre', ikon: Icons.calendar_month_outlined, aciklama: 'Her yıl yalnızca kendi aylarıyla hesaplanır.'),
       VeriTablosu(
-        basliklar: const ['Yıl', 'Ay', 'Ort. hayvan', 'Baş/gün TL', 'Yem (ton)', 'Toplam TL'],
+        basliklar: const ['Yıl', 'Ay', 'Ort. hayvan', 'Plan ton', 'Gerçek ton', 'Gerçek TL', 'Baş/gün TL'],
         ilkSutunGenislik: 70,
         satirlar: [
           for (final y in yillar)
-            ['${y.yil}', '${y.aySayisi}', sayi(y.ortHayvan), tl(y.basGunlukTl), sayi(y.toplamKg / 1000, ondalik: 0), tl(y.toplamTl)],
+            ['${y.yil}', '${y.aySayisi}', sayi(y.ortHayvan), sayi(y.planKg / 1000, ondalik: 0), sayi(y.gercekKg / 1000, ondalik: 0), tl(y.gercekTl),
+              tl(y.basGunlukTl)],
         ],
       ),
     ];
@@ -328,18 +368,13 @@ class _RasyonEkranState extends State<RasyonEkran> {
   String _deger(double v, String birim) => birim == 'TL' ? tl(v) : '${sayi(v)} $birim';
 
   List<Widget> _kalite(Rasyonlar r, RsAy a) {
-    final capraz = fiyatTutarsizliklari(r).where((x) => x.startsWith(a.donem)).toList();
-    if (a.uyarilar.isEmpty && capraz.isEmpty && r.hatalar.isEmpty && r.atlanan.isEmpty) return const [];
+    // Rasyon dosyalarındaki fiyatlar kullanılmadığı için fiyatla ilgili uyarılar gösterilmez.
+    final uyarilar = a.uyarilar.where((u) => !RegExp(r'fiyat|maliyet', caseSensitive: false).hasMatch(u)).toList();
+    if (uyarilar.isEmpty && r.hatalar.isEmpty && r.atlanan.isEmpty) return const [];
     return [
       const BolumBasligi('Veri kalitesi', ikon: Icons.rule_outlined, renk: Renk.amber,
           aciklama: 'Rasyon dosyasında kontrol edilmesi gereken noktalar (dosyalar uygulamadan değiştirilmez)'),
-      for (final u in a.uyarilar) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: u, uyari: true)),
-      if (capraz.isNotEmpty) ...[
-        const Padding(
-            padding: EdgeInsets.fromLTRB(2, 6, 2, 6),
-            child: Text('Aynı ay, aynı hammadde, çiftlikler arasında farklı birim fiyat (≥ %25)', style: TextStyle(fontWeight: FontWeight.w600))),
-        for (final u in capraz) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: u.substring(a.donem.length + 3))),
-      ],
+      for (final u in uyarilar) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: u, uyari: true)),
       for (final h in r.hatalar) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: h, uyari: true)),
       if (r.atlanan.isNotEmpty)
         Card(

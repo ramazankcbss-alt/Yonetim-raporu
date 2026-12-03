@@ -197,27 +197,42 @@ class Rasyonlar {
       aylar.where((a) => a.ciftlik == c).toList()..sort((a, b) => (b.yil * 12 + b.ay).compareTo(a.yil * 12 + a.ay));
 }
 
-/// Bir çiftliğin bir yıllık rasyon özeti.
+/// Bir çiftliğin bir yıllık özeti: rasyon planı (kg) ve muhasebenin gerçekleşen tüketimi (kg, TL).
 class RsYil {
-  RsYil(this.yil, this.aylar);
+  RsYil(this.yil, this.aylar, [this.muhasebe]);
   final int yil;
   final List<RsOzet> aylar;
+  final CiftlikRaporTam? muhasebe;
+
   int get aySayisi => aylar.length;
-  double get toplamTl => aylar.fold(0.0, (t, a) => t + a.aylikTl);
-  double get toplamKg => aylar.fold(0.0, (t, a) => t + a.gunlukKg * a.gunSayisi);
+  double get planKg => aylar.fold(0.0, (t, a) => t + a.gunlukKg * a.gunSayisi);
   double get ortHayvan => aylar.isEmpty ? 0 : aylar.fold(0.0, (t, a) => t + a.hayvan) / aylar.length;
 
-  /// Hayvan-gün ağırlıklı baş başı günlük maliyet.
+  /// Muhasebe kaydı olan aylar: (ay özeti, gerçekleşen).
+  List<(RsOzet, RsGerceklesen)> get gerceklesen => [
+        for (final a in aylar)
+          if (muhasebeAyi(muhasebe, a.ciftlik, a.yil, a.ay) case final g?) (a, g),
+      ];
+  double get gercekKg => gerceklesen.fold(0.0, (t, x) => t + x.$2.kg);
+  double get gercekTl => gerceklesen.fold(0.0, (t, x) => t + x.$2.tl);
+
+  /// Hayvan-gün başına gerçekleşen yem maliyeti (yalnızca muhasebe kaydı olan aylar).
   double? get basGunlukTl {
-    final hg = aylar.fold(0.0, (t, a) => t + a.hayvan * a.gunSayisi);
-    return hg == 0 ? null : toplamTl / hg;
+    final hg = gerceklesen.fold(0.0, (t, x) => t + x.$1.hayvan * x.$1.gunSayisi);
+    return hg == 0 ? null : gercekTl / hg;
+  }
+
+  /// Muhasebe kaydı olan aylarda planın gerçekleşenden farkı (%; eksi = gerçekleşen plandan fazla).
+  double? get planFarkOrani {
+    final plan = gerceklesen.fold(0.0, (t, x) => t + x.$1.gunlukKg * x.$1.gunSayisi);
+    return gercekKg == 0 ? null : (plan - gercekKg) / gercekKg * 100;
   }
 }
 
 /// Çiftliğin yılları, en yeni önce.
-List<RsYil> rasyonYillari(List<RsOzet> aylar) {
+List<RsYil> rasyonYillari(List<RsOzet> aylar, [CiftlikRaporTam? muhasebe]) {
   final y = {for (final a in aylar) a.yil}.toList()..sort((a, b) => b.compareTo(a));
-  return [for (final x in y) RsYil(x, aylar.where((a) => a.yil == x).toList())];
+  return [for (final x in y) RsYil(x, aylar.where((a) => a.yil == x).toList(), muhasebe)];
 }
 
 /// Bir karşılaştırma satırı: ölçü, rasyon değeri, karşı kaynak değeri.
@@ -256,12 +271,94 @@ List<(String, double, double?, double?)> hammaddeMutabakati(RsAy a, List<CrTuket
   ];
 }
 
+/// Rasyon dosyalarındaki birim fiyatlar kullanılmaz (karar, 03.12.2026: dosyalara fiyatlar yanlış girilmiş; dosyadan
+/// yalnızca tüketim kg miktarları alınır). Maliyet, muhasebe yem tüketim kaydının (besi-düve + duran varlık) o çiftlik ve
+/// ayki ortalama birim fiyatıyla (tutar ÷ miktar) hesaplanır. O ay kayıt yoksa aynı çiftliğin en yakın önceki ayı (en çok
+/// 6 ay), o da yoksa aynı ay diğer çiftliklerin ortalaması kullanılır; fiyatın kaynağı her kalemde gösterilir.
+class RsFiyat {
+  const RsFiyat(this.fiyat, this.kaynak);
+  final double fiyat;
+  final String kaynak;
+}
+
+final _kgDisi = RegExp(r'^(adt|adet|ad|lt|l|litre|pk|paket|st|ton)$', caseSensitive: false);
+
+Map<String, (double, double)> _muhasebeKgTl(Iterable<CrTuketim> l) {
+  final m = <String, (double, double)>{};
+  for (final t in l) {
+    if (t.miktar <= 0 || _kgDisi.hasMatch(t.ek.trim())) continue;
+    final k = rasyonAnahtari(t.malzeme);
+    final o = m[k];
+    m[k] = ((o?.$1 ?? 0) + t.miktar, (o?.$2 ?? 0) + t.tutar);
+  }
+  return m;
+}
+
+/// Hammadde anahtarı → muhasebe ortalama birim fiyatı ve kaynağı.
+Map<String, RsFiyat> muhasebeFiyatlari(CiftlikRaporTam r, String ciftlik, int yil, int ay) {
+  final sonuc = <String, RsFiyat>{};
+  void ekle(Iterable<CrTuketim> l, String kaynak) {
+    _muhasebeKgTl(l).forEach((k, v) {
+      if (!sonuc.containsKey(k) && v.$1 > 0 && v.$2 > 0) sonuc[k] = RsFiyat(v.$2 / v.$1, kaynak);
+    });
+  }
+
+  for (var geri = 0; geri <= 6; geri++) {
+    final d = DateTime(yil, ay - geri);
+    ekle(muhasebeYemi(r, ciftlik, d.year, d.month), geri == 0 ? 'muhasebe ${rsAyAdlari[d.month - 1]} ${d.year}' : 'muhasebe ${rsAyAdlari[d.month - 1]} ${d.year} (son kayıt)');
+  }
+  for (final c in rsUretimYeri.keys) {
+    if (c != ciftlik) ekle(muhasebeYemi(r, c, yil, ay), 'muhasebe ${rsAyAdlari[ay - 1]} $yil, $c');
+  }
+  return sonuc;
+}
+
+/// Bir ayın rasyonunun muhasebe fiyatlarıyla maliyeti.
+class RsMaliyet {
+  RsMaliyet(this.ay, this.fiyatlar);
+  final RsAy ay;
+  final Map<String, RsFiyat> fiyatlar;
+
+  RsFiyat? fiyat(RsKalem k) => fiyatlar[k.anahtar];
+  double kalemGunlukTl(RsKalem k) => k.gunlukKg * (fiyat(k)?.fiyat ?? 0);
+  double kalemBasTl(RsKalem k) => k.miktar * (fiyat(k)?.fiyat ?? 0);
+  double grupGunlukTl(RsGrup g) => g.kalemler.fold(0.0, (t, k) => t + kalemGunlukTl(k));
+  double grupBasTl(RsGrup g) => g.kalemler.fold(0.0, (t, k) => t + kalemBasTl(k));
+  double get gunlukTl => ay.gruplar.fold(0.0, (t, g) => t + grupGunlukTl(g));
+  double get aylikTl => gunlukTl * ay.gunSayisi;
+  double? get basGunlukTl => ay.hayvan == 0 ? null : gunlukTl / ay.hayvan;
+
+  /// Muhasebede fiyatı bulunamayan hammaddeler (maliyete katılmaz).
+  List<String> get fiyatsiz => {
+        for (final g in ay.gruplar)
+          for (final k in g.kalemler)
+            if (fiyat(k) == null) k.ad,
+      }.toList();
+}
+
+RsMaliyet rasyonMaliyeti(RsAy a, CiftlikRaporTam? muhasebe) =>
+    RsMaliyet(a, muhasebe == null ? const {} : muhasebeFiyatlari(muhasebe, a.ciftlik, a.yil, a.ay));
+
+/// Ay bazında rasyon planı (kg) ile muhasebenin gerçekleşen tüketimi (kg, TL).
+class RsGerceklesen {
+  const RsGerceklesen(this.kg, this.tl);
+  final double kg, tl;
+}
+
+RsGerceklesen? muhasebeAyi(CiftlikRaporTam? r, String ciftlik, int yil, int ay) {
+  if (r == null) return null;
+  final l = muhasebeYemi(r, ciftlik, yil, ay);
+  if (l.isEmpty) return null;
+  final kg = l.where((t) => !_kgDisi.hasMatch(t.ek.trim())).fold(0.0, (t, x) => t + x.miktar);
+  return RsGerceklesen(kg, l.fold(0.0, (t, x) => t + x.tutar));
+}
+
 /// Rasyonun Maliyet Takip, muhasebe ve Sürü Envanteri ile karşılaştırması (bir çiftlik, bir ay).
 List<RsKarsilastirma> rasyonKarsilastir(RsAy a, {MaliyetTakip? mt, CiftlikRaporTam? muhasebe, SuruEnvanteri? suru}) {
   final l = <RsKarsilastirma>[];
   final h = mt?.hayvan.where((x) => x.ciftlik == a.ciftlik && x.yil == a.yil && x.ay == a.ay).firstOrNull;
   if (h != null) {
-    l.add(RsKarsilastirma('Aylık yem gideri — Maliyet Takip', a.aylikTl, h.yem, birim: 'TL'));
+    l.add(RsKarsilastirma('Aylık yem gideri — Maliyet Takip', rasyonMaliyeti(a, muhasebe).aylikTl, h.yem, birim: 'TL'));
     l.add(RsKarsilastirma('Hayvan sayısı — Maliyet Takip', a.hayvan, h.hayvan, birim: 'baş'));
   }
   if (muhasebe != null) {
@@ -271,7 +368,7 @@ List<RsKarsilastirma> rasyonKarsilastir(RsAy a, {MaliyetTakip? mt, CiftlikRaporT
       final kgDisi = RegExp(r'^(adt|adet|ad|lt|l|litre|pk|paket|st|ton)$', caseSensitive: false);
       final kg = m.where((t) => !kgDisi.hasMatch(t.ek.trim()));
       l.add(RsKarsilastirma('Aylık yem tüketimi — muhasebe', a.aylikKg, kg.fold<double>(0, (t, x) => t + x.miktar), birim: 'kg'));
-      l.add(RsKarsilastirma('Aylık yem tutarı — muhasebe', a.aylikTl, m.fold<double>(0, (t, x) => t + x.tutar), birim: 'TL'));
+      l.add(RsKarsilastirma('Aylık yem tutarı — muhasebe', rasyonMaliyeti(a, muhasebe).aylikTl, m.fold<double>(0, (t, x) => t + x.tutar), birim: 'TL'));
     }
   }
   if (suru != null) {

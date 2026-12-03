@@ -78,10 +78,28 @@ void main() {
         {'ad': 'b', 'ciftlik': 'Aslım', 'yil': 2026, 'ay': 2, 'hayvan': 200, 'gunlukKg': 2000, 'gunlukTl': 2800},
       ],
     });
-    final y = rasyonYillari(r.ciftlik('Aslım'));
+    final muh = CiftlikRaporTam(duranVarlik: const [CrTuketim(2026, 2, '1605', 'ARPA', 'KG', 60000, 600000)]);
+    final y = rasyonYillari(r.ciftlik('Aslım'), muh);
     expect(y.map((e) => e.yil), [2026, 2025]);
-    expect(y.first.toplamTl, 2800 * 28);
-    expect(y.first.basGunlukTl, closeTo(14, 0.0001));
+    expect(y.first.planKg, 2000 * 28);
+    expect(y.first.gercekKg, 60000);
+    expect(y.first.gercekTl, 600000);
+    expect(y.first.basGunlukTl, closeTo(600000 / (200 * 28), 0.0001));
+    expect(y.last.gercekTl, 0);
     expect(y.last.aySayisi, 1);
+  });
+
+  test('maliyet muhasebe ortalama fiyatıyla; dosya fiyatı kullanılmaz; önceki ay ve diğer çiftlik yedeği', () {
+    final a = RsAy.json(_ay('Şekersüt', 11, 2));
+    final muh = CiftlikRaporTam(
+      yem: const [CrTuketim(2026, 10, '1613', 'MISIR SİLAJI', 'İNEK', 100000, 212000)],
+      duranVarlik: const [CrTuketim(2026, 11, '1614', 'ARPA(HAMMADDE)', 'KG', 1000, 10470)],
+    );
+    final m = rasyonMaliyeti(a, muh);
+    expect(m.fiyatlar['mısır silajı']!.fiyat, closeTo(2.12, 0.0001));
+    expect(m.fiyatlar['mısır silajı']!.kaynak, contains('son kayıt'));
+    expect(m.fiyatlar['arpa']!.kaynak, contains('Pan-Gev'));
+    expect(m.gunlukTl, closeTo(1900 * 2.12 + 190 * 10.47, 0.01));
+    expect(rasyonMaliyeti(a, null).gunlukTl, 0);
   });
 }
