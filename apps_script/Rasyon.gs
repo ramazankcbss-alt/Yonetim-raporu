@@ -245,17 +245,42 @@ function rsOzetle_(f) {
 
 function rsDosyalar_() {
   var l = [], gorulen = {};
-  ["title contains 'rasyon'", "title contains 'tüketim'", "title contains 'TÜKETİM'", "title contains 'tuketim'"].forEach(function (q) {
-    var it = DriveApp.searchFiles(q + ' and trashed = false');
-    while (it.hasNext()) {
-      var f = it.next();
-      if (gorulen[f.getId()]) continue;
-      gorulen[f.getId()] = true;
-      if (!rsRasyonDosyasi_(f.getName(), f.getMimeType()) && !ytDosyasi_(f.getName(), f.getMimeType())) continue;
-      if (/\(kopya\)\s*$/i.test(f.getName())) continue;
-      l.push(f);
-    }
+  function ekle(f) {
+    if (gorulen[f.getId()]) return;
+    gorulen[f.getId()] = true;
+    if (!rsRasyonDosyasi_(f.getName(), f.getMimeType()) && !ytDosyasi_(f.getName(), f.getMimeType())) return;
+    if (/\(kopya\)\s*$/i.test(f.getName())) return;
+    l.push(f);
+  }
+  ['rasyon', 'tüketim', 'TÜKETİM', 'tuketim'].forEach(function (a) {
+    var it = DriveApp.searchFiles("title contains '" + a + "' and trashed = false");
+    while (it.hasNext()) ekle(it.next());
+    rsDriveAra_(a).forEach(ekle);  // ortak Drive'lardaki dosyalar (ör. yem tüketimi dosyaları)
   });
+  return l;
+}
+
+/** Ortak Drive'lar dahil ada göre arama (DriveApp.searchFiles ortak Drive'ları kapsamaz). Drive API v3 ya da v2. */
+function rsDriveAra_(ifade) {
+  var l = [];
+  if (typeof Drive === 'undefined') return l;
+  var tok = null, n = 0;
+  try {
+    do {
+      var r, fl;
+      try {
+        r = Drive.Files.list({ q: "name contains '" + ifade + "' and trashed = false", corpora: 'allDrives', includeItemsFromAllDrives: true,
+          supportsAllDrives: true, pageSize: 200, pageToken: tok, fields: 'nextPageToken,files(id)' });
+        fl = r.files;
+      } catch (e) {
+        r = Drive.Files.list({ q: "title contains '" + ifade + "' and trashed = false", corpora: 'allDrives', includeItemsFromAllDrives: true,
+          supportsAllDrives: true, maxResults: 200, pageToken: tok });
+        fl = r.items;
+      }
+      (fl || []).forEach(function (x) { try { l.push(DriveApp.getFileById(x.id)); } catch (e2) {} });
+      tok = r.nextPageToken;
+    } while (tok && ++n < 50);
+  } catch (e3) {}
   return l;
 }
 

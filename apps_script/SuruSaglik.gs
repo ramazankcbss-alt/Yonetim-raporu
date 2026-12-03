@@ -26,18 +26,19 @@ function ssCiftlik_(ad) {
 function ssDosyalar_() {
   if (ssDosyalar_.l) return ssDosyalar_.l;
   var l = [], gorulen = {};
-  ["title contains 'VETERİNER'", "title contains 'veteriner'", "title contains 'Veteriner'", "title contains 'REVİR'",
-    "title contains 'TEDAVİ'", "title contains 'tedavi'"].forEach(function (q) {
-    var it = DriveApp.searchFiles(q + ' and trashed = false');
-    while (it.hasNext()) {
-      var f = it.next(), a = rsAscii_(f.getName());
-      if (gorulen[f.getId()]) continue;
-      gorulen[f.getId()] = true;
-      if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel/.test(f.getMimeType())) continue;
-      if (/ilac|siparis|panel|bilgisi|kopya/.test(a)) continue;
-      if (!/veteriner|revir|tedavi/.test(a)) continue;
-      l.push(f);
-    }
+  function ekle(f) {
+    var a = rsAscii_(f.getName());
+    if (gorulen[f.getId()]) return;
+    gorulen[f.getId()] = true;
+    if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel/.test(f.getMimeType())) return;
+    if (/ilac|siparis|panel|bilgisi|kopya/.test(a)) return;
+    if (!/veteriner|revir|tedavi/.test(a)) return;
+    l.push(f);
+  }
+  ['VETERİNER', 'veteriner', 'Veteriner', 'REVİR', 'TEDAVİ', 'tedavi'].forEach(function (q) {
+    var it = DriveApp.searchFiles("title contains '" + q + "' and trashed = false");
+    while (it.hasNext()) ekle(it.next());
+    rsDriveAra_(q).forEach(ekle);
   });
   ssDosyalar_.l = l;
   return l;

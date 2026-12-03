@@ -166,9 +166,14 @@ function seOzetle_(f) {
 
 /** Drive'daki envanter dosyaları; aynı çiftlik + tarih için tek dosya (Google E-Tablo kopyası yerine asıl dosya da olabilir). */
 function seDosyalar_() {
-  var it = DriveApp.searchFiles("title contains 'env' and trashed = false"), l = [];
-  while (it.hasNext()) {
-    var f = it.next(), mt = f.getMimeType();
+  var it = DriveApp.searchFiles("title contains 'env' and trashed = false"), l = [], gorulen = {};
+  var tum = [];
+  while (it.hasNext()) tum.push(it.next());
+  tum = tum.concat(rsDriveAra_('env'));  // ortak Drive'lar
+  for (var t = 0; t < tum.length; t++) {
+    var f = tum[t], mt = f.getMimeType();
+    if (gorulen[f.getId()]) continue;
+    gorulen[f.getId()] = true;
     if (!seEnvDosyasi_(f.getName())) continue;
     if (SE_HARIC_[f.getId()]) continue;
     if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel|text\/csv/.test(mt)) continue;
