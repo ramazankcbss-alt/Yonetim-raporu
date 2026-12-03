@@ -203,6 +203,9 @@ class RsOzet {
   /// Dosya türü: 'rasyon' (aylık rasyon dosyası: beslenme) ya da 'tuketim' (yem tüketimi dosyası: maliyet).
   final String tur;
 
+  /// Yem tüketimi dosyası: grup küpe listeleri veteriner kayıtları ve SAP ile eşleştirildi (sağlık analizi var).
+  final bool saglikVar;
+
   /// Yem tüketimi dosyası: rasyona göre ve sistem (fire + sayım farkı dahil) aylık toplam kg.
   final double rasyonKg, sistemKg;
   final String ad, ciftlik;
@@ -225,7 +228,7 @@ class RsOzet {
 }
 
 class Rasyonlar {
-  Rasyonlar({required this.aylar, this.tuketimler = const [], required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
+  Rasyonlar({required this.aylar, this.tuketimler = const [], this.metabolik = const [], required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         zaman: '${j['zaman'] ?? ''}',
         hazirlaniyor: j['hazirlaniyor'] == true,
@@ -238,6 +241,7 @@ class Rasyonlar {
             if (x is Map<String, dynamic>) RsOzet.json(x),
         ].where((a) => a.yil >= rsIlkYil && a.tur == 'tuketim').toList(),
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
+        metabolik: [for (final x in (j['metabolik'] as List? ?? const [])) if (x is Map<String, dynamic> && x['hata'] == null) MpRapor.json(x)],
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
         dosyaSayisi: _n(j['dosyaSayisi']).toInt(),
@@ -246,6 +250,9 @@ class Rasyonlar {
 
   /// Yem tüketimi dosyalarının ay özetleri (maliyet kaynağı).
   final List<RsOzet> tuketimler;
+
+  /// Metabolik profil analiz raporları (grup özetleri; en yeni önce).
+  final List<MpRapor> metabolik;
   final List<String> hatalar;
 
   /// Özetin hazırlandığı zaman (gg.aa.yyyy ss:dd).
@@ -1192,4 +1199,53 @@ RsSuruDetay? rsSuruDetay(RsAy a, List<DetaySatir> detay, {SuruDokumu? sap}) {
     (olcu: 'Toplam', rasyon: a.hayvan, rapor: genel, sap: sap?.toplam.toDouble(), raporKalem: 'genel toplam', rasyonGrup: '${a.gruplar.length} grup', alt: false),
   ];
   return RsSuruDetay(gun, isl, satirlar)..sapDokum = sap;
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Metabolik profil analiz raporları: kan serumu değerleri laboratuvarın referans aralıklarıyla, GRUP bazında.
+
+class MpParametre {
+  MpParametre.json(Map<String, dynamic> j)
+      : kod = '${j['kod'] ?? ''}',
+        ad = '${j['ad'] ?? ''}',
+        birim = '${j['birim'] ?? ''}',
+        alt = j['alt'] == null ? null : _n(j['alt']),
+        ust = j['ust'] == null ? null : _n(j['ust']);
+  final String kod, ad, birim;
+  final double? alt, ust;
+  String get aralik => alt == null ? (ust == null ? '' : '< ${_mpSayi(ust!)}') : '${_mpSayi(alt!)}–${ust == null ? '' : _mpSayi(ust!)}';
+}
+
+String _mpSayi(double v) => (v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2).replaceAll(RegExp(r'0$'), '')).replaceAll('.', ',');
+
+class MpGrup {
+  MpGrup.json(Map<String, dynamic> j)
+      : harf = '${j['harf'] ?? '—'}',
+        n = _n(j['n']).toInt(),
+        ort = _sayilar(j['ort']),
+        olculen = _sayilar(j['olculen']),
+        yuksek = _sayilar(j['yuksek']),
+        dusuk = _sayilar(j['dusuk']);
+  final String harf;
+  final int n;
+  final Map<String, double> ort, olculen, yuksek, dusuk;
+
+  /// Aralık dışı numune sayısı (yüksek + düşük).
+  int disari(String kod) => ((yuksek[kod] ?? 0) + (dusuk[kod] ?? 0)).toInt();
+}
+
+class MpRapor {
+  MpRapor.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}',
+        tarih = '${j['tarih'] ?? ''}',
+        raporNo = '${j['raporNo'] ?? ''}',
+        ciftlik = '${j['ciftlik'] ?? ''}',
+        numune = _n(j['numune']).toInt(),
+        referans = [for (final x in (j['referans'] as List? ?? const [])) if (x is Map<String, dynamic>) MpParametre.json(x)],
+        gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) MpGrup.json(x)];
+  final String ad, tarih, raporNo, ciftlik;
+  final int numune;
+  final List<MpParametre> referans;
+  final List<MpGrup> gruplar;
 }

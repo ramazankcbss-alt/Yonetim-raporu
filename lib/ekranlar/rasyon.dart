@@ -13,7 +13,10 @@ import 'esk.dart' show tl;
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
 class RasyonEkran extends StatefulWidget {
-  const RasyonEkran({super.key});
+  const RasyonEkran({super.key, this.saglik = false});
+
+  /// Sürü Sağlığı ve Beslenme görünümü: rasyon grupları, SAP envanteri, veteriner kayıtları ve metabolik profil birlikte.
+  final bool saglik;
   @override
   State<RasyonEkran> createState() => _RasyonEkranState();
 }
@@ -65,7 +68,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Rasyon ve Yem Tüketimi'), actions: [
+      appBar: AppBar(title: Text(widget.saglik ? 'Sağlık ve Beslenme' : 'Rasyon ve Yem Tüketimi'), actions: [
         IconButton(tooltip: 'Yeni ve değişen dosyaları oku', icon: const Icon(Icons.refresh), onPressed: _yenile),
         PopupMenuButton<String>(
           onSelected: (_) => _yenile(mod: 'yeniden'),
@@ -106,6 +109,12 @@ class _RasyonEkranState extends State<RasyonEkran> {
               const BilgiKutusu(yazi: 'Drive\'da rasyon ya da yem tüketimi dosyası bulunamadı.'),
               for (final h in r.hatalar) Padding(padding: const EdgeInsets.only(top: 8), child: BilgiKutusu(yazi: h, uyari: true)),
             ]);
+          }
+          if (widget.saglik) {
+            return RefreshIndicator(
+              onRefresh: () async => _yenile(),
+              child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 28), children: _saglikEkrani(r)),
+            );
           }
           return RefreshIndicator(
             onRefresh: () async => _yenile(),
@@ -703,6 +712,110 @@ class _RasyonEkranState extends State<RasyonEkran> {
           child: Text('Şemada karşılığı bulunamayan tedavi konumları: ${eslenmeyen.entries.map((e) => '${e.key} (${sayi(e.value)})').join(', ')}',
               style: const TextStyle(fontSize: 12, color: Renk.soluk)),
         ),
+    ];
+  }
+
+  // ---- Sağlık ve Beslenme ekranı ----
+  String? _sCiftlik;
+  RsOzet? _sAy;
+
+  static const _mpGrupAdi = {'K': 'K grubu', 'B': 'B grubu', 'O': 'O grubu', '—': 'Grup harfi yok'};
+
+  List<Widget> _saglikEkrani(Rasyonlar r) {
+    final ciftlikler = {...r.tuketimler.where((t) => t.saglikVar).map((t) => t.ciftlik), ...r.metabolik.map((m) => m.ciftlik)}
+        .where((c) => c.isNotEmpty).toList()..sort();
+    if (ciftlikler.isEmpty) {
+      return [
+        if (r.hazirlaniyor) const BilgiKutusu(yazi: 'Eşleştirme sunucuda arka planda sürüyor; birkaç dakika sonra ↻ ile yenileyin.'),
+        const BilgiKutusu(yazi: 'Henüz eşleştirilmiş ay yok. Yem tüketimi dosyalarındaki grup küpe listeleri, SAP envanteri ve veteriner '
+            'kayıtlarıyla eşleştirildikçe burada görünür.'),
+      ];
+    }
+    final cf = ciftlikler.contains(_sCiftlik) ? _sCiftlik! : ciftlikler.first;
+    final aylar = r.tuketimler.where((t) => t.ciftlik == cf && t.saglikVar).toList()
+      ..sort((a, b) => (b.yil * 12 + b.ay).compareTo(a.yil * 12 + a.ay));
+    final ay = aylar.where((t) => identical(t, _sAy)).firstOrNull ?? aylar.firstOrNull;
+    final rasyonAyi = ay == null ? null : r.aylar.where((x) => x.ciftlik == cf && x.yil == ay.yil && x.ay == ay.ay).firstOrNull;
+    final mp = r.metabolik.where((m) => m.ciftlik == cf).toList();
+    return [
+      if (r.hazirlaniyor)
+        const Padding(padding: EdgeInsets.only(bottom: 8), child: BilgiKutusu(yazi: 'Sunucuda yeni aylar eşleştiriliyor; birkaç dakika sonra ↻ ile yenileyin.')),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final c in ciftlikler)
+          ChoiceChip(label: Text(c), selected: c == cf, onSelected: (_) => setState(() { _sCiftlik = c; _sAy = null; })),
+      ]),
+      if (aylar.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final a in aylar)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(label: Text(a.donem), selected: identical(a, ay), onSelected: (_) => setState(() => _sAy = a)),
+              ),
+          ]),
+        ),
+      ],
+      const SizedBox(height: 6),
+      const Text('Rasyon grupları (yem tüketimi dosyasındaki küpe listeleri), SAP hayvan envanteri, veteriner kayıtları ve metabolik profil '
+          'raporları küpe numarası ve grup üzerinden birleştirilir. Ekran karar vermez; ekstra katkı ya da rasyon değişikliği kararı için '
+          'gereken veriyi yan yana gösterir (veteriner hekim ve zooteknist değerlendirmesi).',
+          style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ..._metabolikBolumu(mp),
+      if (ay != null)
+        FutureBuilder<YtAy>(
+          future: _tDetay(ay),
+          builder: (c, s) {
+            if (s.hasError) return BilgiKutusu(uyari: true, yazi: '${s.error}');
+            if (s.data == null) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+            final y = s.data!;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ..._saglik(y, null),
+              ..._kupeEsleme(y.kupe),
+              if (rasyonAyi != null)
+                FutureBuilder<RsAy>(
+                  future: _detay(rasyonAyi),
+                  builder: (c2, s2) => s2.data == null
+                      ? const SizedBox.shrink()
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _saglikHaritasi(s2.data!, y.kupe?.saglik)),
+                ),
+            ]);
+          },
+        ),
+    ];
+  }
+
+  /// Metabolik profil: her rapor için parametre × grup; ortalama ve referans dışı numune sayısı.
+  List<Widget> _metabolikBolumu(List<MpRapor> l) {
+    if (l.isEmpty) return const [];
+    return [
+      const BolumBasligi('Metabolik profil (kan serumu)', ikon: Icons.bloodtype_outlined,
+          aciklama: 'Laboratuvar raporu; referans aralıkları raporun kendisinden (MSD Veterinary Manual). Grup bazında okunur.'),
+      for (final m in l.take(3)) ...[
+        Text('${m.tarih} · ${m.numune} numune${m.raporNo.isEmpty ? '' : ' · ${m.raporNo}'}',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        VeriTablosu(
+          basliklar: ['Parametre', 'Referans', for (final g in m.gruplar) '${_mpGrupAdi[g.harf] ?? '${g.harf} grubu'} (${g.n})'],
+          ilkSutunGenislik: 130,
+          satirlar: [
+            for (final p in m.referans)
+              if (m.gruplar.any((g) => g.ort[p.kod] != null))
+                [
+                  p.ad,
+                  '${p.aralik} ${p.birim}',
+                  for (final g in m.gruplar)
+                    g.ort[p.kod] == null
+                        ? '—'
+                        : '${sayi(g.ort[p.kod], ondalik: 2)}${g.disari(p.kod) == 0 ? '' : '  ${(g.yuksek[p.kod] ?? 0) > 0 ? '▲' : '▼'}${g.disari(p.kod)}/${(g.olculen[p.kod] ?? g.n).toInt()}'}',
+                ],
+          ],
+        ),
+        const SizedBox(height: 10),
+      ],
+      const Text('▲ / ▼: referansın üstünde / altında kalan numune sayısı / ölçülen numune. Grup harfi numune kodunun sonundaki harftir '
+          '(ör. Ş-2319-K → K). Numune ve hayvan numaraları saklanmaz.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
     ];
   }
 

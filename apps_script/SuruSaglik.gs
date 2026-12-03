@@ -330,3 +330,97 @@ function ssAnaliz_(gruplar, yil, ay) {
   });
   return o;
 }
+
+// ---- Metabolik profil analiz raporları (laboratuvar PDF'leri: "Metabolik Profil_… (Fethiye Şubesi)_13.11.2026.pdf") ----
+// Kan serumu değerleri raporun kendi referans aralıklarıyla (MSD Veterinary Manual) karşılaştırılır; sonuç GRUP bazında saklanır
+// (numune kodunun sonundaki harf: K, B, O …). Numune / hayvan numaraları saklanmaz. PDF metni, uygulama klasöründe geçici bir
+// Google Dokümanına dönüştürülerek okunur ve geçici doküman hemen çöpe atılır; kaynak PDF'ye dokunulmaz.
+var SS_MP_DOSYA_ = 'metabolik_profil.json';
+var SS_MP_SURUM_ = 1;
+var SS_MP_PARAM_ = [
+  ['bun', 'BUN', 'mg/dl'], ['ca', 'Kalsiyum', 'mg/dl'], ['p', 'Fosfor', 'mg/dl'], ['mg', 'Magnezyum', 'mg/dl'], ['ast', 'AST', 'U/L'],
+  ['ggt', 'GGT', 'U/L'], ['glu', 'Glukoz', 'mg/dl'], ['kol', 'Kolesterol', 'mg/dl'], ['tp', 'Total protein', 'g/dl'], ['alb', 'Albümin', 'g/dl'],
+  ['bhb', 'BHB (keton)', 'mmol/l'], ['nefa', 'NEFA', 'mmol/l']
+];
+
+function ssMpMetin_(f) {
+  if (typeof Drive === 'undefined') throw new Error('Drive API hizmeti ekli değil');
+  var kl = DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_), y, ad = 'geçici metin – ' + f.getName();
+  try { y = Drive.Files.copy({ name: ad, mimeType: MimeType.GOOGLE_DOCS, parents: [kl.getId()] }, f.getId()); }
+  catch (e) { y = Drive.Files.copy({ title: ad, mimeType: MimeType.GOOGLE_DOCS, parents: [{ id: kl.getId() }] }, f.getId(), { convert: true, ocr: true }); }
+  // Metin Drive dışa aktarımıyla alınır (DocumentApp yeni bir yetki isterdi; Drive yetkisi zaten var).
+  try {
+    var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + y.id + '/export?mimeType=text%2Fplain',
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('Metin alınamadı (' + r.getResponseCode() + ')');
+    return r.getContentText();
+  }
+  finally { try { DriveApp.getFileById(y.id).setTrashed(true); } catch (e2) {} }
+}
+
+function ssMpSayi_(x) { x = String(x || '').trim(); return /^-$/.test(x) || !x ? null : seSayi_(x); }
+
+/** Rapor metni → grup bazında özet. */
+function ssMpCoz_(metin, dosyaAdi) {
+  var t = String(metin || '').replace(/ /g, ' ');
+  var ref = [], m, re = /(\d+[.,]\d+)\s*-\s*(\d+[.,]\d+)/g;
+  while ((m = re.exec(t)) && ref.length < 11) ref.push([seSayi_(m[1].replace('.', ',')), seSayi_(m[2].replace('.', ','))]);
+  var nefa = t.match(/<\s*(\d+[.,]\d+)/);
+  ref.push([null, nefa ? seSayi_(nefa[1].replace('.', ',')) : null]);
+  var tarih = (t.match(/RAPOR TAR[İI]H[İI][\s\S]{0,80}?(\d{2}\.\d{2}\.\d{4})/i) || dosyaAdi.match(/(\d{2}\.\d{2}\.\d{4})/) || [])[1] || '';
+  var raporNo = (t.match(/\bMP_\d+\b/) || [''])[0];
+  var deger = '(\\d+(?:[.,]\\d+)?|-)';
+  var satir = new RegExp('(?:^|\\s)\\d{1,3}\\.\\s+([ŞTSFAP])\\s*-?\\s*\\d{1,6}(?:\\s*-?\\s*([A-ZÇĞİÖŞÜ]))?' + new Array(13).join('\\s+' + deger), 'g');
+  var gruplar = {}, n = 0;
+  while ((m = satir.exec(t))) {
+    var h = m[2] || '—', g = gruplar[h] = gruplar[h] || { harf: h, n: 0, toplam: {}, sayi: {}, yuksek: {}, dusuk: {} };
+    g.n++; n++;
+    SS_MP_PARAM_.forEach(function (p, i) {
+      var v = ssMpSayi_(m[3 + i]);
+      if (v === null) return;
+      g.toplam[p[0]] = (g.toplam[p[0]] || 0) + v; g.sayi[p[0]] = (g.sayi[p[0]] || 0) + 1;
+      var r = ref[i] || [];
+      if (r[1] !== null && r[1] !== undefined && v > r[1]) g.yuksek[p[0]] = (g.yuksek[p[0]] || 0) + 1;
+      if (r[0] !== null && r[0] !== undefined && v < r[0]) g.dusuk[p[0]] = (g.dusuk[p[0]] || 0) + 1;
+    });
+  }
+  var l = Object.keys(gruplar).map(function (k) {
+    var g = gruplar[k], ort = {};
+    Object.keys(g.toplam).forEach(function (p) { ort[p] = Math.round(g.toplam[p] / g.sayi[p] * 100) / 100; });
+    return { harf: g.harf, n: g.n, ort: ort, olculen: g.sayi, yuksek: g.yuksek, dusuk: g.dusuk };
+  }).sort(function (a, b) { return a.harf.localeCompare(b.harf); });
+  return { tarih: tarih, raporNo: raporNo, numune: n, ciftlik: ssCiftlik_(dosyaAdi) || ssCiftlik_(t.slice(0, 400)),
+    referans: SS_MP_PARAM_.map(function (p, i) { return { kod: p[0], ad: p[1], birim: p[2], alt: (ref[i] || [])[0], ust: (ref[i] || [])[1] }; }),
+    gruplar: l };
+}
+
+/** Drive'daki metabolik profil raporları (aynı ad ve boyuttaki kopyalar bir kez). Önbellek yalnızca grup özetlerini tutar. */
+function ssMetabolik_() {
+  var onb = kmJsonOku_(SS_MP_DOSYA_, {}), yeni = {}, gorulen = {};
+  if (onb.surum !== SS_MP_SURUM_) onb = { surum: SS_MP_SURUM_, dosyalar: {} };
+  var it = DriveApp.searchFiles("title contains 'Metabolik Profil' and trashed = false");
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getMimeType() !== MimeType.PDF) continue;
+    var anahtar = f.getName() + '|' + f.getSize();
+    if (gorulen[anahtar]) continue;
+    gorulen[anahtar] = true;
+    var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
+    if (k && k.imza === imza) { yeni[id] = k; continue; }
+    if (typeof RS_BAS_ !== 'undefined' && RS_BAS_ && Date.now() - RS_BAS_ > 300000) continue;
+    var o;
+    try { o = ssMpCoz_(ssMpMetin_(f), f.getName()); } catch (e) { o = { hata: String(e).slice(0, 200) }; }
+    o.imza = imza; o.ad = kmMaske_(f.getName());
+    yeni[id] = o;
+  }
+  kmJsonYaz_(SS_MP_DOSYA_, { surum: SS_MP_SURUM_, dosyalar: yeni });
+  return Object.keys(yeni).map(function (id) { var x = JSON.parse(JSON.stringify(yeni[id])); delete x.imza; return x; })
+    .sort(function (a, b) { return String(b.tarih).split('.').reverse().join('').localeCompare(String(a.tarih).split('.').reverse().join('')); });
+}
+
+/** Ekran için önbellekteki metabolik profil özetleri (dosya okumaz). */
+function ssMetabolikOnb_() {
+  var o = kmJsonOku_(SS_MP_DOSYA_, {}) || {}, d = o.dosyalar || {};
+  return Object.keys(d).map(function (id) { var x = JSON.parse(JSON.stringify(d[id])); delete x.imza; return x; })
+    .sort(function (a, b) { return String(b.tarih).split('.').reverse().join('').localeCompare(String(a.tarih).split('.').reverse().join('')); });
+}
