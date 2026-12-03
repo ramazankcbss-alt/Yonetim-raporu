@@ -123,14 +123,18 @@ function ssIndeks_() {
   var t0 = Date.now(), sureDoldu = false;
   ssDosyalar_().forEach(function (f) {
     // 6 dakikalık çalışma sınırı: yarım indeksle sonuç üretilmez.
-    if (sureDoldu || (typeof RS_BAS_ !== 'undefined' && RS_BAS_ && Date.now() - RS_BAS_ > 300000)) { sureDoldu = true; return; }
+    if (sureDoldu || (typeof RS_BAS_ !== 'undefined' && RS_BAS_ && Date.now() - RS_BAS_ > 290000)) { sureDoldu = true; return; }
+    // Yalnızca son iki yılın kayıtları dönem hesabına girer (önceki yıllar ay sonundaki dönemi etkilemez).
+    var yl = (f.getName().match(/20\d\d/) || [])[0];
+    if (yl && +yl < new Date().getFullYear() - 1) return;
     var dn;
     try { dn = kaynakDonustur_(f); } catch (e) { return; }
     if (!dn || dn.hata) return;
     var cf = ssCiftlik_(f.getName()), okundu = false;
     SpreadsheetApp.openById(dn.id).getSheets().forEach(function (sh) {
       var tur = ssTur_(f.getName(), sh.getName());
-      if (!tur) return;
+      if (!tur || sureDoldu) return;
+      if (typeof RS_BAS_ !== 'undefined' && RS_BAS_ && Date.now() - RS_BAS_ > 290000) { sureDoldu = true; return; }
       var r = sh.getLastRow(), c = sh.getLastColumn();
       if (!r || !c) return;
       var d = sh.getRange(1, 1, r, c).getDisplayValues(), s = null, blokTarih = null, blokKonum = '';
