@@ -252,7 +252,9 @@ function rsDosyalar_() {
     if (/\(kopya\)\s*$/i.test(f.getName())) return;
     l.push(f);
   }
-  ['rasyon', 'tüketim', 'TÜKETİM', 'tuketim'].forEach(function (a) {
+  // Drive araması Türkçe ekli kelimelerde önek eşleştirmesi yapmıyor: "TÜKETİM" araması "YEM TÜKETİMİ" dosyalarını bulmuyor,
+  // "TÜKETİMİ" buluyor. Bu yüzden ekli biçimler de ayrıca aranır.
+  ['rasyon', 'tüketim', 'TÜKETİM', 'tuketim', 'TÜKETİMİ', 'tüketimi', 'TUKETIMI', 'YEM TÜKETİM'].forEach(function (a) {
     var it = DriveApp.searchFiles("title contains '" + a + "' and trashed = false");
     while (it.hasNext()) ekle(it.next());
     // Ortak Drive'lardaki dosyalar (ör. yem tüketimi dosyaları); adı uymayan dosya açılmaz.
