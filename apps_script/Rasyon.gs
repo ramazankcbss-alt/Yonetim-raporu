@@ -7,7 +7,7 @@
 // KVKK: dosyalarda kişisel veri beklenmez; yine de yalnızca hammadde, grup ve sayısal alanlar alınır, metinler maskelenir.
 
 var RS_DOSYA_ = 'rasyon_ozeti.json';
-var RS_SURUM_ = 5;  // 3: vardiya yükleme ve ahır dağıtımı; 5: ahır yerleşke haritası
+var RS_SURUM_ = 6;  // 3: vardiya yükleme ve ahır dağıtımı; 5: ahır yerleşke haritası; 6: yem tüketimi dosyaları
 var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/;
 // Not: JS'de /i bayrağı Türkçe "İ" harfini "i" saymaz ("VARDİYA" ≠ /vardiya/i); bu yüzden adlar önce kmKucuk_ ile küçültülür.
 var RS_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
@@ -20,16 +20,17 @@ function rsAscii_(t) {
 function rsAnahtar_(ad) {
   var a = rsAscii_(ad);
   var es = [
-    [/^yonca/, 'yonca'], [/^(sap balya|saman)/, 'saman'], [/4 ?lu karisim/, '4lü karışım'],
+    [/^yonca/, 'yonca'], [/misir sap/, 'mısır sapı'], [/^(sap|saman)( |$)|sap balya/, 'saman'], [/4 ?lu karisim/, '4lü karışım'],
     [/karisim silaj/, 'karışım silajı'], [/misir sila/, 'mısır silajı'], [/^arpa/, 'arpa'],
-    [/^misir$|dane misir|kirma misir/, 'mısır (dane)'], [/pancar posa/, 'pancar posası'],
-    [/^enerji/, 'enerji plus'], [/^soya/, 'soya küspesi'], [/sut ?19 ?80/, 'süt yemi 19/80'],
-    [/besi gelistirme/, 'besi geliştirme yemi'], [/buzagi baslangic|yem buzagi/, 'buzağı başlangıç yemi'],
-    [/sut premi/, 'süt premiksi'], [/besi premi/, 'besi premiksi'],
-    [/tamponlayici|soda/, 'tamponlayıcı'], [/mermer tozu|^m tozu/, 'mermer tozu'], [/by ?pass/, 'by-pass yağ'],
+    [/^misir$|dane misir|kirma misir/, 'mısır (dane)'], [/pancar (posa|kuspe)|^p ?posa/, 'pancar posası'],
+    [/enerji/, 'enerji plus'], [/^soya/, 'soya küspesi'], [/close ?up/, 'close up premiksi'], [/sut ?19/, 'süt yemi 19/80'],
+    [/b(esi)? ?gelistirme/, 'besi geliştirme yemi'], [/b(esi)? ?bitirme/, 'besi bitirme yemi'],
+    [/buzagi baslangic|^b ?baslangic|yem buzagi/, 'buzağı başlangıç yemi'], [/mama/, 'buzağı maması'],
+    [/sut (yemi )?premi/, 'süt premiksi'], [/besi premi|premi\w* besi/, 'besi premiksi'],
+    [/tamponlayici|soda/, 'tamponlayıcı'], [/mermer tozu|^m ?tozu/, 'mermer tozu'], [/(by|bay) ?pass/, 'by-pass yağ'],
     [/toksin/, 'toksin bağlayıcı'], [/tirnak/, 'tırnak güçlendirici'], [/karaciger/, 'karaciğer koruyucu'],
-    [/rumen/, 'rumen düzenleyici'], [/sedatif/, 'sedatif'], [/magnezyum/, 'magnezyum klorür'], [/melas/, 'melas'],
-    [/kepek/, 'buğday kepeği'], [/^tuz/, 'tuz'], [/biocehm|biochem/, 'biochem'], [/nutri ?lab/, 'nutri lab']
+    [/rumen|stop ?go/, 'rumen düzenleyici'], [/sedatif/, 'sedatif'], [/magnezyum|mgcl/, 'magnezyum klorür'], [/melas/, 'melas'],
+    [/kepek/, 'buğday kepeği'], [/(^| )tuz( |$)/, 'tuz'], [/biocehm|biochem/, 'biochem'], [/nutri ?lab/, 'nutri lab'], [/^premi/, 'premiks']
   ];
   for (var i = 0; i < es.length; i++) if (es[i][0].test(a)) return es[i][1];
   return kmKucuk_(ad).replace(/\s+/g, ' ').trim();
@@ -239,13 +240,18 @@ function rsOzetle_(f) {
 }
 
 function rsDosyalar_() {
-  var it = DriveApp.searchFiles("title contains 'rasyon' and trashed = false"), l = [];
-  while (it.hasNext()) {
-    var f = it.next();
-    if (!rsRasyonDosyasi_(f.getName(), f.getMimeType())) continue;
-    if (/\(kopya\)\s*$/i.test(f.getName())) continue;
-    l.push(f);
-  }
+  var l = [], gorulen = {};
+  ["title contains 'rasyon'", "title contains 'tüketim'", "title contains 'TÜKETİM'", "title contains 'tuketim'"].forEach(function (q) {
+    var it = DriveApp.searchFiles(q + ' and trashed = false');
+    while (it.hasNext()) {
+      var f = it.next();
+      if (gorulen[f.getId()]) continue;
+      gorulen[f.getId()] = true;
+      if (!rsRasyonDosyasi_(f.getName(), f.getMimeType()) && !ytDosyasi_(f.getName(), f.getMimeType())) continue;
+      if (/\(kopya\)\s*$/i.test(f.getName())) continue;
+      l.push(f);
+    }
+  });
   return l;
 }
 
@@ -273,10 +279,11 @@ function rsListe_(yeniden) {
       dn.yil = dn.ay <= oa + 1 ? oy : oy - 1;
       dn.yilTahmin = true;
     }
-    var oz, oneri = /cozum|oneri|taslak|deneme|ornek/.test(rsAscii_(f.getName()));
+    var oz, oneri = /cozum|oneri|taslak|deneme|ornek/.test(rsAscii_(f.getName())), tuk = ytDosyasi_(f.getName(), f.getMimeType());
     if (oneri) oz = { atlandi: true, neden: 'öneri / taslak dosyası (uygulanan aylık rasyon değil)' };
-    else if (cf && dn.yil && dn.ay) { try { oz = rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; } }
+    else if (cf && dn.yil && dn.ay) { try { oz = tuk ? ytOzetle_(f) : rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; } }
     else oz = { atlandi: true };
+    oz.tur = tuk ? 'tuketim' : 'rasyon';
     oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = cf; oz.yil = dn.yil; oz.ay = dn.ay;
     if (dn.yilTahmin && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Dosya adında yıl yok; yıl dosyanın oluşturulma tarihinden alındı (' + dn.yil + ').']);
     if (kaynak === 'klasör' && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Çiftlik dosya adında yok; klasör adından alındı (' + cf + ').']);
@@ -294,7 +301,8 @@ function rsListe_(yeniden) {
       atlanan.push({ ad: x.ad, neden: x.neden ? x.neden : !x.ciftlik ? 'çiftlik adı dosyada ya da klasöründe yok' : 'ay adı yok (aylık rasyon dosyası değil)' });
       return;
     }
-    (grup[x.ciftlik + '|' + x.yil + '|' + x.ay] = grup[x.ciftlik + '|' + x.yil + '|' + x.ay] || []).push(x);
+    var ak = (x.tur || 'rasyon') + '|' + x.ciftlik + '|' + x.yil + '|' + x.ay;
+    (grup[ak] = grup[ak] || []).push(x);
   });
   var aylar = Object.keys(grup).map(function (a) {
     var l = grup[a];
@@ -309,7 +317,7 @@ function rsListe_(yeniden) {
       l.slice(1).map(function (y) { return '"' + y.ad + '"'; }).join(', ') + ').']);
     return x;
   }).sort(function (p, q) { return p.ciftlik.localeCompare(q.ciftlik) || (q.yil * 12 + q.ay) - (p.yil * 12 + p.ay); });
-  var sonuc = { ok: true, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
+  var sonuc = { ok: true, surum: RS_SURUM_, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(RS_SONUC_, sonuc);
   return sonuc;
@@ -323,7 +331,18 @@ function rsHafif_(x) {
   return {
     ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
     aylar: (x.aylar || []).map(function (a) {
-      var o = { ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, fiyatListesi: a.fiyatListesi, hayvan: 0, gunlukKg: 0, gunlukTl: 0,
+      if (a.tur === 'tuketim') {
+        var t = { tur: 'tuketim', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, uyariSayisi: (a.uyarilar || []).length };
+        (a.bloklar || []).forEach(function (b) {
+          var kg = 0, hy = 0;
+          b.gruplar.forEach(function (g) { hy += g.hayvan || 0; g.kalemler.forEach(function (k) { kg += k.aylikKg || 0; }); });
+          t[b.tur + 'Kg'] = (t[b.tur + 'Kg'] || 0) + kg;
+          if (b.tur === 'rasyon' || !t.hayvan) t.hayvan = hy;
+          t.gun = b.gun || t.gun;
+        });
+        return t;
+      }
+      var o = { tur: 'rasyon', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, fiyatListesi: a.fiyatListesi, hayvan: 0, gunlukKg: 0, gunlukTl: 0,
         grupSayisi: (a.gruplar || []).length, uyariSayisi: (a.uyarilar || []).length, fiyatlar: {} };
       (a.gruplar || []).forEach(function (g) {
         o.hayvan += g.hayvan || 0; o.gunlukKg += g.gunlukKg || 0; o.gunlukTl += g.gunlukTl || 0;
@@ -375,9 +394,10 @@ function rsArka_() {
 }
 
 /** Seçilen çiftlik / ayın grup ve hammadde ayrıntısı (hazır sonuçtan). */
-function rsAyDetay_(ciftlik, yil, ay) {
+function rsAyDetay_(ciftlik, yil, ay, tur) {
   var h = kmJsonOku_(RS_SONUC_, null) || rsListe_(false);
-  var a = (h.aylar || []).filter(function (x) { return x.ciftlik === ciftlik && +x.yil === +yil && +x.ay === +ay; })[0];
+  tur = tur || 'rasyon';
+  var a = (h.aylar || []).filter(function (x) { return x.ciftlik === ciftlik && +x.yil === +yil && +x.ay === +ay && (x.tur || 'rasyon') === tur; })[0];
   return a ? { ok: true, ay: a } : { ok: false, hata: 'Bu ay için rasyon bulunamadı; listeyi yenileyin.' };
 }
 
@@ -492,4 +512,88 @@ function rsYerleske_(d, bir) {
     satir = Math.max(satir, r + 1); sutun = Math.max(sutun, c + 1);
   }
   return { kutular: kutular, notlar: notlar, silaj: silaj, satir: satir, sutun: sutun };
+}
+
+// ---- Yem tüketimi dosyaları ("ŞEKER SÜT EYLÜL AYI YEM TÜKETİMİ", "PAN-GEV EKİM AYI YEM TÜKETİMİ" …) ----
+// Maliyet hesabının miktar kaynağı. "RASYON TÜKETİM" sayfasında iki tablo vardır: "Çiftlik Tüketim (rasyona göre)" ve
+// "SİSTEM Tüketim (rasyona ilaveten fireler ve sayım farkları dahil)". Her grup: GRUP | HAYVAN SAYISI | 1 günlük | N günlük;
+// altında hammadde, baş başı kg, günlük kg, aylık kg ve TOPLAM satırı.
+// KVKK: yalnızca adında "tüketim" geçen sayfalar okunur; "GRUPLAR VE KÜPELER" ve küpe listesi içeren yardımcı sayfalar okunmaz.
+
+function ytDosyasi_(ad, tur) {
+  return /yem\s*t[üu]ket[iı]m/.test(kmKucuk_(ad)) && /google-apps\.spreadsheet|spreadsheetml|ms-excel/.test(String(tur || 'google-apps.spreadsheet'));
+}
+
+function ytOzetle_(f) {
+  var dn = kaynakDonustur_(f);
+  if (!dn) return { hata: 'tablo değil' };
+  if (dn.hata) return { hata: dn.hata };
+  var ss = SpreadsheetApp.openById(dn.id), bloklar = [], uyarilar = [], okunan = [];
+  ss.getSheets().forEach(function (sh) {
+    var ad = kmKucuk_(sh.getName());
+    if (!/t[üu]ketim/.test(ad) || /k[üu]pe/.test(ad)) return;
+    var r = sh.getLastRow(), c = sh.getLastColumn();
+    if (!r || !c) return;
+    okunan.push(sh.getName());
+    ytBloklar_(sh.getRange(1, 1, r, c).getDisplayValues(), uyarilar).forEach(function (b) { b.sayfa = sh.getName(); bloklar.push(b); });
+  });
+  if (!bloklar.length) uyarilar.push('Dosyada "RASYON TÜKETİM" tablosu bulunamadı.');
+  return { bloklar: bloklar, uyarilar: uyarilar.filter(function (x, i, l) { return l.indexOf(x) === i; }).slice(0, 60), sayfalar: okunan };
+}
+
+function ytBloklar_(d, uyarilar) {
+  function hucre(r, c) { return r >= 0 && r < d.length && c >= 0 ? String((d[r] || [])[c] || '').trim() : ''; }
+  function harf(c) { var s = ''; c++; while (c > 0) { var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; }
+  var l = [];
+  for (var r = 0; r < d.length; r++) {
+    var kol = [];
+    for (var c = 0; c < (d[r] || []).length; c++) if (kmKucuk_(hucre(r, c)) === 'grup') kol.push(c);
+    if (!kol.length) continue;
+    var tur = 'rasyon';
+    for (var u = r - 1; u >= Math.max(0, r - 4); u--) {
+      var t = kmKucuk_((d[u] || []).join(' '));
+      if (/sistem/.test(t)) { tur = 'sistem'; break; }
+      if (/rasyona g/.test(t)) break;
+    }
+    var etiket = tur === 'sistem' ? 'Sistem tüketimi' : 'Rasyona göre tüketim';
+    var b = { tur: tur, gun: 0, gruplar: [] };
+    kol.forEach(function (c) {
+      var ad = hucre(r + 1, c), hayvan = seSayi_(hucre(r + 1, c + 1)), gm = kmKucuk_(hucre(r + 1, c + 3)).match(/(\d+)\s*g[üu]n/);
+      if (gm && !b.gun) b.gun = +gm[1];
+      var g = { ad: kmMaske_(ad || ('Adsız grup (' + harf(c) + ' sütunu)')), hayvan: hayvan, kalemler: [], toplamKg: 0 };
+      for (var i = r + 2; i < Math.min(d.length, r + 70); i++) {
+        var h = hucre(i, c), hk = kmKucuk_(h);
+        if (hk === 'toplam') { g.toplamKg = seSayi_(hucre(i, c + 3)); break; }
+        if (hk === 'grup') break;
+        if (!h) continue;
+        var bas = seSayi_(hucre(i, c + 1)), gunluk = seSayi_(hucre(i, c + 2)), aylik = seSayi_(hucre(i, c + 3));
+        if (!(aylik > 0) && !(gunluk > 0)) continue;
+        g.kalemler.push({ ad: kmMaske_(h), anahtar: rsAnahtar_(h), basKg: bas, gunlukKg: gunluk, aylikKg: aylik });
+        if (hayvan > 0 && bas > 0 && gunluk > 0 && Math.abs(bas * hayvan - gunluk) / gunluk > 0.02)
+          uyarilar.push(etiket + ' · ' + g.ad + ' · ' + h + ': baş başı ' + bas + ' kg × ' + hayvan + ' baş = ' + Math.round(bas * hayvan * 100) / 100 +
+            ' kg olmalı; dosyada günlük ' + gunluk + ' kg yazıyor (formül ya da giriş hatası olabilir).');
+      }
+      if (!g.kalemler.length && !hayvan) return;
+      if (!ad && g.kalemler.length) uyarilar.push(etiket + ': ' + harf(c) + ' sütunundaki grubun adı yazılmamış (' + hayvan + ' baş).');
+      b.gruplar.push(g);
+    });
+    // Aylık sütunun kaç günle hesaplandığı: satırlardaki aylık / günlük oranının en sık değeri.
+    var sayac = {}, satirlar = [];
+    b.gruplar.forEach(function (g) { g.kalemler.forEach(function (k) {
+      if (k.gunlukKg > 0 && k.aylikKg > 0) { var o = Math.round(k.aylikKg / k.gunlukKg); sayac[o] = (sayac[o] || 0) + 1; satirlar.push([g, k, o]); }
+    }); });
+    var hesapGun = 0;
+    Object.keys(sayac).forEach(function (o) { if (!hesapGun || sayac[o] > sayac[hesapGun]) hesapGun = +o; });
+    b.hesapGun = hesapGun;
+    if (hesapGun && b.gun && hesapGun !== b.gun)
+      uyarilar.push(etiket + ': başlıkta ' + b.gun + ' günlük yazıyor, aylık miktarlar günlük × ' + hesapGun + ' gün ile hesaplanmış. ' +
+        'Maliyette dosyadaki aylık miktar esas alındı.');
+    satirlar.forEach(function (x) {
+      if (hesapGun && Math.abs(x[1].gunlukKg * hesapGun - x[1].aylikKg) / x[1].aylikKg > 0.02)
+        uyarilar.push(etiket + ' · ' + x[0].ad + ' · ' + x[1].ad + ': günlük ' + x[1].gunlukKg + ' kg, aylık ' + x[1].aylikKg +
+          ' kg (diğer satırlar gibi ' + hesapGun + ' gün olsaydı ' + Math.round(x[1].gunlukKg * hesapGun) + ' kg).');
+    });
+    if (b.gruplar.length) l.push(b);
+  }
+  return l;
 }

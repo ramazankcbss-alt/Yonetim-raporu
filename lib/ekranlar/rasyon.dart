@@ -26,6 +26,13 @@ class _RasyonEkranState extends State<RasyonEkran> {
   int? _yil;
   int _vardiya = 0;
 
+  /// Görünüm: 'maliyet' (yem tüketimi dosyaları + muhasebe fiyatı) ya da 'beslenme' (aylık rasyon dosyaları).
+  String _gorunum = 'maliyet';
+  String? _tCiftlik;
+  int? _tYil;
+  final Map<String, int> _tSecili = {};
+  final Map<String, Future<YtAy>> _tDetaylar = {};
+
   final Map<String, Future<RsAy>> _detaylar = {};
 
   /// Kullanıcı kararı: otomatik yoklama yok. Sonuç her sabah hazırlanır; gün içinde ↻ ile güncellenir.
@@ -45,8 +52,15 @@ class _RasyonEkranState extends State<RasyonEkran> {
     }
   }
 
+  Future<YtAy> _tDetay(RsOzet o) => _tDetaylar.putIfAbsent('${o.ciftlik}|${o.yil}|${o.ay}', () async {
+        final j = await VeriDeposu.ben.rasyonAy(o.ciftlik, o.yil, o.ay, tur: 'tuketim');
+        if (j['ay'] is! Map<String, dynamic>) throw '${j['hata'] ?? 'Ay ayrıntısı alınamadı.'}';
+        return YtAy.json(j['ay'] as Map<String, dynamic>);
+      });
+
   void _yenile({String mod = 'tara'}) => setState(() {
         _detaylar.clear();
+        _tDetaylar.clear();
         _f = _yukle(mod: mod);
       });
 
@@ -89,74 +103,35 @@ class _RasyonEkranState extends State<RasyonEkran> {
               ]),
             ));
           }
-          if (r.aylar.isEmpty) {
+          if (r.aylar.isEmpty && r.tuketimler.isEmpty) {
             return ListView(padding: const EdgeInsets.all(16), children: [
-              const BilgiKutusu(yazi: 'Drive\'da adında "rasyon" geçen bir rasyon dosyası bulunamadı.'),
+              const BilgiKutusu(yazi: 'Drive\'da rasyon ya da yem tüketimi dosyası bulunamadı.'),
               for (final h in r.hatalar) Padding(padding: const EdgeInsets.only(top: 8), child: BilgiKutusu(yazi: h, uyari: true)),
             ]);
           }
-          final cl = r.ciftlikler;
-          final c = cl.contains(_ciftlik) ? _ciftlik! : cl.first;
-          final yillar = rasyonYillari(r.ciftlik(c), VeriDeposu.ben.veri?.ciftlikRaporTam);
-          final yil = yillar.firstWhere((y) => y.yil == _yil, orElse: () => yillar.first);
-          final aylar = yil.aylar;
-          final i = (_secili['$c|${yil.yil}'] ?? 0).clamp(0, aylar.length - 1);
-          final o = aylar[i];
           return RefreshIndicator(
             onRefresh: () async => _yenile(),
             child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 28), children: [
-              const BilgiKutusu(
-                  yazi: 'Kaynak: çiftliklerin aylık rasyon dosyaları (Drive › RASYON). Grup sayfalarındaki rasyon blokları okunur; '
-                      'vardiya yükleme listeleri, yemci çıktıları ve tüketim sayfaları aynı rasyonun kopyası olduğu için ayrıca sayılmaz. '
-                      'Rasyon dosyası ayın planlanan rasyonudur: aylık değerler "günlük × ayın gün sayısı" tahminidir. '
-                      'Rasyon dosyalarındaki birim fiyatlar kullanılmaz (yanlış girilmiş); dosyadan yalnızca kg miktarları alınır. '
-                      'Maliyet, muhasebe yem tüketim kaydının o çiftlik ve ayki ortalama birim fiyatıyla hesaplanır. Kaynak dosyalara yazılmaz.'),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'maliyet', icon: Icon(Icons.payments_outlined), label: Text('Tüketim ve maliyet')),
+                  ButtonSegment(value: 'beslenme', icon: Icon(Icons.health_and_safety_outlined), label: Text('Beslenme ve rasyon')),
+                ],
+                selected: {_gorunum},
+                onSelectionChanged: (x) => setState(() => _gorunum = x.first),
+              ),
+              const SizedBox(height: 10),
               if (r.hazirlaniyor)
                 const Padding(
-                    padding: EdgeInsets.only(top: 8),
+                    padding: EdgeInsets.only(bottom: 8),
                     child: BilgiKutusu(
                         yazi: 'Yeni ve değişen dosyalar sunucuda arka planda okunuyor; gösterilen sonuç bir önceki hazırlığa ait. '
                             'Birkaç dakika sonra ↻ ile güncel sonucu alabilirsiniz.')),
               if (r.eksik > 0 && !r.hazirlaniyor)
                 Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: BilgiKutusu(uyari: true, yazi: '${r.eksik} dosya henüz okunmadı (süre sınırı). Yenile ile devam edilir.')),
-              const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                for (final x in cl) ChoiceChip(label: Text(x), selected: x == c, onSelected: (_) => setState(() => _ciftlik = x)),
-              ]),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                for (final y in yillar)
-                  ChoiceChip(
-                    avatar: const Icon(Icons.calendar_today_outlined, size: 16),
-                    label: Text('${y.yil}'),
-                    selected: y.yil == yil.yil,
-                    onSelected: (_) => setState(() => _yil = y.yil),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-              Secici<int>(
-                secenekler: [for (var k = 0; k < aylar.length; k++) k],
-                secili: i,
-                etiket: (k) => aylar[k].donem,
-                degisti: (k) => setState(() => _secili['$c|${yil.yil}'] = k),
-              ),
-              if (o.detay != null)
-                ..._ayGovde(r, o.detay!)
-              else
-                FutureBuilder<RsAy>(
-                  future: _detay(o),
-                  builder: (context, d) {
-                    if (d.connectionState != ConnectionState.done) {
-                      return const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()));
-                    }
-                    if (d.hasError) return Padding(padding: const EdgeInsets.only(top: 10), child: BilgiKutusu(yazi: '${d.error}', uyari: true));
-                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _ayGovde(r, d.data!));
-                  },
-                ),
-              ..._seyir(yil),
-              ..._yillar(yillar),
+              if (_gorunum == 'maliyet') ..._maliyetGovde(r) else ..._beslenmeGovde(r),
               if (r.zaman.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -170,68 +145,293 @@ class _RasyonEkranState extends State<RasyonEkran> {
     );
   }
 
-  List<Widget> _ay(RsAy a) {
+  /// Tüketim ve maliyet: yem tüketimi dosyalarındaki aylık miktarlar × muhasebe ortalama birim fiyatı.
+  List<Widget> _maliyetGovde(Rasyonlar r) {
+    const sira = ['Şekersüt', 'Pan-Gev', 'Aslım', 'Taşağıl'];
+    final cl = {for (final a in r.tuketimler) a.ciftlik}.toList()
+      ..sort((a, b) => (sira.contains(a) ? sira.indexOf(a) : 9) - (sira.contains(b) ? sira.indexOf(b) : 9));
+    if (cl.isEmpty) {
+      return const [BilgiKutusu(yazi: 'Drive\'da adında "yem tüketimi" geçen dosya bulunamadı ya da henüz okunmadı. ↻ ile okumayı başlatın.')];
+    }
+    final c = cl.contains(_tCiftlik) ? _tCiftlik! : cl.first;
+    final tum = r.tuketimler.where((a) => a.ciftlik == c).toList()..sort((a, b) => (b.yil * 12 + b.ay).compareTo(a.yil * 12 + a.ay));
+    final yillar = {for (final a in tum) a.yil}.toList()..sort((a, b) => b - a);
+    final yil = yillar.contains(_tYil) ? _tYil! : yillar.first;
+    final aylar = tum.where((a) => a.yil == yil).toList();
+    final i = (_tSecili['$c|$yil'] ?? 0).clamp(0, aylar.length - 1);
+    final o = aylar[i];
     final muh = VeriDeposu.ben.veri?.ciftlikRaporTam;
-    final m = rasyonMaliyeti(a, muh);
-    final hm = a.hammaddeler.entries.toList()
-      ..sort((x, y) => (y.value.$2 * (m.fiyatlar[y.key]?.fiyat ?? 0)).compareTo(x.value.$2 * (m.fiyatlar[x.key]?.fiyat ?? 0)));
-    final g0 = muhasebeAyi(muh, a.ciftlik, a.yil, a.ay);
     return [
+      const BilgiKutusu(
+          yazi: 'Kaynak: çiftliklerin aylık yem tüketimi dosyaları ("RASYON TÜKETİM" sayfası). Miktarlar dosyadan, birim fiyatlar muhasebe yem '
+              'tüketim kaydının o çiftlik ve ayki ortalamasından alınır (kayıt yoksa en yakın önceki ay). Maliyete esas tablo, fire ve sayım '
+              'farkları dahil "sistem tüketimi"dir; rasyona göre tüketim ayrıca gösterilir. Küpe listeleri okunmaz (KVKK).'),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final x in cl) ChoiceChip(label: Text(x), selected: x == c, onSelected: (_) => setState(() => _tCiftlik = x)),
+      ]),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final y in yillar)
+          ChoiceChip(
+            avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+            label: Text('$y'),
+            selected: y == yil,
+            onSelected: (_) => setState(() => _tYil = y),
+          ),
+      ]),
+      const SizedBox(height: 10),
+      Secici<int>(
+        secenekler: [for (var k = 0; k < aylar.length; k++) k],
+        secili: i,
+        etiket: (k) => aylar[k].donem,
+        degisti: (k) => setState(() => _tSecili['$c|$yil'] = k),
+      ),
+      FutureBuilder<YtAy>(
+        future: _tDetay(o),
+        builder: (context, d) {
+          if (d.connectionState != ConnectionState.done) {
+            return const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()));
+          }
+          if (d.hasError) return Padding(padding: const EdgeInsets.only(top: 10), child: BilgiKutusu(yazi: '${d.error}', uyari: true));
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _tuketimAy(d.data!, muh));
+        },
+      ),
+      ..._tuketimSeyir(aylar, muh),
+    ];
+  }
+
+  List<Widget> _tuketimAy(YtAy a, CiftlikRaporTam? muh) {
+    final m = yemTuketimMaliyeti(a, muh);
+    final esas = a.esas, ras = a.rasyon, sis = a.sistem;
+    if (esas == null) return [const BilgiKutusu(uyari: true, yazi: 'Dosyada tüketim tablosu okunamadı.'), ..._tuketimKalite(a)];
+    final g0 = muhasebeAyi(muh, a.ciftlik, a.yil, a.ay);
+    final tl0 = m.blokTl(esas), hayvan = (ras ?? esas).hayvan;
+    final anahtarlar = {...?ras?.hammaddeler.keys, ...?sis?.hammaddeler.keys, ...m.muhasebe.keys}.toList()
+      ..sort((x, y) => ((esas.hammaddeler[y]?.$2 ?? 0) * (m.fiyat(y)?.fiyat ?? 0)).compareTo((esas.hammaddeler[x]?.$2 ?? 0) * (m.fiyat(x)?.fiyat ?? 0)));
+    String ad(String k) => esas.hammaddeler[k]?.$1 ?? ras?.hammaddeler[k]?.$1 ?? k;
+    return [
+      const SizedBox(height: 10),
       GostergeIzgarasi(kartlar: [
-        GostergeKarti(ikon: Icons.payments_outlined, renk: Renk.amber, baslik: 'Günlük yem maliyeti (rasyon)',
-            deger: muh == null ? '—' : tl(m.gunlukTl), alt: muh == null ? 'muhasebe verisi yüklenmedi' : 'muhasebe fiyatıyla · aylık ${tl(m.aylikTl)}'),
-        GostergeKarti(ikon: Icons.pets_outlined, baslik: 'Rasyondaki hayvan', deger: '${sayi(a.hayvan)} baş', alt: '${a.gruplar.length} grup'),
-        GostergeKarti(ikon: Icons.calculate_outlined, renk: Renk.mavi, baslik: 'Baş başı günlük', deger: muh == null ? '—' : tl(m.basGunlukTl),
-            alt: 'rasyon planı, muhasebe fiyatıyla'),
-        GostergeKarti(ikon: Icons.scale_outlined, renk: Renk.yesil, baslik: 'Günlük yem (plan)', deger: '${sayi(a.gunlukKg / 1000, ondalik: 1)} ton',
-            alt: 'aylık ${sayi(a.aylikKg / 1000, ondalik: 0)} ton'),
+        GostergeKarti(ikon: Icons.payments_outlined, renk: Renk.amber, baslik: 'Aylık yem maliyeti',
+            deger: muh == null ? '—' : tl(tl0), alt: muh == null ? 'muhasebe verisi yüklenmedi' : '${sis != null ? 'sistem tüketimi' : 'rasyona göre'} × muhasebe fiyatı'),
+        GostergeKarti(ikon: Icons.scale_outlined, renk: Renk.yesil, baslik: 'Aylık yem', deger: '${sayi(esas.aylikKg / 1000, ondalik: 1)} ton',
+            alt: ras != null && sis != null ? 'rasyona göre ${sayi(ras.aylikKg / 1000, ondalik: 1)} ton' : ''),
+        GostergeKarti(ikon: Icons.pets_outlined, baslik: 'Hayvan (ay ortalaması)', deger: '${sayi(hayvan)} baş', alt: '${esas.gruplar.length} grup'),
+        GostergeKarti(ikon: Icons.calculate_outlined, renk: Renk.mavi, baslik: 'Baş başı günlük',
+            deger: muh == null || hayvan == 0 ? '—' : tl(tl0 / hayvan / a.gunSayisi), alt: '${a.gunSayisi} gün'),
         if (g0 != null)
-          GostergeKarti(ikon: Icons.receipt_long_outlined, renk: Renk.kirmizi, baslik: 'Gerçekleşen (muhasebe)', deger: tl(g0.tl),
-              alt: '${sayi(g0.kg / 1000, ondalik: 0)} ton · plandan ${fark(g0.kg / 1000 - a.aylikKg / 1000)} ton'),
+          GostergeKarti(ikon: Icons.receipt_long_outlined, renk: Renk.kirmizi, baslik: 'Muhasebe kaydı', deger: tl(g0.tl),
+              alt: '${sayi(g0.kg / 1000, ondalik: 1)} ton · dosyadan ${fark(g0.kg / 1000 - esas.aylikKg / 1000)} ton'),
       ]),
       if (m.fiyatsiz.isNotEmpty && muh != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: BilgiKutusu(uyari: true, yazi: 'Muhasebede fiyatı bulunamadığı için maliyete katılmayanlar: ${m.fiyatsiz.join(', ')}.'),
         ),
-      const BolumBasligi('Grup rasyonları', ikon: Icons.groups_outlined, aciklama: 'Satıra dokunarak rasyonun kalemlerini açın'),
+      const BolumBasligi('Gruplara göre', ikon: Icons.groups_outlined, aciklama: 'Satıra dokunarak hammaddeleri açın'),
+      for (final g in esas.gruplar)
+        () {
+          final gr = ras?.gruplar.where((x) => rsGrupAnahtari(x.ad) == rsGrupAnahtari(g.ad)).firstOrNull;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              onTap: () => _ytGrupAc(g, gr, m),
+              title: Text(g.ad, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${sayi(g.hayvan)} baş · ${sayi(g.aylikKg / 1000, ondalik: 1)} ton'
+                  '${gr != null && (gr.aylikKg - g.aylikKg).abs() > 1 ? ' (rasyona göre ${sayi(gr.aylikKg / 1000, ondalik: 1)} ton)' : ''}'
+                  '${m.basGunlukTl(g) != null && muh != null ? ' · baş/gün ${tl(m.basGunlukTl(g))}' : ''}'),
+              trailing: Text(muh == null ? '' : tl(m.grupTl(g)), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          );
+        }(),
+      const BolumBasligi('Hammaddelere göre', ikon: Icons.inventory_2_outlined,
+          aciklama: 'Rasyona göre ve sistem (fire + sayım farkı dahil) tüketimi, muhasebe kaydıyla birlikte'),
+      VeriTablosu(
+        basliklar: const ['Hammadde', 'Rasyona göre kg', 'Sistem kg', 'Muhasebe kg', 'Birim TL', 'Tutar', 'Fiyat kaynağı'],
+        ilkSutunGenislik: 150,
+        vurguluSonSatir: true,
+        satirlar: [
+          for (final k in anahtarlar)
+            [ad(k), ras?.hammaddeler[k] == null ? '—' : sayi(ras!.hammaddeler[k]!.$2), sis?.hammaddeler[k] == null ? '—' : sayi(sis!.hammaddeler[k]!.$2),
+              m.muhasebe[k] == null ? '—' : sayi(m.muhasebe[k]!.$1), m.fiyat(k) == null ? '—' : sayi(m.fiyat(k)!.fiyat, ondalik: 2),
+              m.fiyat(k) == null || esas.hammaddeler[k] == null ? '—' : tl(esas.hammaddeler[k]!.$2 * m.fiyat(k)!.fiyat), m.fiyat(k)?.kaynak ?? 'muhasebede yok'],
+          ['Toplam', ras == null ? '—' : sayi(ras.aylikKg), sis == null ? '—' : sayi(sis.aylikKg),
+            m.muhasebe.isEmpty ? '—' : sayi(m.muhasebe.values.fold(0.0, (t, x) => t + x.$1)), '', tl(tl0), ''],
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Tutar: maliyete esas tablodaki aylık kg × muhasebe birim fiyatı. Muhasebe kg: o ay muhasebeye işlenen yem tüketimi; '
+            'dosyadaki sistem tüketimiyle farkı incelenmelidir.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+      ..._tuketimKalite(a),
+    ];
+  }
+
+  void _ytGrupAc(YtGrup g, YtGrup? ras, YtMaliyet m) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        builder: (c, k) => ListView(controller: k, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          Text(g.ad, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          Text('${sayi(g.hayvan)} baş · ${sayi(g.aylikKg)} kg / ay · ${tl(m.grupTl(g))}', style: const TextStyle(color: Renk.soluk)),
+          const SizedBox(height: 10),
+          VeriTablosu(
+            basliklar: const ['Hammadde', 'Baş/gün kg', 'Günlük kg', 'Aylık kg', 'Rasyona göre kg', 'Birim TL', 'Tutar'],
+            ilkSutunGenislik: 140,
+            vurguluSonSatir: true,
+            satirlar: [
+              for (final x in g.kalemler)
+                [x.ad, sayi(x.basKg, ondalik: x.basKg < 1 ? 3 : 2), sayi(x.gunlukKg), sayi(x.aylikKg),
+                  () {
+                    final r = ras?.kalemler.where((y) => y.anahtar == x.anahtar).firstOrNull;
+                    return r == null ? '—' : sayi(r.aylikKg);
+                  }(),
+                  m.fiyat(x.anahtar) == null ? '—' : sayi(m.fiyat(x.anahtar)!.fiyat, ondalik: 2), tl(m.kalemTl(x))],
+              ['Toplam', '', '', sayi(g.aylikKg), ras == null ? '—' : sayi(ras.aylikKg), '', tl(m.grupTl(g))],
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+
+  List<Widget> _tuketimSeyir(List<RsOzet> aylar, CiftlikRaporTam? muh) {
+    if (aylar.length < 2) return const [];
+    return [
+      BolumBasligi('${aylar.first.yil} yılı — aylara göre', ikon: Icons.timeline_outlined,
+          aciklama: 'Yem tüketimi dosyasındaki miktarlar ve muhasebe kaydı'),
+      VeriTablosu(
+        basliklar: const ['Ay', 'Hayvan', 'Rasyona göre ton', 'Sistem ton', 'Muhasebe ton', 'Muhasebe TL'],
+        ilkSutunGenislik: 110,
+        satirlar: [
+          for (final a in aylar)
+            () {
+              final g = muhasebeAyi(muh, a.ciftlik, a.yil, a.ay);
+              return [a.donem, sayi(a.hayvan), a.rasyonKg > 0 ? sayi(a.rasyonKg / 1000, ondalik: 1) : '—',
+                a.sistemKg > 0 ? sayi(a.sistemKg / 1000, ondalik: 1) : '—', g == null ? '—' : sayi(g.kg / 1000, ondalik: 1), g == null ? '—' : tl(g.tl)];
+            }(),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _tuketimKalite(YtAy a) => [
+        if (a.uyarilar.isNotEmpty) ...[
+          const BolumBasligi('Veri kalitesi', ikon: Icons.rule_outlined, renk: Renk.amber,
+              aciklama: 'Yem tüketimi dosyasında kontrol edilmesi gereken noktalar (dosyalar uygulamadan değiştirilmez)'),
+          for (final u in a.uyarilar) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: u, uyari: true)),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Dosya: ${a.ad}', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+        ),
+      ];
+
+  /// Beslenme ve rasyon: aylık rasyon dosyaları (grup rasyonları, kuru madde, protein, öğün, ahır dağıtımı, vardiya). Maliyet içermez.
+  List<Widget> _beslenmeGovde(Rasyonlar r) {
+    if (r.aylar.isEmpty) return const [BilgiKutusu(yazi: 'Drive\'da adında "rasyon" geçen aylık rasyon dosyası bulunamadı.')];
+    final cl = r.ciftlikler;
+    final c = cl.contains(_ciftlik) ? _ciftlik! : cl.first;
+    final yillar = rasyonYillari(r.ciftlik(c), VeriDeposu.ben.veri?.ciftlikRaporTam);
+    final yil = yillar.firstWhere((y) => y.yil == _yil, orElse: () => yillar.first);
+    final aylar = yil.aylar;
+    final i = (_secili['$c|${yil.yil}'] ?? 0).clamp(0, aylar.length - 1);
+    final o = aylar[i];
+    return [
+      const BilgiKutusu(
+          yazi: 'Kaynak: çiftliklerin aylık rasyon dosyaları (Drive › RASYON). Hayvanların beslenmesi ve sağlığı için grup rasyonları, '
+              'kuru madde, ham protein, öğün sayısı, ahırlara dağıtım ve vardiya yükleme listeleri gösterilir. '
+              'Rasyon dosyasındaki fiyatlar kullanılmaz; maliyet "Tüketim ve maliyet" bölümünde yem tüketimi dosyalarından hesaplanır.'),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final x in cl) ChoiceChip(label: Text(x), selected: x == c, onSelected: (_) => setState(() => _ciftlik = x)),
+      ]),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final y in yillar)
+          ChoiceChip(
+            avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+            label: Text('${y.yil}'),
+            selected: y.yil == yil.yil,
+            onSelected: (_) => setState(() => _yil = y.yil),
+          ),
+      ]),
+      const SizedBox(height: 10),
+      Secici<int>(
+        secenekler: [for (var k = 0; k < aylar.length; k++) k],
+        secili: i,
+        etiket: (k) => aylar[k].donem,
+        degisti: (k) => setState(() => _secili['$c|${yil.yil}'] = k),
+      ),
+      if (o.detay != null)
+        ..._ayGovde(r, o.detay!)
+      else
+        FutureBuilder<RsAy>(
+          future: _detay(o),
+          builder: (context, d) {
+            if (d.connectionState != ConnectionState.done) {
+              return const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()));
+            }
+            if (d.hasError) return Padding(padding: const EdgeInsets.only(top: 10), child: BilgiKutusu(yazi: '${d.error}', uyari: true));
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _ayGovde(r, d.data!));
+          },
+        ),
+    ];
+  }
+
+  List<Widget> _ay(RsAy a) {
+    final hm = a.hammaddeler.entries.toList()..sort((x, y) => y.value.$2.compareTo(x.value.$2));
+    final kmGrup = a.gruplar.where((g) => g.km > 0 && g.hayvan > 0).toList();
+    final kmOrt = kmGrup.isEmpty ? null : kmGrup.fold(0.0, (t, g) => t + g.km * g.hayvan) / kmGrup.fold(0.0, (t, g) => t + g.hayvan);
+    return [
+      GostergeIzgarasi(kartlar: [
+        GostergeKarti(ikon: Icons.pets_outlined, baslik: 'Rasyondaki hayvan', deger: '${sayi(a.hayvan)} baş', alt: '${a.gruplar.length} grup'),
+        GostergeKarti(ikon: Icons.scale_outlined, renk: Renk.yesil, baslik: 'Günlük yem (plan)', deger: '${sayi(a.gunlukKg / 1000, ondalik: 1)} ton',
+            alt: 'aylık ${sayi(a.aylikKg / 1000, ondalik: 0)} ton'),
+        GostergeKarti(ikon: Icons.calculate_outlined, renk: Renk.mavi, baslik: 'Baş başı günlük yem',
+            deger: a.hayvan == 0 ? '—' : '${sayi(a.gunlukKg / a.hayvan, ondalik: 1)} kg', alt: 'yaş ağırlık, bütün gruplar'),
+        if (kmOrt != null)
+          GostergeKarti(ikon: Icons.grain_outlined, renk: Renk.amber, baslik: 'Kuru madde (ort.)', deger: '${sayi(kmOrt, ondalik: 1)} kg',
+              alt: 'baş başı / gün, hayvan sayısıyla ağırlıklı'),
+      ]),
+      const BolumBasligi('Grup rasyonları', ikon: Icons.groups_outlined, aciklama: 'Satıra dokunarak rasyonun kalemlerini ve ahır dağıtımını açın'),
       for (final g in a.gruplar)
         Card(
           margin: const EdgeInsets.only(bottom: 8),
           child: ListTile(
-            onTap: () => _grupAc(g, m),
+            onTap: () => _grupAc(g, rasyonMaliyeti(a, null)),
             title: Text(g.ad, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('${g.hayvan > 0 ? '${sayi(g.hayvan)} baş' : 'bu ay hayvan yok'} · ${g.ogun > 0 ? '${sayi(g.ogun)} öğün · ' : ''}'
-                'baş başı ${sayi(g.basKg, ondalik: 1)} kg / ${tl(m.grupBasTl(g))}'
-                '${g.km > 0 ? ' · KM ${sayi(g.km, ondalik: 1)} kg' : ''}'),
+            subtitle: Text([
+              g.hayvan > 0 ? '${sayi(g.hayvan)} baş' : 'bu ay hayvan yok',
+              if (g.ogun > 0) '${sayi(g.ogun)} öğün',
+              'baş başı ${sayi(g.basKg, ondalik: 1)} kg',
+              if (g.km > 0) 'KM ${sayi(g.km, ondalik: 1)} kg',
+              if (g.hpOrani > 0) 'HP %${sayi(g.hpOrani, ondalik: 1)}',
+            ].join(' · ')),
             trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(tl(m.grupGunlukTl(g)), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('${sayi(g.gunlukKg)} kg', style: const TextStyle(fontWeight: FontWeight.w700)),
               const Text('günlük', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
             ]),
           ),
         ),
-      const BolumBasligi('Hammadde ihtiyacı', ikon: Icons.inventory_2_outlined,
-          aciklama: 'Bütün grupların toplamı; birim fiyat muhasebe ortalama fiyatıdır'),
+      const BolumBasligi('Hammadde ihtiyacı', ikon: Icons.inventory_2_outlined, aciklama: 'Bütün grupların toplamı (rasyon planı)'),
       VeriTablosu(
-        basliklar: const ['Hammadde', 'Günlük kg', 'Aylık ton', 'Birim TL', 'Aylık TL'],
-        ilkSutunGenislik: 140,
+        basliklar: const ['Hammadde', 'Günlük kg', 'Aylık ton', 'Pay'],
+        ilkSutunGenislik: 150,
         vurguluSonSatir: true,
         satirlar: [
           for (final e in hm)
-            () {
-              final f = m.fiyatlar[e.key];
-              return [e.value.$1, sayi(e.value.$2), sayi(e.value.$2 * a.gunSayisi / 1000, ondalik: 1), f == null ? '—' : sayi(f.fiyat, ondalik: 2),
-                f == null ? '—' : tl(e.value.$2 * f.fiyat * a.gunSayisi)];
-            }(),
-          ['Toplam', sayi(a.gunlukKg), sayi(a.aylikKg / 1000, ondalik: 1), '', tl(m.aylikTl)],
+            [e.value.$1, sayi(e.value.$2), sayi(e.value.$2 * a.gunSayisi / 1000, ondalik: 1),
+              a.gunlukKg > 0 ? '%${sayi(e.value.$2 / a.gunlukKg * 100, ondalik: 1)}' : '—'],
+          ['Toplam', sayi(a.gunlukKg), sayi(a.aylikKg / 1000, ondalik: 1), ''],
         ],
       ),
-      if (m.fiyatlar.values.any((f) => f.kaynak.contains('(son kayıt)') || f.kaynak.contains(',')))
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
-          child: Text('Bu ay muhasebe kaydı olmayan hammaddelerde en yakın önceki ayın ya da diğer çiftliklerin ortalama fiyatı kullanıldı; '
-              'kaynağı grup ayrıntısında görünür.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
-        ),
     ];
   }
 
@@ -250,14 +450,14 @@ class _RasyonEkranState extends State<RasyonEkran> {
               style: const TextStyle(color: Renk.soluk)),
           const SizedBox(height: 10),
           VeriTablosu(
-            basliklar: const ['Hammadde', 'Baş/gün kg', 'Birim TL', 'Baş/gün TL', 'Grup günlük kg', 'Fiyat kaynağı'],
-            ilkSutunGenislik: 140,
+            basliklar: const ['Hammadde', 'Baş/gün kg', 'Pay', 'Grup günlük kg'],
+            ilkSutunGenislik: 150,
             vurguluSonSatir: true,
             satirlar: [
               for (final x in g.kalemler)
-                [x.ad, sayi(x.miktar, ondalik: x.miktar < 1 ? 3 : 1), m.fiyat(x) == null ? '—' : sayi(m.fiyat(x)!.fiyat, ondalik: 2),
-                  tl(m.kalemBasTl(x)), sayi(x.gunlukKg), m.fiyat(x)?.kaynak ?? 'muhasebede yok'],
-              ['Toplam', sayi(g.basKg, ondalik: 2), '', tl(m.grupBasTl(g)), sayi(g.gunlukKg), ''],
+                [x.ad, sayi(x.miktar, ondalik: x.miktar < 1 ? 3 : 1), g.basKg > 0 ? '%${sayi(x.miktar / g.basKg * 100, ondalik: 1)}' : '—',
+                  sayi(x.gunlukKg)],
+              ['Toplam', sayi(g.basKg, ondalik: 2), '', sayi(g.gunlukKg)],
             ],
           ),
           if (g.km > 0 || g.hpOrani > 0)
@@ -300,7 +500,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   List<Widget> _yerleske(RsAy a) {
     final y = a.yerleske;
     if (y == null || y.kutular.isEmpty) return const [];
-    final m = rasyonMaliyeti(a, VeriDeposu.ben.veri?.ciftlikRaporTam);
+    final m = rasyonMaliyeti(a, null);
     final yuk = rsYerleskeYuku(a, m);
     final gruplar = [for (final g in a.gruplar) if (g.ahirlar.isNotEmpty) g];
     final renk = {for (var i = 0; i < gruplar.length; i++) gruplar[i]: _grupRenkleri[i % _grupRenkleri.length]};
@@ -371,7 +571,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
       }
     }
     final hs = hm.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
-    final topKg = l.fold<double>(0, (t, y) => t + y.gunlukKg), topTl = l.fold<double>(0, (t, y) => t + y.gunlukTl);
+    final topKg = l.fold<double>(0, (t, y) => t + y.gunlukKg);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -387,17 +587,16 @@ class _RasyonEkranState extends State<RasyonEkran> {
               child: Text('Bu ayın rasyon dosyasında bu bölmeye yem dağıtımı yok.', style: TextStyle(color: Renk.soluk)),
             )
           else ...[
-            Text('${sayi(l.fold<double>(0, (t, y) => t + y.hayvan))} baş · ${sayi(topKg)} kg/gün'
-                '${topTl > 0 ? ' · ${tl(topTl)}/gün (muhasebe fiyatıyla)' : ''}',
+            Text('${sayi(l.fold<double>(0, (t, y) => t + y.hayvan))} baş · ${sayi(topKg)} kg/gün',
                 style: const TextStyle(color: Renk.soluk)),
             const SizedBox(height: 10),
             VeriTablosu(
-              basliklar: const ['Grup', 'Dosyadaki ahır', 'Hayvan', 'Yemlenen', 'Öğün', 'Günlük kg', 'Öğünde kg', 'Günlük TL'],
+              basliklar: const ['Grup', 'Dosyadaki ahır', 'Hayvan', 'Yemlenen', 'Öğün', 'Günlük kg', 'Öğünde kg', 'KM / HP'],
               ilkSutunGenislik: 130,
               satirlar: [
                 for (final y in l)
                   [y.grup.ad, y.ahir, sayi(y.hayvan), sayi(y.yemlenen), y.grup.ogun > 0 ? sayi(y.grup.ogun) : '—', sayi(y.gunlukKg),
-                    sayi(y.ogundeKg), y.gunlukTl > 0 ? tl(y.gunlukTl) : '—'],
+                    sayi(y.ogundeKg), [if (y.grup.km > 0) '${sayi(y.grup.km, ondalik: 1)} kg', if (y.grup.hpOrani > 0) '%${sayi(y.grup.hpOrani, ondalik: 1)}'].join(' / ')],
               ],
             ),
             const SizedBox(height: 12),
@@ -517,52 +716,6 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  List<Widget> _seyir(RsYil y) {
-    final muh = y.muhasebe;
-    return [
-      BolumBasligi('${y.yil} yılı — aylara göre', ikon: Icons.timeline_outlined,
-          aciklama: 'Plan: rasyon dosyasındaki kg × ay gün sayısı. Gerçekleşen: muhasebe yem tüketimi (fire ve sayım farkları dahil).'),
-      VeriTablosu(
-        basliklar: const ['Ay', 'Hayvan', 'Plan ton', 'Gerçek ton', 'Fark', 'Gerçek TL', 'Baş/gün TL'],
-        ilkSutunGenislik: 110,
-        vurguluSonSatir: true,
-        satirlar: [
-          for (final a in y.aylar)
-            () {
-              final g = muhasebeAyi(muh, a.ciftlik, a.yil, a.ay);
-              final plan = a.gunlukKg * a.gunSayisi;
-              return [a.donem, sayi(a.hayvan), sayi(plan / 1000, ondalik: 0), g == null ? '—' : sayi(g.kg / 1000, ondalik: 0),
-                g == null || g.kg == 0 ? '—' : '%${sayi((g.kg - plan) / g.kg * 100, ondalik: 0)}',
-                g == null ? '—' : tl(g.tl), g == null || a.hayvan == 0 ? '—' : tl(g.tl / (a.hayvan * a.gunSayisi))];
-            }(),
-          ['${y.yil} (${y.aySayisi} ay)', 'ort. ${sayi(y.ortHayvan)}', sayi(y.planKg / 1000, ondalik: 0), sayi(y.gercekKg / 1000, ondalik: 0), '',
-            tl(y.gercekTl), tl(y.basGunlukTl)],
-        ],
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 6),
-        child: Text('Fark: gerçekleşen tüketimin plandan fazlası (fire, sayım farkı, rasyon dışı kullanım; ör. buzağı maması). '
-            'Muhasebe kaydı henüz gelmeyen aylar "—" görünür.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
-      ),
-    ];
-  }
-
-  List<Widget> _yillar(List<RsYil> yillar) {
-    if (yillar.length < 2) return const [];
-    return [
-      const BolumBasligi('Yıllara göre', ikon: Icons.calendar_month_outlined, aciklama: 'Her yıl yalnızca kendi aylarıyla hesaplanır.'),
-      VeriTablosu(
-        basliklar: const ['Yıl', 'Ay', 'Ort. hayvan', 'Plan ton', 'Gerçek ton', 'Gerçek TL', 'Baş/gün TL'],
-        ilkSutunGenislik: 70,
-        satirlar: [
-          for (final y in yillar)
-            ['${y.yil}', '${y.aySayisi}', sayi(y.ortHayvan), sayi(y.planKg / 1000, ondalik: 0), sayi(y.gercekKg / 1000, ondalik: 0), tl(y.gercekTl),
-              tl(y.basGunlukTl)],
-        ],
-      ),
-    ];
-  }
-
   List<Widget> _karsilastirma(RsAy a) {
     _suru ??= _suruYukle();
     final mt = maliyetTakipVerisi();
@@ -574,7 +727,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
       FutureBuilder<SuruEnvanteri?>(
         future: _suru,
         builder: (context, s) {
-          final l = rasyonKarsilastir(a, mt: mt, muhasebe: muh, suru: s.data);
+          final l = rasyonKarsilastir(a, mt: mt, muhasebe: muh, suru: s.data).where((k) => k.birim != 'TL').toList();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (l.isEmpty)
               BilgiKutusu(
@@ -601,11 +754,11 @@ class _RasyonEkranState extends State<RasyonEkran> {
           child: Text('Hammadde bazında: rasyon (aylık tahmini) ve muhasebe tüketimi', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
         VeriTablosu(
-          basliklar: const ['Hammadde', 'Rasyon kg', 'Muhasebe kg', 'Muhasebe TL'],
+          basliklar: const ['Hammadde', 'Rasyon kg', 'Muhasebe kg'],
           ilkSutunGenislik: 150,
           satirlar: [
             for (final x in hammaddeMutabakati(a, muhYem))
-              [x.$1, x.$2 > 0 ? sayi(x.$2) : '—', x.$3 == null ? '—' : sayi(x.$3), x.$4 == null ? '—' : tl(x.$4)],
+              [x.$1, x.$2 > 0 ? sayi(x.$2) : '—', x.$3 == null ? '—' : sayi(x.$3)],
           ],
         ),
         const Padding(

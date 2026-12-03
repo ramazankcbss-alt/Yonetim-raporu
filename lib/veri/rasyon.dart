@@ -35,16 +35,17 @@ String _ascii(String t) => t
 String rasyonAnahtari(String ad) {
   final a = _ascii(ad);
   const es = [
-    (r'^yonca', 'yonca'), (r'^(sap balya|saman)', 'saman'), (r'4 ?lu karisim', '4lü karışım'),
+    (r'^yonca', 'yonca'), (r'misir sap', 'mısır sapı'), (r'^(sap|saman)( |$)|sap balya', 'saman'), (r'4 ?lu karisim', '4lü karışım'),
     (r'karisim silaj', 'karışım silajı'), (r'misir sila', 'mısır silajı'), (r'^arpa', 'arpa'),
-    (r'^misir$|dane misir|kirma misir', 'mısır (dane)'), (r'pancar posa', 'pancar posası'),
-    (r'^enerji', 'enerji plus'), (r'^soya', 'soya küspesi'), (r'sut ?19 ?80', 'süt yemi 19/80'),
-    (r'besi gelistirme', 'besi geliştirme yemi'), (r'buzagi baslangic|yem buzagi', 'buzağı başlangıç yemi'),
-    (r'sut premi', 'süt premiksi'), (r'besi premi', 'besi premiksi'),
-    (r'tamponlayici|soda', 'tamponlayıcı'), (r'mermer tozu|^m tozu', 'mermer tozu'), (r'by ?pass', 'by-pass yağ'),
+    (r'^misir$|dane misir|kirma misir', 'mısır (dane)'), (r'pancar (posa|kuspe)|^p ?posa', 'pancar posası'),
+    (r'enerji', 'enerji plus'), (r'^soya', 'soya küspesi'), (r'close ?up', 'close up premiksi'), (r'sut ?19', 'süt yemi 19/80'),
+    (r'b(esi)? ?gelistirme', 'besi geliştirme yemi'), (r'b(esi)? ?bitirme', 'besi bitirme yemi'),
+    (r'buzagi baslangic|^b ?baslangic|yem buzagi', 'buzağı başlangıç yemi'), (r'mama', 'buzağı maması'),
+    (r'sut (yemi )?premi', 'süt premiksi'), (r'besi premi|premi\w* besi', 'besi premiksi'),
+    (r'tamponlayici|soda', 'tamponlayıcı'), (r'mermer tozu|^m ?tozu', 'mermer tozu'), (r'(by|bay) ?pass', 'by-pass yağ'),
     (r'toksin', 'toksin bağlayıcı'), (r'tirnak', 'tırnak güçlendirici'), (r'karaciger', 'karaciğer koruyucu'),
-    (r'rumen', 'rumen düzenleyici'), (r'sedatif', 'sedatif'), (r'magnezyum', 'magnezyum klorür'), (r'melas', 'melas'),
-    (r'kepek', 'buğday kepeği'), (r'^tuz', 'tuz'), (r'biocehm|biochem', 'biochem'), (r'nutri ?lab', 'nutri lab'),
+    (r'rumen|stop ?go', 'rumen düzenleyici'), (r'sedatif', 'sedatif'), (r'magnezyum|mgcl', 'magnezyum klorür'), (r'melas', 'melas'),
+    (r'kepek', 'buğday kepeği'), (r'(^| )tuz( |$)', 'tuz'), (r'biocehm|biochem', 'biochem'), (r'nutri ?lab', 'nutri lab'), (r'^premi', 'premiks'),
   ];
   for (final (d, k) in es) {
     if (RegExp(d).hasMatch(a)) return k;
@@ -181,7 +182,10 @@ class RsAy {
 /// Liste için ay özeti (ayrıntı seçilince ayrıca yüklenir). Eski sunucu tam ayı gönderirse [detay] doludur.
 class RsOzet {
   RsOzet.json(Map<String, dynamic> j)
-      : ad = '${j['ad'] ?? ''}'.trim(),
+      : tur = '${j['tur'] ?? 'rasyon'}',
+        rasyonKg = _n(j['rasyonKg']),
+        sistemKg = _n(j['sistemKg']),
+        ad = '${j['ad'] ?? ''}'.trim(),
         ciftlik = '${j['ciftlik'] ?? ''}',
         yil = _n(j['yil']).toInt(),
         ay = _n(j['ay']).toInt(),
@@ -195,6 +199,11 @@ class RsOzet {
             for (final e in (j['fiyatlar'] as Map).entries)
               if (e.value is List && (e.value as List).length >= 2) '${e.key}': ('${(e.value as List)[0]}'.trim(), _n((e.value as List)[1])),
         };
+  /// Dosya türü: 'rasyon' (aylık rasyon dosyası: beslenme) ya da 'tuketim' (yem tüketimi dosyası: maliyet).
+  final String tur;
+
+  /// Yem tüketimi dosyası: rasyona göre ve sistem (fire + sayım farkı dahil) aylık toplam kg.
+  final double rasyonKg, sistemKg;
   final String ad, ciftlik;
   final int yil, ay, grupSayisi;
   final RsAy? detay;
@@ -215,20 +224,27 @@ class RsOzet {
 }
 
 class Rasyonlar {
-  Rasyonlar({required this.aylar, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
+  Rasyonlar({required this.aylar, this.tuketimler = const [], required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         zaman: '${j['zaman'] ?? ''}',
         hazirlaniyor: j['hazirlaniyor'] == true,
         aylar: [
           for (final x in (j['aylar'] as List? ?? const []))
             if (x is Map<String, dynamic>) RsOzet.json(x),
-        ].where((a) => a.yil >= rsIlkYil).toList(),
+        ].where((a) => a.yil >= rsIlkYil && a.tur == 'rasyon').toList(),
+        tuketimler: [
+          for (final x in (j['aylar'] as List? ?? const []))
+            if (x is Map<String, dynamic>) RsOzet.json(x),
+        ].where((a) => a.yil >= rsIlkYil && a.tur == 'tuketim').toList(),
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
         dosyaSayisi: _n(j['dosyaSayisi']).toInt(),
       );
   final List<RsOzet> aylar;
+
+  /// Yem tüketimi dosyalarının ay özetleri (maliyet kaynağı).
+  final List<RsOzet> tuketimler;
   final List<String> hatalar;
 
   /// Özetin hazırlandığı zaman (gg.aa.yyyy ss:dd).
@@ -612,3 +628,107 @@ double? rsSilajYetmeGunu(RsAy a) {
   if (ton <= 0 || kg <= 0) return null;
   return ton * 1000 / kg;
 }
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Yem tüketimi dosyaları: maliyetin miktar kaynağı. Fiyat muhasebeden (aynı ay ortalaması, yoksa en yakın önceki ay).
+
+class YtKalem {
+  YtKalem.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        anahtar = rasyonAnahtari('${j['ad'] ?? ''}'),
+        basKg = _n(j['basKg']),
+        gunlukKg = _n(j['gunlukKg']),
+        aylikKg = _n(j['aylikKg']);
+  final String ad, anahtar;
+  final double basKg, gunlukKg, aylikKg;
+}
+
+class YtGrup {
+  YtGrup.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        hayvan = _n(j['hayvan']),
+        kalemler = [for (final x in (j['kalemler'] as List? ?? const [])) if (x is Map<String, dynamic>) YtKalem.json(x)];
+  final String ad;
+  final double hayvan;
+  final List<YtKalem> kalemler;
+  double get aylikKg => kalemler.fold(0.0, (t, k) => t + k.aylikKg);
+}
+
+/// "rasyon": rasyona göre tüketim · "sistem": fire ve sayım farkları dahil (SAP'ye işlenen) tüketim.
+class YtBlok {
+  YtBlok.json(Map<String, dynamic> j)
+      : tur = '${j['tur'] ?? 'rasyon'}',
+        gun = _n(j['gun']).toInt(),
+        hesapGun = _n(j['hesapGun']).toInt(),
+        gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtGrup.json(x)];
+  final String tur;
+  final int gun, hesapGun;
+  final List<YtGrup> gruplar;
+  double get aylikKg => gruplar.fold(0.0, (t, g) => t + g.aylikKg);
+  double get hayvan => gruplar.fold(0.0, (t, g) => t + g.hayvan);
+
+  /// Hammadde anahtarı → (görünen ad, aylık kg).
+  Map<String, (String, double)> get hammaddeler {
+    final m = <String, (String, double)>{};
+    for (final g in gruplar) {
+      for (final k in g.kalemler) {
+        m[k.anahtar] = (m[k.anahtar]?.$1 ?? k.ad, (m[k.anahtar]?.$2 ?? 0) + k.aylikKg);
+      }
+    }
+    return m;
+  }
+}
+
+class YtAy {
+  YtAy.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        ciftlik = '${j['ciftlik'] ?? ''}',
+        yil = _n(j['yil']).toInt(),
+        ay = _n(j['ay']).toInt(),
+        bloklar = [for (final x in (j['bloklar'] as List? ?? const [])) if (x is Map<String, dynamic>) YtBlok.json(x)],
+        uyarilar = [for (final x in (j['uyarilar'] as List? ?? const [])) '$x'];
+  final String ad, ciftlik;
+  final int yil, ay;
+  final List<YtBlok> bloklar;
+  final List<String> uyarilar;
+
+  String get donem => '${rsAyAdlari[(ay - 1).clamp(0, 11)]} $yil';
+  int get gunSayisi => DateTime(yil, ay + 1, 0).day;
+  YtBlok? get rasyon => bloklar.where((b) => b.tur == 'rasyon').firstOrNull;
+  YtBlok? get sistem => bloklar.where((b) => b.tur == 'sistem').firstOrNull;
+
+  /// Maliyete esas tablo: sistem tüketimi (SAP'ye işlenen); yoksa rasyona göre tüketim.
+  YtBlok? get esas => sistem ?? rasyon;
+}
+
+/// Yem tüketimi maliyeti: dosyadaki aylık kg × muhasebe birim fiyatı.
+class YtMaliyet {
+  YtMaliyet(this.ay, this.fiyatlar, this.muhasebe);
+  final YtAy ay;
+  final Map<String, RsFiyat> fiyatlar;
+
+  /// Muhasebenin o ayki gerçekleşen tüketimi: hammadde anahtarı → (kg, TL).
+  final Map<String, (double, double)> muhasebe;
+
+  RsFiyat? fiyat(String anahtar) => fiyatlar[anahtar];
+  double kalemTl(YtKalem k) => k.aylikKg * (fiyat(k.anahtar)?.fiyat ?? 0);
+  double grupTl(YtGrup g) => g.kalemler.fold(0.0, (t, k) => t + kalemTl(k));
+  double blokTl(YtBlok? b) => b == null ? 0 : b.gruplar.fold(0.0, (t, g) => t + grupTl(g));
+
+  /// Baş başı günlük TL (grubun hayvan sayısı ve ayın gün sayısıyla).
+  double? basGunlukTl(YtGrup g) => g.hayvan <= 0 ? null : grupTl(g) / g.hayvan / ay.gunSayisi;
+
+  List<String> get fiyatsiz => {
+        for (final b in ay.bloklar)
+          for (final g in b.gruplar)
+            for (final k in g.kalemler)
+              if (fiyat(k.anahtar) == null) k.ad,
+      }.toList();
+}
+
+YtMaliyet yemTuketimMaliyeti(YtAy a, CiftlikRaporTam? muh) => YtMaliyet(
+      a,
+      muh == null ? const {} : muhasebeFiyatlari(muh, a.ciftlik, a.yil, a.ay),
+      muh == null ? const {} : _muhasebeKgTl(muhasebeYemi(muh, a.ciftlik, a.yil, a.ay)),
+    );
