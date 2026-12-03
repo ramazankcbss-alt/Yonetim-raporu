@@ -294,10 +294,6 @@ function rsListe_(yeniden) {
     var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
     if (k && k.imza === imza) {
       // Grup küpe listesi × SAP: dosya değişmese de ay sonu SAP dökümü sonradan gelirse eşleştirme yenilenir.
-      if (k.tur === 'tuketim' && !k.atlandi && !k.hata && !ytKupeGuncel_(k)) {
-        var ku = Date.now() - bas < 200000 ? ytKupeGuvenli_(f, k.ciftlik, k.yil, k.ay) : null;
-        if (ku) k.kupe = ku; else eksik++;  // süre yetmedi: sonraki çalışmada tamamlanır
-      }
       yeni[id] = k; return;
     }
     if (Date.now() - bas > 240000) { eksik++; return; }
@@ -322,10 +318,7 @@ function rsListe_(yeniden) {
     else if (cf && dn.yil && dn.ay) { try { oz = tuk ? ytOzetle_(f) : rsOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; } }
     else oz = { atlandi: true };
     oz.tur = tuk ? 'tuketim' : 'rasyon';
-    if (tuk && !oz.atlandi && !oz.hata) {
-      var ku2 = Date.now() - bas < 200000 ? ytKupeGuvenli_(f, cf, dn.yil, dn.ay) : null;
-      if (ku2) oz.kupe = ku2; else eksik++;
-    }
+
     oz.imza = imza; oz.id = id; oz.ad = f.getName(); oz.ciftlik = cf; oz.yil = dn.yil; oz.ay = dn.ay;
     if (dn.yilTahmin && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Dosya adında yıl yok; yıl dosyanın oluşturulma tarihinden alındı (' + dn.yil + ').']);
     if (kaynak === 'klasör' && !oz.atlandi) oz.uyarilar = (oz.uyarilar || []).concat(['Çiftlik dosya adında yok; klasör adından alındı (' + cf + ').']);
@@ -442,6 +435,8 @@ function rsArka_() {
     // Güvenlik ağı: çalışma 6 dakika sınırında kesilirse zincir kopmasın diye 8 dakika sonrası için yedek tetik kurulur.
     ScriptApp.newTrigger('rsArka_').timeBased().after(8 * 60 * 1000).create();
     var r = rsListe_(mod === 'yeniden');
+    // Dosyalar okunduktan sonra (ayrı adımda) küpe ve sağlık eşleştirmesi; her dosyadan sonra sonuç kaydedilir.
+    if (!r.eksik) r.eksik = rsKupeTur_();
     temizle();
     if (r.eksik) { p.setProperty('RS_ARKA', 'tara'); p.setProperty('RS_ARKA_ZAMAN', String(Date.now())); ScriptApp.newTrigger('rsArka_').timeBased().after(60 * 1000).create(); }
     else p.deleteProperty('RS_ARKA');
@@ -695,6 +690,32 @@ function ytSapDokumu_(ciftlik, yil, ay) {
 function ytKupeGuncel_(k) {
   var s = ytSapDokumu_(k.ciftlik, k.yil, k.ay);
   return !!k.kupe && k.kupe.s === YT_KUPE_SURUM_ && (k.kupe.sapImza || '') === (s ? s.imza : '') + '|' + ssImza_();
+}
+
+/** Küpe ve sağlık eşleştirmesi güncel olmayan yem tüketimi dosyaları; süre yettiğince işlenir, her dosyadan sonra kaydedilir.
+ *  Dönüş: kalan dosya sayısı. */
+function rsKupeTur_() {
+  if (!RS_BAS_) RS_BAS_ = Date.now();  // aynı çalışmanın başlangıcı: 6 dakikalık sınır toplam süreye uygulanır
+  var onb = kmJsonOku_(RS_DOSYA_, {}), d = onb.dosyalar || {}, kalan = 0;
+  var bekleyen = Object.keys(d).filter(function (id) {
+    var k = d[id];
+    return k.tur === 'tuketim' && !k.atlandi && !k.hata && k.ciftlik && k.yil && k.ay && !ytKupeGuncel_(k);
+  });
+  bekleyen.forEach(function (id) {
+    if (Date.now() - RS_BAS_ > 150000) { kalan++; return; }
+    var f;
+    try { f = DriveApp.getFileById(id); } catch (e) { return; }
+    var ku = ytKupeGuvenli_(f, d[id].ciftlik, d[id].yil, d[id].ay);
+    if (!ku) { kalan++; return; }
+    d[id].kupe = ku;
+    kmJsonYaz_(RS_DOSYA_, onb);
+    var h = kmJsonOku_(RS_SONUC_, null);
+    if (h && h.aylar) {
+      h.aylar.forEach(function (a) { if (a.id === id) a.kupe = ku; });
+      kmJsonYaz_(RS_SONUC_, h);
+    }
+  });
+  return kalan;
 }
 
 function ytKupeGuvenli_(f, ciftlik, yil, ay) {
