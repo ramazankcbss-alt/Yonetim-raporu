@@ -84,6 +84,44 @@ class RsGrup {
   final List<RsKalem> kalemler;
 }
 
+/// Vardiya yükleme listesindeki bir grup: mikser yükleme sırası ve ahırlara dağıtım.
+class RsVGrup {
+  RsVGrup.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        ogun = _n(j['ogun']),
+        toplamKg = _n(j['toplamKg']),
+        kalemler = [
+          for (final x in (j['kalemler'] as List? ?? const []))
+            if (x is Map)
+              (ad: '${x['ad'] ?? ''}'.trim(), anahtar: '${x['anahtar'] ?? ''}', miktar: _n(x['miktar']), ogunOrani: _n(x['ogunOrani']),
+                kg: _n(x['kg']), yukleme: _n(x['yukleme'])),
+        ],
+        ahirlar = [
+          for (final x in (j['ahirlar'] as List? ?? const []))
+            if (x is Map) (ad: '${x['ad'] ?? ''}'.trim(), hayvan: _n(x['hayvan']), kg: _n(x['kg']), yuzde: _n(x['yuzde']), kalan: _n(x['kalan'])),
+        ];
+  final String ad;
+  final double ogun, toplamKg;
+  final List<({String ad, String anahtar, double miktar, double ogunOrani, double kg, double yukleme})> kalemler;
+  final List<({String ad, double hayvan, double kg, double yuzde, double kalan})> ahirlar;
+  double get hayvan => ahirlar.fold(0.0, (t, a) => t + a.hayvan);
+}
+
+/// Bir vardiya sayfası (YEM RASYONLAR 1. / 2. VARDİYA).
+class RsVardiya {
+  RsVardiya.json(Map<String, dynamic> j)
+      : sayfa = '${j['sayfa'] ?? ''}'.trim(),
+        no = _n(j['no']).toInt(),
+        tarih = '${j['tarih'] ?? ''}',
+        gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsVGrup.json(x)];
+  final String sayfa, tarih;
+  final int no;
+  final List<RsVGrup> gruplar;
+}
+
+/// Grup adı eşleştirme anahtarı (vardiya ile grup sayfası arasında).
+String rsGrupAnahtari(String ad) => _ascii(ad).replaceAll(RegExp(r'[^a-z0-9]'), '');
+
 class RsAy {
   RsAy.json(Map<String, dynamic> j)
       : ad = '${j['ad'] ?? ''}'.trim(),
@@ -92,11 +130,13 @@ class RsAy {
         ay = _n(j['ay']).toInt(),
         fiyatListesi = j['fiyatListesi'] == true,
         gruplar = [for (final x in (j['gruplar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsGrup.json(x)],
+        vardiyalar = [for (final x in (j['vardiyalar'] as List? ?? const [])) if (x is Map<String, dynamic>) RsVardiya.json(x)],
         uyarilar = [for (final x in (j['uyarilar'] as List? ?? const [])) '$x'];
   final String ad, ciftlik;
   final int yil, ay;
   final bool fiyatListesi;
   final List<RsGrup> gruplar;
+  final List<RsVardiya> vardiyalar;
   final List<String> uyarilar;
 
   String get donem => '${rsAyAdlari[(ay - 1).clamp(0, 11)]} $yil';

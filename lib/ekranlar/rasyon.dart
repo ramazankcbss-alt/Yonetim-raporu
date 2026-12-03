@@ -24,6 +24,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   String? _ciftlik;
   final Map<String, int> _secili = {};
   int? _yil;
+  int _vardiya = 0;
 
   final Map<String, Future<RsAy>> _detaylar = {};
 
@@ -263,7 +264,101 @@ class _RasyonEkranState extends State<RasyonEkran> {
     );
   }
 
-  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._karsilastirma(a), ..._kalite(r, a)];
+  List<Widget> _ayGovde(Rasyonlar r, RsAy a) => [..._ay(a), ..._vardiyalar(a), ..._karsilastirma(a), ..._kalite(r, a)];
+
+  List<Widget> _vardiyalar(RsAy a) {
+    if (a.vardiyalar.isEmpty) return const [];
+    final m = rasyonMaliyeti(a, VeriDeposu.ben.veri?.ciftlikRaporTam);
+    final grupAdlari = <String, String>{};
+    for (final v in a.vardiyalar) {
+      for (final g in v.gruplar) {
+        grupAdlari.putIfAbsent(rsGrupAnahtari(g.ad), () => g.ad);
+      }
+    }
+    double? rasyonKg(String k) {
+      final g = a.gruplar.where((x) => rsGrupAnahtari(x.ad) == k).firstOrNull;
+      return g?.gunlukKg;
+    }
+
+    final v = a.vardiyalar[_vardiya.clamp(0, a.vardiyalar.length - 1)];
+    return [
+      BolumBasligi('Vardiya yükleme ve ahır dağıtımı', ikon: Icons.local_shipping_outlined,
+          aciklama: 'Kaynak: ${a.vardiyalar.map((x) => x.sayfa).join(', ')}'
+              '${a.vardiyalar.first.tarih.isNotEmpty ? ' (${a.vardiyalar.first.tarih})' : ''}. Mikser yükleme sırası ve ahırlara dağıtım.'),
+      VeriTablosu(
+        basliklar: [
+          'Grup',
+          'Öğün',
+          for (final x in a.vardiyalar) '${x.no}. vardiya kg',
+          'Günlük kg',
+          'Grup sayfası kg',
+        ],
+        ilkSutunGenislik: 150,
+        satirlar: [
+          for (final e in grupAdlari.entries)
+            () {
+              final vg = [for (final x in a.vardiyalar) x.gruplar.where((g) => rsGrupAnahtari(g.ad) == e.key).firstOrNull];
+              final toplam = vg.fold(0.0, (t, g) => t + (g?.toplamKg ?? 0));
+              final ogun = vg.map((g) => g?.ogun ?? 0).fold(0.0, (t, o) => o > t ? o : t);
+              final rk = rasyonKg(e.key);
+              return [e.value, ogun > 0 ? sayi(ogun) : '—', for (final g in vg) g == null ? '—' : sayi(g.toplamKg), sayi(toplam),
+                rk == null ? '—' : sayi(rk)];
+            }(),
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 6, bottom: 8),
+        child: Text('Günlük kg: vardiyaların toplamı. Grup sayfası kg: aynı grubun rasyon sayfasındaki günlük toplamı (fark, hayvan sayısı '
+            'ya da öğün dağılımı güncellemesinden kaynaklanabilir).', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+      if (a.vardiyalar.length > 1)
+        Wrap(spacing: 8, children: [
+          for (var i = 0; i < a.vardiyalar.length; i++)
+            ChoiceChip(label: Text('${a.vardiyalar[i].no}. Vardiya'), selected: v == a.vardiyalar[i], onSelected: (_) => setState(() => _vardiya = i)),
+        ]),
+      for (final g in v.gruplar)
+        Card(
+          margin: const EdgeInsets.only(top: 8),
+          child: ExpansionTile(
+            title: Text(g.ad, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text('${v.no}. vardiya · ${sayi(g.toplamKg)} kg${g.ogun > 0 ? ' · günde ${sayi(g.ogun)} öğün' : ''}'
+                '${g.hayvan > 0 ? ' · ${sayi(g.hayvan)} baş' : ''}'),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              VeriTablosu(
+                basliklar: const ['Hammadde', 'Baş/gün kg', 'Öğün', 'Vardiya kg', 'Yükleme (kümülatif)', 'Tutar'],
+                ilkSutunGenislik: 140,
+                vurguluSonSatir: true,
+                satirlar: [
+                  for (final k in g.kalemler)
+                    [k.ad, k.miktar > 0 ? sayi(k.miktar, ondalik: k.miktar < 1 ? 3 : 2) : '—', k.ogunOrani > 0 ? sayi(k.ogunOrani, ondalik: 2) : '—',
+                      sayi(k.kg), k.yukleme > 0 ? sayi(k.yukleme) : '—', m.fiyatlar[k.anahtar] == null ? '—' : tl(k.kg * m.fiyatlar[k.anahtar]!.fiyat)],
+                  ['Toplam', '', '', sayi(g.toplamKg), '',
+                    tl(g.kalemler.fold<double>(0, (t, k) => t + k.kg * (m.fiyatlar[k.anahtar]?.fiyat ?? 0)))],
+                ],
+              ),
+              if (g.ahirlar.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                VeriTablosu(
+                  basliklar: const ['Ahır', 'Hayvan', 'Öğünde kg', 'Baş başı kg', 'Oran', 'Mikserde kalan'],
+                  ilkSutunGenislik: 130,
+                  satirlar: [
+                    for (final h in g.ahirlar)
+                      [h.ad, h.hayvan > 0 ? sayi(h.hayvan) : '—', sayi(h.kg), h.hayvan > 0 ? sayi(h.kg / h.hayvan, ondalik: 1) : '—',
+                        h.yuzde > 0 ? sayi(h.yuzde, ondalik: 2) : '—', sayi(h.kalan)],
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('Oran: ahıra verilen yemin hayvan sayısına göre düzeltme katsayısı (1 = tam pay). '
+                      'Mikserde kalan: o ahırdan sonra mikserde kalan yem.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                ),
+              ],
+            ],
+          ),
+        ),
+    ];
+  }
 
   List<Widget> _seyir(RsYil y) {
     final muh = y.muhasebe;
