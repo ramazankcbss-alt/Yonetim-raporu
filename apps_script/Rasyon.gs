@@ -407,10 +407,11 @@ var RS_SONUC_ = 'rasyon_sonuc.json';
 /** Ekran listesi için hafif özet: ay toplamları ve hammadde birim fiyatları (çiftlikler arası fiyat karşılaştırması için). */
 function rsHafif_(x) {
   return {
-    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
+    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], metabolik: ssMetabolikOnb_(), atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
     aylar: (x.aylar || []).map(function (a) {
       if (a.tur === 'tuketim') {
-        var t = { tur: 'tuketim', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, uyariSayisi: (a.uyarilar || []).length };
+        var t = { tur: 'tuketim', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, uyariSayisi: (a.uyarilar || []).length,
+          saglik: !!(a.kupe && a.kupe.saglik && !a.kupe.saglik.hata) };
         (a.bloklar || []).forEach(function (b) {
           var kg = 0, hy = 0;
           b.gruplar.forEach(function (g) { hy += g.hayvan || 0; g.kalemler.forEach(function (k) { kg += k.aylikKg || 0; }); });
@@ -746,6 +747,7 @@ function rsKupeArka_() {
   try {
     rsKupeBaslat_(8);  // güvenlik ağı: süre sınırında kesilirse zincir kopmaz
     RS_BAS_ = Date.now();
+    try { ssMetabolik_(); } catch (e) {}  // metabolik profil raporları (yalnızca yeni / değişen PDF'ler okunur)
     var kalan = rsKupeTur_();
     ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsKupeArka_'; })
       .forEach(function (t) { ScriptApp.deleteTrigger(t); });

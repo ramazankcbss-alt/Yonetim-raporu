@@ -359,4 +359,24 @@ void main() {
     expect(ytSinif('GEBE DÜVE'), 'gebeduve');
     expect(ytSinif('BESİ 3 DÜVE'), 'besi');
   });
+
+  test('Metabolik profil raporu: grup ortalaması ve referans dışı sayısı', () {
+    final r = Rasyonlar.json({
+      'aylar': [],
+      'hatalar': [],
+      'metabolik': [
+        {
+          'tarih': '13.11.2026', 'ciftlik': 'Şekersüt', 'numune': 6,
+          'referans': [{'kod': 'ggt', 'ad': 'GGT', 'birim': 'U/L', 'alt': 6.0, 'ust': 17.4}, {'kod': 'nefa', 'ad': 'NEFA', 'birim': 'mmol/l', 'alt': null, 'ust': 0.4}],
+          'gruplar': [{'harf': 'K', 'n': 6, 'ort': {'ggt': 37.5}, 'olculen': {'ggt': 6}, 'yuksek': {'ggt': 6}, 'dusuk': {}}],
+        },
+        {'hata': 'okunamadı'},
+      ],
+    });
+    expect(r.metabolik.length, 1);
+    final g = r.metabolik.single.gruplar.single;
+    expect(g.disari('ggt'), 6);
+    expect(r.metabolik.single.referans.last.aralik, '< 0,4');
+    expect(r.metabolik.single.referans.first.aralik, '6–17,4');
+  });
 }
