@@ -626,7 +626,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 1;
+var YT_KUPE_SURUM_ = 2;  // 2: veteriner kayıtlarıyla sürü sağlığı ve beslenme entegrasyonu (SuruSaglik.gs)
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
@@ -655,13 +655,13 @@ function ytSapDokumu_(ciftlik, yil, ay) {
 
 function ytKupeGuncel_(k) {
   var s = ytSapDokumu_(k.ciftlik, k.yil, k.ay);
-  return !!k.kupe && k.kupe.s === YT_KUPE_SURUM_ && (k.kupe.sapImza || '') === (s ? s.imza : '');
+  return !!k.kupe && k.kupe.s === YT_KUPE_SURUM_ && (k.kupe.sapImza || '') === (s ? s.imza : '') + '|' + ssImza_();
 }
 
 function ytKupeGuvenli_(f, ciftlik, yil, ay) {
   var s = ytSapDokumu_(ciftlik, yil, ay), o;
   try { o = ytKupeEsle_(f, ciftlik, yil, ay, s); } catch (e) { o = { hata: String(e).slice(0, 200) }; }
-  o.s = YT_KUPE_SURUM_; o.sapImza = s ? s.imza : '';
+  o.s = YT_KUPE_SURUM_; o.sapImza = (s ? s.imza : '') + '|' + ssImza_();
   return o;
 }
 
@@ -716,19 +716,19 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
     }
   });
   if (!gruplar.length) return { yok: 'Dosyada grup küpe listesi bulunamadı.' };
-  var o = { gruplar: [] };
-  if (!sap) {
-    o.sapYok = true;
-    o.gruplar = gruplar.map(function (g) { return { ad: g.ad, liste: g.kupeler.length }; });
-    return o;
-  }
+  // Veteriner kayıtları: dönem–grup uyumu, hastalık / doğum / tohumlama / gebelik dağılımı (SuruSaglik.gs).
+  var saglik;
+  try { saglik = ssAnaliz_(gruplar, yil, ay); } catch (e) { saglik = { hata: String(e).slice(0, 200) }; }
+  var o = { gruplar: [], saglik: saglik };
+  function liste() { return gruplar.map(function (g) { return { ad: g.ad, liste: g.kupeler.length }; }); }
+  if (!sap) { o.sapYok = true; o.gruplar = liste(); return o; }
   var sdn = kaynakDonustur_(DriveApp.getFileById(sap.id));
-  if (!sdn || sdn.hata) return { hata: 'SAP dökümü açılamadı: ' + (sdn ? sdn.hata : 'tablo değil') };
+  if (!sdn || sdn.hata) return { hata: 'SAP dökümü açılamadı: ' + (sdn ? sdn.hata : 'tablo değil'), sapYok: true, gruplar: liste(), saglik: saglik };
   var sh = SpreadsheetApp.openById(sdn.id).getSheets()[0], sr = sh.getLastRow(), sc = sh.getLastColumn();
   var sd = sh.getRange(1, 1, sr, sc).getDisplayValues(), s = seSutunlar_(sd);
-  if (!s || s.cins < 0) return { hata: 'SAP dökümünde başlık bulunamadı' };
+  if (!s || s.cins < 0) return { hata: 'SAP dökümünde başlık bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik };
   var kj = ytSapKupeSutunu_(sd, s);
-  if (kj < 0) return { hata: 'SAP dökümünde küpe sütunu bulunamadı' };
+  if (kj < 0) return { hata: 'SAP dökümünde küpe sütunu bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik };
   var p = sap.tarih.split('-'), tarih = new Date(+p[0], +p[1] - 1, +p[2]);
   var aktif = {}, cikan = {}, rakam = {}, sapToplam = 0;
   function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim().toLocaleUpperCase('tr-TR') : ''; }

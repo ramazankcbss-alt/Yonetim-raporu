@@ -1,0 +1,302 @@
+// SuruSaglik.gs — Sürü sağlığı ve beslenme entegrasyonu.
+// "SAĞLIK RAPORLARI" klasöründeki veteriner uygulama dosyaları (Fethiye / Pan-Gev-Erentepe / Aslım veteriner hekim uygulamaları,
+// Şekersüt revir-fresh takip, buzağılık tedavi) küpe ve tasma (kemer) numarasıyla yem tüketimi dosyasındaki grup küpe listelerine
+// bağlanır. Her hayvanın ay sonundaki fizyolojik dönemi (taze, sağmal, kuru, close-up, gebe düve, revir) kayıtlardan çıkarılır;
+// bulunduğu rasyon grubuyla uyumu, ay içindeki hastalık / doğum / tohumlama / gebelik sonuçlarının grup dağılımı ve tedavi
+// konumları SAYI olarak üretilir.
+//
+// KVKK ve kurum kuralı:
+//  - Küpe ve tasma numaraları yalnızca işlev çalışırken bellekte eşleştirme anahtarıdır; hiçbir yere yazılmaz.
+//  - Yalnızca tarih, küpe / tasma, inek-düve, sonuç, teşhis / hastalık, konum / grup sütunları kullanılır. Uygulayan, tohumlayan,
+//    sorumlu, eksper, ad, açıklama, boğa, ilaç / tedavi adı ve diğer sütunlar hiç kullanılmaz.
+//  - Kaynak dosyalara hiçbir şey yazılmaz.
+
+var SS_GEBELIK_VARSAYILAN_ = 280;  // çiftlik kayıtlarından gebelik süresi hesaplanamazsa (Holstein ortalaması)
+
+function ssCiftlik_(ad) {
+  var a = rsAscii_(ad);
+  if (/fethiye|seker ?sut/.test(a)) return 'Şekersüt';
+  if (/pan ?gev|erentepe/.test(a)) return 'Pan-Gev';
+  if (/aslim/.test(a)) return 'Aslım';
+  if (/tasagil/.test(a)) return 'Taşağıl';
+  return '';  // ör. "BUZAĞILIK TEDAVİ": yalnızca küpe ile eşlenir
+}
+
+/** Veteriner uygulama dosyaları (ilaç siparişi, günlük sayı özeti ve uygulama paneli dosyaları hariç). */
+function ssDosyalar_() {
+  if (ssDosyalar_.l) return ssDosyalar_.l;
+  var l = [], gorulen = {};
+  ["title contains 'VETERİNER'", "title contains 'veteriner'", "title contains 'Veteriner'", "title contains 'REVİR'",
+    "title contains 'TEDAVİ'", "title contains 'tedavi'"].forEach(function (q) {
+    var it = DriveApp.searchFiles(q + ' and trashed = false');
+    while (it.hasNext()) {
+      var f = it.next(), a = rsAscii_(f.getName());
+      if (gorulen[f.getId()]) continue;
+      gorulen[f.getId()] = true;
+      if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel/.test(f.getMimeType())) continue;
+      if (/ilac|siparis|panel|bilgisi|kopya/.test(a)) continue;
+      if (!/veteriner|revir|tedavi/.test(a)) continue;
+      l.push(f);
+    }
+  });
+  ssDosyalar_.l = l;
+  return l;
+}
+function ssImza_() {
+  return ssDosyalar_().map(function (f) { return f.getId().slice(0, 6) + f.getLastUpdated().getTime(); }).sort().join(',');
+}
+
+function ssTur_(dosya, sayfa) {
+  var d = rsAscii_(dosya), s = rsAscii_(sayfa);
+  if (/revir|buzagilik/.test(d)) return 'ted';
+  if (/abort/.test(s)) return 'abort';
+  if (/olum/.test(s)) return 'olum';
+  if (/dogum/.test(s)) return 'dogum';
+  if (/tohum/.test(s)) return 'toh';
+  if (/gebelik|muayene|muaneye/.test(s)) return 'geb';
+  if (/tedavi|revir|mastit/.test(s)) return 'ted';
+  return '';
+}
+
+function ssBaslik_(satir) {
+  var h = satir.map(function (x) { return kmKucuk_(String(x || '').replace(/\s+/g, ' ')).trim(); }), s = {}, taninan = 0;
+  h.forEach(function (x, j) {
+    if (!x) return;
+    var t = false;
+    if (/k[üu]pe|kay[ıi]t numaras/.test(x) && !/buza[gğ][ıi]|anne|ana |baba/.test(x)) { if (s.kupe === undefined) s.kupe = j; t = true; }
+    else if (/^tasma|kemer|hayvan no|do[gğ]uran hayvan/.test(x)) { if (s.tasma === undefined) s.tasma = j; t = true; }
+    else if (/te[şs]hi[sş]|hastal[ıi]k|otopsi|sebeb/.test(x)) { if (s.teshis === undefined) s.teshis = j; t = true; }
+    else if (/^grup$|konum|^grup /.test(x) && !/in[e]k|d[üu]ve/.test(x)) { if (s.konum === undefined) s.konum = j; t = true; }
+    else if (/ba[şs]lang/.test(x)) { s.bas = j; t = true; }
+    else if (/biti[şs]/.test(x)) { s.bit = j; t = true; }
+    else if (/sonu[çc]/.test(x)) { s.sonuc = j; t = true; }
+    else if (/^(tsggs|gggs)$/.test(x)) { s.gun = j; t = true; }
+    else if (/d[üu]ve|inek|^durum$/.test(x)) { if (s.tip === undefined) s.tip = j; t = true; }
+    else if (/tarih|^s[ıi]ra/.test(x)) { t = true; }
+    if (/toh/.test(x) && /tarih/.test(x)) (s.tohKol = s.tohKol || []).push(j);
+    if (t) taninan++;
+  });
+  // Şekersüt revir tedavi: ilk sütun başlıksız tasma numarası.
+  if (s.kupe === undefined && s.tasma === undefined && !h[0] && s.teshis !== undefined) s.tasma = 0;
+  if (taninan < 2 || (s.kupe === undefined && s.tasma === undefined)) return null;
+  s.basliklar = h;
+  return s;
+}
+
+function ssTarihler_(satir, haric) {
+  var l = [];
+  satir.forEach(function (x, j) {
+    if (haric && haric.indexOf(j) >= 0) return;
+    var t = String(x || '').match(/\d{1,2}[.\/]\d{1,2}[.\/]\d{4}/g);
+    (t || []).forEach(function (z) { var d = seTarih_(z); if (d) l.push(d); });
+  });
+  return l;
+}
+
+/** Teşhis metni → kategori (beslenmeyle ilişkili metabolik bozukluklar ayrı izlenir). */
+function ssKategori_(t) {
+  var a = rsAscii_(t);
+  if (!a) return 'Belirtilmemiş';
+  if (/mastit|meme/.test(a)) return 'Mastit / meme';
+  if (/metrit|retensiyo|plasenta|endometrit|piyometra|akinti/.test(a)) return 'Metrit / döl yolu';
+  if (/ketoz|asidoz|humma|hipokalsem|abomazum|sirden|deplasman|yagli karaciger|timpani|metabolik|felc|yatalak/.test(a)) return 'Metabolik';
+  if (/topal|ayak|tirnak|dermatit|panaritium|eklem/.test(a)) return 'Topallık / ayak';
+  if (/ishal|enterit|isal|kokzid/.test(a)) return 'İshal / sindirim';
+  if (/solunum|pnomoni|pnemoni|oksuruk|bronsit|zaturre/.test(a)) return 'Solunum';
+  if (/abort|yavru at/.test(a)) return 'Abort';
+  return 'Diğer';
+}
+
+/** Tüm veteriner dosyalarından küpe bazlı olay indeksi (bellekte; çalışma boyunca bir kez kurulur). */
+function ssIndeks_() {
+  if (ssIndeks_.o) return ssIndeks_.o;
+  var hayvan = {}, tasma = {}, bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
+  function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], duve: false, inek: false }); }
+  function ekle(k, e) {
+    var h = hy(k);
+    if (e.tip === 'D') h.duve = true;
+    if (e.tip === 'I') h.inek = true;
+    if (e.tur) h[e.tur].push(e);
+  }
+  ssDosyalar_().forEach(function (f) {
+    var dn;
+    try { dn = kaynakDonustur_(f); } catch (e) { return; }
+    if (!dn || dn.hata) return;
+    var cf = ssCiftlik_(f.getName()), okundu = false;
+    SpreadsheetApp.openById(dn.id).getSheets().forEach(function (sh) {
+      var tur = ssTur_(f.getName(), sh.getName());
+      if (!tur) return;
+      var r = sh.getLastRow(), c = sh.getLastColumn();
+      if (!r || !c) return;
+      var d = sh.getRange(1, 1, r, c).getDisplayValues(), s = null, blokTarih = null;
+      okundu = true;
+      for (var i = 0; i < d.length; i++) {
+        var satir = d[i], yeni = ssBaslik_(satir);
+        if (yeni) { s = yeni; continue; }
+        var rt = ssTarihler_(satir, s && tur === 'dogum' ? s.tohKol : null);  // doğum satırındaki tohumlama tarihi olay tarihi değildir
+        if (!s) { if (rt.length) blokTarih = rt[0]; continue; }
+        var k = s.kupe !== undefined ? ytKupeNorm_(satir[s.kupe]) : '';
+        var tm = s.tasma !== undefined ? String(satir[s.tasma] || '').trim() : '';
+        tm = /^\d{1,7}$/.test(tm) ? String(+tm) : '';
+        if (!k && !tm) {
+          // Revir listelerinde blok başlığı: "01.11.2026 REVİR TEDAVİ LİSTESİ".
+          if (rt.length) blokTarih = rt[0];
+          continue;
+        }
+        if (k && tm && cf) { tasma[cf] = tasma[cf] || {}; tasma[cf][tm] = k; }
+        var tarih = null;
+        if (s.bas !== undefined) tarih = seTarih_(satir[s.bas]);
+        if (!tarih && rt.length) tarih = rt.reduce(function (a, b) { return b > a ? b : a; });
+        if (!tarih) tarih = blokTarih;
+        if (!tarih || tarih > bugun) continue;
+        var tipMetin = s.tip !== undefined ? rsAscii_(satir[s.tip]) : '';
+        var e = { tur: tur, t: tarih.getTime(), tip: /duve/.test(tipMetin) ? 'D' : /inek|sagmal|kuru/.test(tipMetin) ? 'I' : '' };
+        if (tur === 'ted' || tur === 'olum') {
+          e.kat = ssKategori_(s.teshis !== undefined ? satir[s.teshis] : '');
+          e.konum = s.konum !== undefined ? kmMaske_(String(satir[s.konum] || '').trim()).slice(0, 40) : '';
+          var bt = s.bit !== undefined ? seTarih_(satir[s.bit]) : null;
+          e.bit = bt && bt >= tarih ? bt.getTime() : e.t;
+        }
+        if (tur === 'geb') {
+          var so = s.sonuc !== undefined ? rsAscii_(satir[s.sonuc]) : '';
+          e.gebe = /gebe/.test(so) && !/degil|bos/.test(so);
+          e.bos = /bos|degil/.test(so);
+          var g = s.gun !== undefined ? seSayi_(satir[s.gun]) : 0;
+          e.gun = g > 0 && g < 300 ? g : 0;
+          if (!e.gebe && !e.bos) continue;
+        }
+        if (k) ekle(k, e);
+        else bekleyen.push([cf, tm, e]);
+      }
+    });
+    if (okundu) dosyalar.push(kmMaske_(f.getName()));
+  });
+  // Yalnızca tasma numarası yazılan kayıtlar: aynı çiftliğin dosyalarındaki küpe–tasma eşlerinden çözülür.
+  bekleyen.forEach(function (x) {
+    var k = x[0] && tasma[x[0]] ? tasma[x[0]][x[1]] : '';
+    if (k) ekle(k, x[2]); else cozulmeyen++;
+  });
+  Object.keys(hayvan).forEach(function (k) {
+    ['dogum', 'toh', 'geb', 'ted', 'olum', 'abort'].forEach(function (t) { hayvan[k][t].sort(function (a, b) { return a.t - b.t; }); });
+  });
+  // Çiftliğin kendi gebelik süresi: doğumdan önceki son tohumlamaya kadar geçen gün (250–300 gün arası kayıtlar).
+  var sureler = [];
+  Object.keys(hayvan).forEach(function (k) {
+    var h = hayvan[k];
+    h.dogum.forEach(function (dg) {
+      var t = h.toh.filter(function (x) { return x.t < dg.t; }).pop();
+      if (!t) return;
+      var g = Math.round((dg.t - t.t) / 864e5);
+      if (g >= 250 && g <= 300) sureler.push(g);
+    });
+  });
+  var gebelikSuresi = sureler.length >= 10 ? Math.round(sureler.reduce(function (a, b) { return a + b; }, 0) / sureler.length) : SS_GEBELIK_VARSAYILAN_;
+  ssIndeks_.o = { hayvan: hayvan, cozulmeyen: cozulmeyen, dosyalar: dosyalar, gebelikSuresi: gebelikSuresi, gebelikOrnek: sureler.length };
+  return ssIndeks_.o;
+}
+
+/** Rasyon / küpe listesi grup adı → sınıf. */
+function ssSinif_(ad) {
+  var a = rsAscii_(ad);
+  if (/close|yakin|transition|dogum oncesi/.test(a)) return 'close';
+  if (/fresh|taze/.test(a)) return 'fresh';
+  if (/revir|hasta|topal/.test(a)) return 'revir';
+  if (/kuru/.test(a)) return 'kuru';
+  if (/gebe ?duve/.test(a)) return 'gebeduve';
+  if (/besi|ithal|dana|tosun|erkek/.test(a)) return 'besi';
+  if (/duve/.test(a)) return 'duve';
+  if (/yuksek/.test(a)) return 'yuksek';
+  if (/orta|dusuk/.test(a)) return 'orta';
+  if (/sagmal|verim|sagilan|inek/.test(a)) return 'sagmal';
+  if (/buzagi|mama|kulube|iglo|sut emen/.test(a)) return 'buzagi';
+  return 'diger';
+}
+
+var SS_DONEMLER_ = [
+  ['fresh', 'Taze (doğumdan sonraki 0–21 gün)', [['fresh'], ['yuksek'], ['sagmal']]],
+  ['sagmal', 'Sağmal (laktasyonda)', [['sagmal', 'yuksek', 'orta', 'fresh']]],
+  ['kuru', 'Kuru (doğuma 22–60 gün)', [['kuru'], ['close']]],
+  ['close', 'Close-up (doğuma 0–21 gün)', [['close']]],
+  ['duveClose', 'Gebe düve, doğuma 0–21 gün', [['close'], ['gebeduve']]],
+  ['gebeDuve', 'Gebe düve', [['gebeduve'], ['duve']]],
+  ['gecikmis', 'Beklenen doğum tarihi geçmiş (doğum kaydı yok)', []],
+  ['revir', 'Ay sonunda revirde / tedavide', []]
+];
+
+/**
+ * gruplar: [{ad, kupeler}] (yem tüketimi grup küpe listeleri). yil, ay: dosyanın dönemi; dönem ay sonuna göre belirlenir.
+ * Dönüş yalnızca sayıdır.
+ */
+function ssAnaliz_(gruplar, yil, ay) {
+  var ix = ssIndeks_(), D = new Date(yil, ay, 0, 23, 59).getTime(), ayBas = new Date(yil, ay - 1, 1).getTime(), gun = 864e5;
+  var grupOf = {}, sinifVar = {};
+  gruplar.forEach(function (g) {
+    sinifVar[ssSinif_(g.ad)] = g.ad;
+    g.kupeler.forEach(function (k) { if (!grupOf[k]) grupOf[k] = g.ad; });
+  });
+  var o = { tarih: Utilities.formatDate(new Date(D), 'Europe/Istanbul', 'yyyy-MM-dd'), gebelikSuresi: ix.gebelikSuresi,
+    gebelikOrnek: ix.gebelikOrnek, kayitli: 0, kayitsiz: 0, donem: [], vaka: {}, tedaviGun: {}, konum: {}, dogum: {}, toh: {}, geb: {},
+    olum: {}, listeDisi: { vaka: 0, dogum: 0, toh: 0 }, cozulmeyenTasma: ix.cozulmeyen, dosyalar: ix.dosyalar };
+  var donem = {};
+  SS_DONEMLER_.forEach(function (x) {
+    var bek = null;
+    for (var p = 0; p < x[2].length && !bek; p++) if (x[2][p].some(function (s) { return sinifVar[s]; })) bek = x[2][p];
+    donem[x[0]] = { ad: x[0], etiket: x[1], toplam: 0, uygun: 0, beklenen: bek ? bek.map(function (s) { return sinifVar[s]; }).filter(Boolean) : [], gruplar: {} };
+  });
+  function say(m, k, n) { m[k] = (m[k] || 0) + (n || 1); }
+  Object.keys(grupOf).forEach(function (k) {
+    var h = ix.hayvan[k], g = grupOf[k];
+    if (!h) { o.kayitsiz++; return; }
+    o.kayitli++;
+    if (h.olum.some(function (e) { return e.t <= D; })) return;
+    var once = function (l) { return l.filter(function (e) { return e.t <= D; }); };
+    var dogum = once(h.dogum).pop(), sonDogum = dogum ? dogum.t : 0;
+    var gebl = once(h.geb).filter(function (e) { return e.t > sonDogum; }), sonGeb = gebl.pop();
+    var abortSonra = sonGeb && once(h.abort).some(function (e) { return e.t > sonGeb.t; });
+    var duve = !dogum && (h.duve || !h.inek);
+    var d = null;
+    if (dogum && (D - sonDogum) / gun <= 21) d = 'fresh';
+    else if (sonGeb && sonGeb.gebe && !abortSonra) {
+      var toh = once(h.toh).filter(function (e) { return e.t > sonDogum && e.t <= sonGeb.t; }).pop();
+      var gebeBas = toh ? toh.t : sonGeb.gun ? sonGeb.t - sonGeb.gun * gun : 0;
+      if (gebeBas) {
+        var kalan = (gebeBas + ix.gebelikSuresi * gun - D) / gun;
+        if (kalan < -10) d = 'gecikmis';
+        else if (kalan <= 21) d = duve ? 'duveClose' : 'close';
+        else if (kalan <= 60 && !duve) d = 'kuru';
+        else d = duve ? 'gebeDuve' : 'sagmal';
+      }
+    } else if (dogum) d = 'sagmal';
+    if (d) {
+      var x = donem[d];
+      x.toplam++; say(x.gruplar, g);
+      if (x.beklenen.indexOf(g) >= 0 || (d === 'sagmal' && x.beklenen.length && /sagmal|yuksek|orta|fresh/.test(ssSinif_(g)))) x.uygun++;
+    }
+    if (h.ted.some(function (e) { return e.t <= D && e.bit >= D - 2 * gun; })) { donem.revir.toplam++; say(donem.revir.gruplar, g); }
+  });
+  o.donem = SS_DONEMLER_.map(function (x) { return donem[x[0]]; }).filter(function (x) { return x.toplam > 0; });
+  // Ay içindeki olaylar: listedeki grubuna göre.
+  Object.keys(ix.hayvan).forEach(function (k) {
+    var h = ix.hayvan[k], g = grupOf[k], ici = function (e) { return e.t >= ayBas && e.t <= D; };
+    // Revir listeleri günlüktür (aynı hayvan her gün yazılır): hayvan × kategori ve hayvan × konum bir kez sayılır.
+    var katlar = {}, konumlar = {}, gunler = {};
+    h.ted.filter(ici).forEach(function (e) {
+      katlar[e.kat] = true;
+      if (e.konum) konumlar[e.konum] = true;
+      gunler[Math.floor(e.t / gun)] = true;
+    });
+    Object.keys(konumlar).forEach(function (kn) { say(o.konum, kn); });
+    if (Object.keys(katlar).length) {
+      if (!g) o.listeDisi.vaka++;
+      else {
+        Object.keys(katlar).forEach(function (kt) { o.vaka[kt] = o.vaka[kt] || {}; say(o.vaka[kt], g); });
+        say(o.tedaviGun, g, Object.keys(gunler).length);
+      }
+    }
+    h.dogum.filter(ici).forEach(function () { if (g) say(o.dogum, g); else o.listeDisi.dogum++; });
+    h.toh.filter(ici).forEach(function () { if (g) say(o.toh, g); else o.listeDisi.toh++; });
+    h.geb.filter(ici).forEach(function (e) { if (!g) return; o.geb[g] = o.geb[g] || [0, 0]; o.geb[g][e.gebe ? 0 : 1]++; });
+    h.olum.filter(ici).forEach(function (e) { if (g) { o.olum[e.kat] = o.olum[e.kat] || {}; say(o.olum[e.kat], g); } });
+  });
+  return o;
+}
