@@ -703,7 +703,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 2;  // 2: veteriner kayıtlarıyla sürü sağlığı ve beslenme entegrasyonu (SuruSaglik.gs)
+var YT_KUPE_SURUM_ = 3;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
@@ -771,11 +771,16 @@ function ytKupeGuvenli_(f, ciftlik, yil, ay) {
   return o;
 }
 
-/** Küpe listesinin başlığı: aynı sütunda yukarıdaki ilk metin hücresi (sayı ve küpe olmayan). */
+/** Küpe listesinin başlığı: listenin hemen üstündeki satırlardan, önce aynı sütunda, sonra yan sütunlarda (başlık bir yana
+ *  kaymış ya da birleştirilmiş olabilir: "SAĞMAL" D sütununda, küpeler C sütununda) ilk metin. Not cümleleri başlık sayılmaz. */
 function ytGrupBasligi_(d, i, j) {
-  for (var r = i - 1; r >= Math.max(0, i - 15); r--) {
-    var v = String((d[r] || [])[j] || '').trim();
-    if (v && !ytKupeNorm_(v) && /[a-zçğıöşü]/i.test(v)) return kmMaske_(v);
+  function uygun(v) {
+    v = String(v || '').trim();
+    return v && !ytKupeNorm_(v) && /[a-zçğıöşü]/i.test(v) && v.length <= 30 && !/katk[ıi]|koruyucu|premiks|^not\b|a[çc][ıi]klama/i.test(kmKucuk_(v)) ? v : '';
+  }
+  for (var r = i - 1; r >= Math.max(0, i - 6); r--) {
+    var row = d[r] || [], v = uygun(row[j]) || uygun(row[j + 1]) || uygun(row[j - 1]);
+    if (v) return kmMaske_(v);
   }
   var h = '', c = j + 1;
   while (c > 0) { var m = (c - 1) % 26; h = String.fromCharCode(65 + m) + h; c = Math.floor((c - 1) / 26); }
@@ -821,6 +826,8 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
       }
     }
   });
+  // 3 küpeden kısa listeler grup değildir (not hücresi, tek tük yazılmış küpe).
+  gruplar = gruplar.filter(function (g) { return g.kupeler.length >= 3; });
   if (!gruplar.length) return { yok: 'Dosyada grup küpe listesi bulunamadı.' };
   // Veteriner kayıtları: dönem–grup uyumu, hastalık / doğum / tohumlama / gebelik dağılımı (SuruSaglik.gs).
   var saglik;
@@ -862,7 +869,8 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
   });
   o.grupsuz = {}; o.grupsuzToplam = 0;
   Object.keys(aktif).forEach(function (k) { if (!gorulen[k]) { seEkle_(o.grupsuz, aktif[k]); o.grupsuzToplam++; } });
-  o.sapToplam = sapToplam; o.sapTarih = sap.tarih; o.sapAd = kmMaske_(sap.ad);
+  // SAP dökümünde aynı küpe birden çok satırda olabilir: hayvan sayısı tekil küpe sayısıdır.
+  o.sapToplam = Object.keys(aktif).length; o.sapSatir = sapToplam; o.sapTarih = sap.tarih; o.sapAd = kmMaske_(sap.ad);
   return o;
 }
 
