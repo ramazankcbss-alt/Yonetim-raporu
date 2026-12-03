@@ -703,7 +703,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 5;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
+var YT_KUPE_SURUM_ = 6;  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
@@ -870,22 +870,26 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap, bloklar) {
       if (gruplar.some(function (x) { return x.ad === t.ad; })) return;
       if (Math.abs(t.hayvan - n) <= Math.max(2, n * 0.03) && (!en || Math.abs(t.hayvan - n) < Math.abs(en.hayvan - n))) en = t;
     });
-    if (en) { g.ad = en.ad; g.adKaynak = 'tablo'; }
+    if (en) { g.ad = en.ad; g.adKaynak = 'tablo'; return; }
+    // Grup listesinde sağmal tek liste, tüketim tablosunda yüksek / orta verim ve close-up ayrı olabilir: toplamı tutuyorsa SAĞMAL.
+    var sg = tablo.filter(function (t) { return /yuksek|orta|sagmal|verim|close|fresh|kuru/.test(rsAscii_(t.ad)); })
+      .reduce(function (a, t) { return a + t.hayvan; }, 0);
+    if (sg > 0 && Math.abs(sg - n) <= Math.max(2, n * 0.03) && !gruplar.some(function (x) { return x.ad === 'SAĞMAL'; })) { g.ad = 'SAĞMAL'; g.adKaynak = 'tablo toplamı'; }
   });
   if (!gruplar.length) return { yok: 'Dosyada grup küpe listesi bulunamadı.' };
-  // Veteriner kayıtları: dönem–grup uyumu, hastalık / doğum / tohumlama / gebelik dağılımı (SuruSaglik.gs).
-  var saglik;
-  try { saglik = ssAnaliz_(gruplar, yil, ay); } catch (e) { saglik = { hata: String(e).slice(0, 200) }; }
-  var o = { gruplar: [], saglik: saglik };
+  // Veteriner kayıtları: dönem–grup uyumu, hastalık / doğum / tohumlama / gebelik dağılımı (SuruSaglik.gs). Grup adları kesinleştikten
+  // sonra (SAP sınıfına göre adlandırma dahil) hesaplanır.
+  function saglik() { try { return ssAnaliz_(gruplar, yil, ay); } catch (e) { return { hata: String(e).slice(0, 200) }; } }
+  var o = { gruplar: [] };
   function liste() { return gruplar.map(function (g) { return { ad: g.ad, liste: g.kupeler.length }; }); }
-  if (!sap) { o.sapYok = true; o.gruplar = liste(); return o; }
+  if (!sap) { o.sapYok = true; o.gruplar = liste(); o.saglik = saglik(); return o; }
   var sdn = kaynakDonustur_(DriveApp.getFileById(sap.id));
-  if (!sdn || sdn.hata) return { hata: 'SAP dökümü açılamadı: ' + (sdn ? sdn.hata : 'tablo değil'), sapYok: true, gruplar: liste(), saglik: saglik };
+  if (!sdn || sdn.hata) return { hata: 'SAP dökümü açılamadı: ' + (sdn ? sdn.hata : 'tablo değil'), sapYok: true, gruplar: liste(), saglik: saglik() };
   var sh = SpreadsheetApp.openById(sdn.id).getSheets()[0], sr = sh.getLastRow(), sc = sh.getLastColumn();
   var sd = sh.getRange(1, 1, sr, sc).getDisplayValues(), s = seSutunlar_(sd);
-  if (!s || s.cins < 0) return { hata: 'SAP dökümünde başlık bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik };
+  if (!s || s.cins < 0) return { hata: 'SAP dökümünde başlık bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik() };
   var kj = ytSapKupeSutunu_(sd, s);
-  if (kj < 0) return { hata: 'SAP dökümünde küpe sütunu bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik };
+  if (kj < 0) return { hata: 'SAP dökümünde küpe sütunu bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik() };
   var p = sap.tarih.split('-'), tarih = new Date(+p[0], +p[1] - 1, +p[2]);
   var aktif = {}, cikan = {}, rakam = {}, sapToplam = 0;
   function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim().toLocaleUpperCase('tr-TR') : ''; }
@@ -909,8 +913,14 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap, bloklar) {
       else if (cikan[k]) x.cikmis++;
       else x.bulunamayan++;
     });
+    // Başlığı hâlâ okunamayan listede SAP'e göre hayvanların en az %80'i inekse liste sağmal listesidir.
+    if (/^Başlıksız liste/.test(g.ad) && x.bulunan > 0 && !gruplar.some(function (y) { return y.ad === 'SAĞMAL'; })) {
+      var inek = Object.keys(x.sinif).filter(function (k) { return /^İNEK\|/.test(k); }).reduce(function (a, k) { return a + x.sinif[k]; }, 0);
+      if (inek / x.bulunan >= 0.8) { g.ad = x.ad = 'SAĞMAL'; g.adKaynak = x.adKaynak = 'SAP (inek)'; }
+    }
     o.gruplar.push(x);
   });
+  o.saglik = saglik();
   o.grupsuz = {}; o.grupsuzToplam = 0;
   Object.keys(aktif).forEach(function (k) { if (!gorulen[k]) { seEkle_(o.grupsuz, aktif[k]); o.grupsuzToplam++; } });
   // SAP dökümünde aynı küpe birden çok satırda olabilir: hayvan sayısı tekil küpe sayısıdır.
