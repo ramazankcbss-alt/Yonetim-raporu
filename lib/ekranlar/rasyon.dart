@@ -486,6 +486,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
             'dosyadaki sistem tüketimiyle farkı incelenmelidir.', style: TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
       ..._kupeEsleme(a.kupe),
+      ..._saglik(a, muh == null ? null : m),
       ..._tuketimKalite(a),
     ];
   }
@@ -545,6 +546,166 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
+
+  /// Veteriner kayıtları × rasyon grupları: dönem–grup uyumu, eksik / fazla yem, hastalık, doğum, tohumlama, gebelik, ölüm.
+  List<Widget> _saglik(YtAy a, YtMaliyet? m) {
+    final s = a.kupe?.saglik;
+    if (s == null) return const [];
+    String g(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+    if (s.hata.isNotEmpty) {
+      return [
+        const BolumBasligi('Sürü sağlığı ve beslenme', ikon: Icons.health_and_safety_outlined),
+        BilgiKutusu(uyari: true, yazi: 'Veteriner kayıtları okunamadı: ${s.hata}'),
+      ];
+    }
+    final gruplar = [for (final x in a.kupe!.gruplar) x.ad];
+    final bas = {for (final x in a.kupe!.gruplar) x.ad: x.liste.toDouble()};
+    String sb(double? v) => (v ?? 0) == 0 ? '' : sayi(v);
+    String oran(double n, String grup) => (bas[grup] ?? 0) > 0 ? '${sayi(n)} (%${sayi(n / bas[grup]! * 100, ondalik: 1)})' : sayi(n);
+    // Eksik / fazla yem: uygun olmayan grupta duran her dönem × grup.
+    final farklar = <(YtDonem, String, double, String, double)>[];  // dönem, bulunduğu grup, baş, beklenen grup, baş başı kg/gün
+    final tlFark = <(YtDonem, String), double>{};
+    for (final d in s.donemler) {
+      if (d.beklenen.isEmpty) continue;
+      for (final e in d.gruplar.entries) {
+        if (d.uygunMu(e.key)) continue;
+        final f = ytBeslenmeFarki(a, d.beklenen.first, e.key);
+        if (f == null) continue;
+        farklar.add((d, e.key, e.value, d.beklenen.first, f.values.fold(0.0, (t, x) => t + x)));
+        if (m != null) {
+          tlFark[(d, e.key)] = f.entries.fold(0.0, (t, x) => t + x.value * (m.fiyat(x.key)?.fiyat ?? 0)) * e.value * a.gunSayisi;
+        }
+      }
+    }
+    final katlar = s.vaka.keys.toList()..sort((x, y) => s.vaka[y]!.values.fold(0.0, (t, v) => t + v).compareTo(s.vaka[x]!.values.fold(0.0, (t, v) => t + v)));
+    final olumKat = s.olum.keys.toList();
+    return [
+      BolumBasligi('Sürü sağlığı ve beslenme', ikon: Icons.health_and_safety_outlined,
+          aciklama: 'Veteriner kayıtları ${s.tarih == null ? '' : g(s.tarih!)} itibarıyla · listedeki ${sayi(s.kayitli.toDouble())} hayvanın kaydı var, '
+              '${sayi(s.kayitsiz.toDouble())} hayvanın kaydı yok'),
+      const Text('Fizyolojik dönem ve rasyon grubu uyumu', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      if (s.donemler.isEmpty)
+        const BilgiKutusu(yazi: 'Grup listesindeki hayvanlar için doğum, tohumlama ya da gebelik kaydı bulunamadı.')
+      else
+        VeriTablosu(
+          basliklar: const ['Dönem', 'Hayvan', 'Uygun grupta', 'Farklı grupta', 'Bulunduğu gruplar', 'Olması gereken grup'],
+          ilkSutunGenislik: 190,
+          satirlar: [
+            for (final d in s.donemler)
+              [
+                d.etiket,
+                sayi(d.toplam.toDouble()),
+                d.beklenen.isEmpty ? '' : sayi(d.uygun.toDouble()),
+                d.beklenen.isEmpty ? '' : (d.toplam - d.uygun == 0 ? '✓' : sayi((d.toplam - d.uygun).toDouble())),
+                (d.gruplar.entries.toList()..sort((x, y) => y.value.compareTo(x.value))).map((e) => '${e.key} ${sayi(e.value)}').join('; '),
+                d.ad == 'revir' || d.ad == 'gecikmis' ? 'kontrol edilmeli' : d.beklenen.isEmpty ? 'dosyada uygun grup yok' : d.beklenen.join(' / '),
+              ],
+          ],
+        ),
+      if (farklar.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        const Text('Yanlış grupta duran hayvanların yemi', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        VeriTablosu(
+          basliklar: [
+            'Dönem', 'Bulunduğu grup', 'Baş', 'Olması gereken', 'Baş başı kg/gün', 'Durum', 'Aylık kg',
+            if (m != null) 'Aylık TL',
+          ],
+          ilkSutunGenislik: 170,
+          satirlar: [
+            for (final (d, grup, n, bek, kg) in farklar)
+              [
+                d.etiket, grup, sayi(n), bek, sayi(kg.abs(), ondalik: 2), kg > 0.05 ? 'eksik yem' : kg < -0.05 ? 'fazla yem' : 'aynı miktar',
+                sayi(kg.abs() * n * a.gunSayisi),
+                if (m != null) tl((tlFark[(d, grup)] ?? 0).abs()),
+              ],
+          ],
+        ),
+      ],
+      if (katlar.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text('Ay içinde tedavi gören hayvanlar (${a.donem})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        VeriTablosu(
+          basliklar: ['Grup', 'Baş', for (final k in katlar) k, 'Tedavi günü'],
+          ilkSutunGenislik: 140,
+          satirlar: [
+            for (final gr in gruplar)
+              [gr, sayi(bas[gr]), for (final k in katlar) (s.vaka[k]?[gr] ?? 0) == 0 ? '' : oran(s.vaka[k]![gr]!, gr), sb(s.tedaviGun[gr])],
+            if ((s.listeDisi['vaka'] ?? 0) > 0) ['Grup listesinde yok', '', for (final _ in katlar) '', '${sayi(s.listeDisi['vaka'])} hayvan'],
+          ],
+        ),
+      ],
+      const SizedBox(height: 12),
+      Text('Doğum, tohumlama, gebelik ve ölüm (${a.donem})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      VeriTablosu(
+        basliklar: ['Grup', 'Doğum', 'Tohumlama', 'Gebe', 'Boş', 'Gebelik oranı', for (final k in olumKat) 'Ölüm: $k'],
+        ilkSutunGenislik: 140,
+        satirlar: [
+          for (final gr in gruplar)
+            [
+              gr,
+              sb(s.dogum[gr]),
+              sb(s.toh[gr]),
+              sb(s.geb[gr]?.$1),
+              sb(s.geb[gr]?.$2),
+              s.geb[gr] == null || s.geb[gr]!.$1 + s.geb[gr]!.$2 == 0 ? '' : '%${sayi(s.geb[gr]!.$1 / (s.geb[gr]!.$1 + s.geb[gr]!.$2) * 100, ondalik: 1)}',
+              for (final k in olumKat) sb(s.olum[k]?[gr]),
+            ],
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+            'Kaynak: ${s.dosyalar.join(', ')}. Dönem, ay sonuna göre doğum, tohumlama ve gebelik muayenesi kayıtlarından hesaplanır; '
+            'beklenen doğum = gebe kalınan tohumlama + ${s.gebelikSuresi} gün${s.gebelikOrnek > 0 ? ' (çiftlik kayıtlarındaki ${s.gebelikOrnek} doğumun ortalaması)' : ' (kayıtlardan hesaplanamadı; Holstein ortalaması)'}. '
+            'Taze: doğumdan sonraki 21 gün; close-up: doğuma 21 gün; kuru: doğuma 22–60 gün. Yem farkı, olması gereken grubun baş başı '
+            'rasyonundan bulunduğu grubun baş başı rasyonu çıkarılarak bulunur (yem tüketimi dosyası). Hastalıkta her hayvan bir kez sayılır; '
+            'oran grubun listedeki baş sayısına göredir.'
+            '${s.cozulmeyenTasma > 0 ? ' Küpe numarası bulunamayan ${s.cozulmeyenTasma} tasma kaydı eşleştirilemedi.' : ''} '
+            'Küpe ve tasma numaraları yalnızca eşleştirmede kullanılır, saklanmaz; uygulayan ve tohumlayan bilgisi okunmaz.',
+            style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+      ),
+    ];
+  }
+
+  /// Sağlık kayıtlarındaki konumlar (A-5 SOL, A.A. 4 SOL 3 …) yerleşke bölmelerine işlenir.
+  List<Widget> _saglikHaritasi(RsAy a, YtSaglik? s) {
+    final y = a.yerleske;
+    if (s == null || y == null || y.kutular.isEmpty || (s.konum.isEmpty && s.yer.isEmpty)) return const [];
+    int bolme(String konum) {
+      final k = rsAhirEsle(veterinerKonumu(konum), y.kutular);
+      if (k < 0) return -1;
+      final kutu = y.kutular[k];
+      for (var i = 0; i < y.bolmeler.length; i++) {
+        if (y.bolmeler[i].parcalar.contains(kutu)) return i;
+      }
+      return -1;
+    }
+    final vaka = <int, (double, double)>{}, eslenmeyen = <String, double>{};
+    for (final e in s.konum.entries) {
+      final i = bolme(e.key);
+      if (i < 0) { eslenmeyen[e.key] = (eslenmeyen[e.key] ?? 0) + e.value; continue; }
+      vaka[i] = ((vaka[i]?.$1 ?? 0) + e.value, vaka[i]?.$2 ?? 0);
+    }
+    for (final e in s.yer.entries) {
+      final n = e.value.values.fold(0.0, (t, x) => t + x), i = bolme(e.key);
+      if (i < 0) continue;
+      vaka[i] = (vaka[i]?.$1 ?? 0, (vaka[i]?.$2 ?? 0) + n);
+    }
+    return [
+      ..._yerleske(a, saglik: vaka),
+      if (eslenmeyen.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Şemada karşılığı bulunamayan tedavi konumları: ${eslenmeyen.entries.map((e) => '${e.key} (${sayi(e.value)})').join(', ')}',
+              style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+        ),
+    ];
+  }
+
   /// Beslenme görünümünde aynı ayın yem tüketimi dosyasındaki küpe eşleştirmesi.
   List<Widget> _kupeBeslenme(Rasyonlar r, RsAy a) {
     final o = r.tuketimler.where((t) => t.ciftlik == a.ciftlik && t.yil == a.yil && t.ay == a.ay).firstOrNull;
@@ -554,7 +715,11 @@ class _RasyonEkranState extends State<RasyonEkran> {
         future: _tDetay(o),
         builder: (c, s) => s.data?.kupe == null
             ? const SizedBox.shrink()
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _kupeEsleme(s.data!.kupe)),
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                ..._kupeEsleme(s.data!.kupe),
+                ..._saglik(s.data!, null),
+                ..._saglikHaritasi(a, s.data!.kupe!.saglik),
+              ]),
       ),
     ];
   }
@@ -723,7 +888,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     ];
   }
 
-  List<Widget> _yerleske(RsAy a, {RsGrup? yalniz}) {
+  List<Widget> _yerleske(RsAy a, {RsGrup? yalniz, Map<int, (double, double)>? saglik}) {
     final y = a.yerleske;
     if (y == null || y.kutular.isEmpty) return const [];
     final m = rasyonMaliyeti(a, null);
@@ -743,6 +908,10 @@ class _RasyonEkranState extends State<RasyonEkran> {
       turlar[s.tur.isEmpty ? 'belirtilmemiş' : s.tur] = (turlar[s.tur.isEmpty ? 'belirtilmemiş' : s.tur] ?? 0) + s.miktar;
     }
     return [
+      if (saglik != null)
+        const BolumBasligi('Sağlık haritası', ikon: Icons.healing_outlined,
+            aciklama: 'Ay içinde tedavi gören hayvanların bölmeleri (veteriner kayıtlarındaki konum); bölmeye dokunarak rasyonu açın')
+      else
       BolumBasligi('Ahır yerleşkesi', ikon: Icons.map_outlined,
           aciklama: 'Dosyadaki "${y.sayfa}" şeması; bölmeye dokunarak yem ve rasyon ayrıntısını açın. İki parmakla yakınlaştırılır.'),
       Wrap(spacing: 10, runSpacing: 4, children: [
@@ -755,7 +924,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
           ]),
       ]),
       const SizedBox(height: 8),
-      _YerleskeHaritasi(yerleske: y, yuk: yuk, renk: renk, onTap: (i) => _bolmeAc(y.bolmeler[i], yuk.bolmeler[i] ?? const [], m)),
+      _YerleskeHaritasi(yerleske: y, yuk: yuk, renk: renk, saglik: saglik ?? const {},
+          onTap: (i) => _bolmeAc(y.bolmeler[i], yuk.bolmeler[i] ?? const [], m)),
       Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text('Haritaya işlenen: ${sayi(yuk.eslenenKg / 1000, ondalik: 1)} t/gün · rasyon toplamı ${sayi(a.gunlukKg / 1000, ondalik: 1)} t/gün',
@@ -965,8 +1135,11 @@ const _grupRenkleri = [
 /// Ahır yerleşke şeması: dosyadaki birleştirilmiş hücreler bölme olarak çizilir; rasyon dağıtımı olan bölmeler grup rengiyle
 /// boyanır ve üzerinde hayvan sayısı ile günlük yem yazar.
 class _YerleskeHaritasi extends StatefulWidget {
-  const _YerleskeHaritasi({required this.yerleske, required this.yuk, required this.renk, required this.onTap});
+  const _YerleskeHaritasi({required this.yerleske, required this.yuk, required this.renk, required this.onTap, this.saglik = const {}});
   final RsYerleske yerleske;
+
+  /// Bölme → (ay içinde tedavi gören hayvan, son bilinen yeri bu bölme olan kayıtlı hayvan).
+  final Map<int, (double, double)> saglik;
   final RsYerleskeYuku yuk;
   final Map<RsGrup, Color> renk;
   final void Function(int) onTap;
@@ -1118,7 +1291,7 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () => widget.onTap(i),
-        child: (l.isEmpty && !ahir)
+        child: (l.isEmpty && !ahir && widget.saglik[i] == null)
             ? const SizedBox.expand()
             : Center(
                 child: FittedBox(
@@ -1134,6 +1307,8 @@ class _YerleskeHaritasiState extends State<_YerleskeHaritasi> {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(l.isEmpty ? '— baş' : '${sayi(hayvan)} baş',
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: l.isEmpty ? Renk.soluk : Renk.yazi)),
+                      if (widget.saglik[i] case final sg? when sg.$1 > 0)
+                        Text('${sayi(sg.$1)} tedavi', style: const TextStyle(fontSize: 10.5, color: Renk.kirmizi, fontWeight: FontWeight.w800)),
                       if (l.isNotEmpty) ...[
                         Text('${sayi(kg / 1000, ondalik: 1)} t/gün', style: const TextStyle(fontSize: 10.5, color: Renk.yazi)),
                         Text(l.map((y) => y.grup.ad).toSet().join(' + '),

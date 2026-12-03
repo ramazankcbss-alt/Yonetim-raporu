@@ -54,6 +54,7 @@ function ssTur_(dosya, sayfa) {
   if (/dogum/.test(s)) return 'dogum';
   if (/tohum/.test(s)) return 'toh';
   if (/gebelik|muayene|muaneye/.test(s)) return 'geb';
+  if (/senkron/.test(s)) return 'senk';  // yalnızca konum: blok başlığı ("A-5 SOL") altındaki hayvanlar o bölmededir
   if (/tedavi|revir|mastit/.test(s)) return 'ted';
   return '';
 }
@@ -111,7 +112,7 @@ function ssKategori_(t) {
 function ssIndeks_() {
   if (ssIndeks_.o) return ssIndeks_.o;
   var hayvan = {}, tasma = {}, bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
-  function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], duve: false, inek: false }); }
+  function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], senk: [], duve: false, inek: false }); }
   function ekle(k, e) {
     var h = hy(k);
     if (e.tip === 'D') h.duve = true;
@@ -128,11 +129,15 @@ function ssIndeks_() {
       if (!tur) return;
       var r = sh.getLastRow(), c = sh.getLastColumn();
       if (!r || !c) return;
-      var d = sh.getRange(1, 1, r, c).getDisplayValues(), s = null, blokTarih = null;
+      var d = sh.getRange(1, 1, r, c).getDisplayValues(), s = null, blokTarih = null, blokKonum = '';
       okundu = true;
       for (var i = 0; i < d.length; i++) {
         var satir = d[i], yeni = ssBaslik_(satir);
         if (yeni) { s = yeni; continue; }
+        // Senkronizasyon listelerinde konum, listenin üstündeki tek hücrelik başlıktır ("A-5 SOL", "A-6 SOL").
+        var dolu = satir.filter(function (x) { return String(x || '').trim(); });
+        if (tur === 'senk' && dolu.length === 1 && !ytKupeNorm_(dolu[0]) && /[a-zçğıöşü]/i.test(dolu[0]) && /\d/.test(dolu[0]) &&
+            !/\d{1,2}[.\/]\d{1,2}[.\/]\d{4}/.test(dolu[0])) { blokKonum = kmMaske_(String(dolu[0]).trim()).slice(0, 40); s = null; continue; }
         var rt = ssTarihler_(satir, s && tur === 'dogum' ? s.tohKol : null);  // doğum satırındaki tohumlama tarihi olay tarihi değildir
         if (!s) { if (rt.length) blokTarih = rt[0]; continue; }
         var k = s.kupe !== undefined ? ytKupeNorm_(satir[s.kupe]) : '';
@@ -157,6 +162,8 @@ function ssIndeks_() {
           var bt = s.bit !== undefined ? seTarih_(satir[s.bit]) : null;
           e.bit = bt && bt >= tarih ? bt.getTime() : e.t;
         }
+        if (tur === 'senk') { if (!blokKonum) continue; e.konum = blokKonum; }
+        if (tur === 'geb' && s.konum !== undefined) e.konum = kmMaske_(String(satir[s.konum] || '').trim()).slice(0, 40);
         if (tur === 'geb') {
           var so = s.sonuc !== undefined ? rsAscii_(satir[s.sonuc]) : '';
           e.gebe = /gebe/.test(so) && !/degil|bos/.test(so);
@@ -177,7 +184,7 @@ function ssIndeks_() {
     if (k) ekle(k, x[2]); else cozulmeyen++;
   });
   Object.keys(hayvan).forEach(function (k) {
-    ['dogum', 'toh', 'geb', 'ted', 'olum', 'abort'].forEach(function (t) { hayvan[k][t].sort(function (a, b) { return a.t - b.t; }); });
+    ['dogum', 'toh', 'geb', 'ted', 'olum', 'abort', 'senk'].forEach(function (t) { hayvan[k][t].sort(function (a, b) { return a.t - b.t; }); });
   });
   // Çiftliğin kendi gebelik süresi: doğumdan önceki son tohumlamaya kadar geçen gün (250–300 gün arası kayıtlar).
   var sureler = [];
@@ -235,7 +242,7 @@ function ssAnaliz_(gruplar, yil, ay) {
     g.kupeler.forEach(function (k) { if (!grupOf[k]) grupOf[k] = g.ad; });
   });
   var o = { tarih: Utilities.formatDate(new Date(D), 'Europe/Istanbul', 'yyyy-MM-dd'), gebelikSuresi: ix.gebelikSuresi,
-    gebelikOrnek: ix.gebelikOrnek, kayitli: 0, kayitsiz: 0, donem: [], vaka: {}, tedaviGun: {}, konum: {}, dogum: {}, toh: {}, geb: {},
+    gebelikOrnek: ix.gebelikOrnek, kayitli: 0, kayitsiz: 0, donem: [], vaka: {}, tedaviGun: {}, konum: {}, yer: {}, dogum: {}, toh: {}, geb: {},
     olum: {}, listeDisi: { vaka: 0, dogum: 0, toh: 0 }, cozulmeyenTasma: ix.cozulmeyen, dosyalar: ix.dosyalar };
   var donem = {};
   SS_DONEMLER_.forEach(function (x) {
@@ -273,6 +280,10 @@ function ssAnaliz_(gruplar, yil, ay) {
       if (x.beklenen.indexOf(g) >= 0 || (d === 'sagmal' && x.beklenen.length && /sagmal|yuksek|orta|fresh/.test(ssSinif_(g)))) x.uygun++;
     }
     if (h.ted.some(function (e) { return e.t <= D && e.bit >= D - 2 * gun; })) { donem.revir.toplam++; say(donem.revir.gruplar, g); }
+    // Son bilinen konum (son 60 gün içindeki tedavi, gebelik muayenesi ya da senkronizasyon kaydı): haritada bölme dağılımı.
+    var kl = h.ted.concat(h.geb, h.senk).filter(function (e) { return e.konum && e.t <= D && e.t >= D - 60 * gun; })
+      .sort(function (a, b) { return b.t - a.t; })[0];
+    if (kl) { o.yer[kl.konum] = o.yer[kl.konum] || {}; say(o.yer[kl.konum], d || 'diger'); }
   });
   o.donem = SS_DONEMLER_.map(function (x) { return donem[x[0]]; }).filter(function (x) { return x.toplam > 0; });
   // Ay içindeki olaylar: listedeki grubuna göre.

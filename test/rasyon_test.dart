@@ -328,4 +328,35 @@ void main() {
     expect(veterinerKonumu('AHIR 6 SOL'), 'ahir 6 sol');
     expect(veterinerKonumu('FRESH'), 'fresh');
   });
+
+  test('Sürü sağlığı: dönem uyumu ve yanlış gruptaki hayvanın yem farkı', () {
+    final a = YtAy.json({
+      'ad': 'Deneme', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9,
+      'bloklar': [
+        {'tur': 'rasyon', 'gruplar': [
+          {'ad': 'CLOSE UP', 'hayvan': 10, 'kalemler': [{'ad': 'Yonca', 'basKg': 4, 'gunlukKg': 40, 'aylikKg': 1200}]},
+          {'ad': 'BESİ 1', 'hayvan': 20, 'kalemler': [{'ad': 'Yonca', 'basKg': 1.5, 'gunlukKg': 30, 'aylikKg': 900}]},
+        ]},
+      ],
+      'kupe': {
+        'sapYok': true,
+        'gruplar': [{'ad': 'CLOSE UP', 'liste': 10}, {'ad': 'BESİ 1', 'liste': 20}],
+        'saglik': {
+          'tarih': '2026-09-30', 'gebelikSuresi': 279, 'gebelikOrnek': 40, 'kayitli': 25, 'kayitsiz': 5,
+          'donem': [
+            {'ad': 'close', 'etiket': 'Close-up', 'toplam': 3, 'uygun': 2, 'beklenen': ['CLOSE UP'], 'gruplar': {'CLOSE UP': 2, 'BESİ 1': 1}},
+          ],
+          'vaka': {'Metrit / döl yolu': {'CLOSE UP': 1}},
+          'geb': {'BESİ 1': [3, 1]},
+        },
+      },
+    });
+    final s = a.kupe!.saglik!;
+    expect(s.donemler.single.uygunMu('BESİ 1'), isFalse);
+    expect(s.geb['BESİ 1'], (3.0, 1.0));
+    final f = ytBeslenmeFarki(a, 'CLOSE UP', 'BESİ 1')!;
+    expect(f.values.fold<double>(0, (t, x) => t + x), closeTo(2.5, 1e-9));
+    expect(ytSinif('GEBE DÜVE'), 'gebeduve');
+    expect(ytSinif('BESİ 3 DÜVE'), 'besi');
+  });
 }
