@@ -217,7 +217,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     final bilgi = BilgiKutusu(
         yazi: maliyet
             ? 'Kaynak: aylık yem tüketimi dosyaları ("RASYON TÜKETİM" sayfası). Miktarlar dosyadan, birim fiyatlar muhasebe yem tüketim kaydının '
-                'o çiftlik ve ayki ortalamasından alınır. Maliyete esas tablo fire ve sayım farkları dahil sistem tüketimidir. Küpe listeleri okunmaz (KVKK).'
+                'o çiftlik ve ayki ortalamasından alınır. Maliyete esas tablo fire ve sayım farkları dahil sistem tüketimidir. Grup küpe listeleri yalnızca SAP envanteri ve veteriner kayıtlarıyla eşleştirmede kullanılır; küpe numaraları saklanmaz ve gösterilmez (KVKK).'
             : 'Kaynak: aylık rasyon dosyaları (Drive › RASYON). Grup rasyonları, kuru madde, ham protein, öğün sayısı, vardiya yükleme listeleri ve '
                 'ahırlara dağıtım. Rasyon dosyasındaki fiyatlar kullanılmaz.');
     if (kaynak.isEmpty) {
