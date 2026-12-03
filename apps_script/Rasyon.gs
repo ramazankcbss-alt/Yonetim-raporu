@@ -628,9 +628,14 @@ function ytBloklar_(d, uyarilar) {
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
 var YT_KUPE_SURUM_ = 1;
 
+/** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
+ *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
 function ytKupeNorm_(x) {
   var s = String(x == null ? '' : x).toLocaleUpperCase('tr-TR').replace(/[\s.\-_\/]/g, '');
-  return /^[A-Z]{2}\d{6,15}$/.test(s) ? s : '';
+  var m = s.match(/^([A-Z]{2})(\d{6,15})$/);
+  if (!m) return '';
+  if (m[1] === 'TR') return 'TR' + m[2].slice(0, 2) + (m[2].slice(2).replace(/^0+/, '') || '0');
+  return m[1] + (m[2].replace(/^0+/, '') || '0');
 }
 
 var ytSeOnb_ = null;
@@ -740,7 +745,7 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap) {
   gruplar.forEach(function (g) {
     var x = { ad: g.ad, liste: g.kupeler.length, bulunan: 0, cikmis: 0, bulunamayan: 0, mukerrer: 0, sinif: {} };
     g.kupeler.forEach(function (k) {
-      if (!aktif[k] && !cikan[k] && rakam[k.slice(2)]) k = rakam[k.slice(2)];  // ülke kodu farklı yazılmış
+      if (!aktif[k] && !cikan[k] && rakam[k.slice(2)]) k = rakam[k.slice(2)];  // ülke kodu farklı yazılmış (ör. BR / TR)
       if (gorulen[k]) { x.mukerrer++; return; }
       gorulen[k] = true;
       if (aktif[k]) { x.bulunan++; seEkle_(x.sinif, aktif[k]); }
