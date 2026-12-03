@@ -262,35 +262,65 @@ function rsDosyalar_() {
 }
 
 /** Ortak Drive'lar dahil ada göre arama (DriveApp.searchFiles ortak Drive'ları kapsamaz). Drive API v3 ya da v2.
- *  uygun(ad, tur): yalnızca adı ve türü uyan dosyalar açılır (kurumdaki tüm ortak Drive'larda çok sayıda sonuç olabilir). */
+ *  uygun(ad, tur): yalnızca adı ve türü uyan dosyalar açılır (kurumdaki tüm ortak Drive'larda çok sayıda sonuç olabilir).
+ *  "Tüm Drive'lar" araması eksik dönebildiği için (incompleteSearch) üyesi olunan her ortak Drive ayrıca aranır. */
 function rsDriveAra_(ifade, uygun) {
-  var l = [];
-  if (typeof Drive === 'undefined') return l;
+  var l = [], gorulen = {}, t = rsDriveAra_.tani = rsDriveAra_.tani || { sorgu: {}, hata: '' };
+  if (typeof Drive === 'undefined') { t.hata = 'Drive API hizmeti ekli değil'; return l; }
   // Not: Drive sorgusunda mimeType için yalnızca = kullanılabilir ("contains" sorguyu geçersiz kılar).
-  var tok = null, n = 0, tur = " and (mimeType = 'application/vnd.google-apps.spreadsheet'" +
+  var tur = " and (mimeType = 'application/vnd.google-apps.spreadsheet'" +
     " or mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'" +
     " or mimeType = 'application/vnd.ms-excel' or mimeType = 'application/vnd.ms-excel.sheet.macroEnabled.12')";
-  try {
+  function ara(kapsam) {
+    var tok = null, n = 0, eksik = false, ham = 0;
     do {
-      var r, fl;
+      var r, fl, p = { corpora: kapsam.corpora, includeItemsFromAllDrives: true, supportsAllDrives: true, pageToken: tok };
+      if (kapsam.driveId) p.driveId = kapsam.driveId;
       try {
-        r = Drive.Files.list({ q: "name contains '" + ifade + "' and trashed = false" + tur, corpora: 'allDrives', includeItemsFromAllDrives: true,
-          supportsAllDrives: true, pageSize: 500, pageToken: tok, fields: 'nextPageToken,files(id,name,mimeType)' });
+        p.q = "name contains '" + ifade + "' and trashed = false" + tur; p.pageSize = 500; p.fields = 'nextPageToken,incompleteSearch,files(id,name,mimeType)';
+        r = Drive.Files.list(p);
         if (!r.files) throw new Error('v2');
         fl = r.files.map(function (x) { return [x.id, x.name, x.mimeType]; });
       } catch (e) {
-        r = Drive.Files.list({ q: "title contains '" + ifade + "' and trashed = false" + tur, corpora: 'allDrives', includeItemsFromAllDrives: true,
-          supportsAllDrives: true, maxResults: 500, pageToken: tok });
+        delete p.pageSize; delete p.fields;
+        p.q = "title contains '" + ifade + "' and trashed = false" + tur; p.maxResults = 500;
+        r = Drive.Files.list(p);
         fl = (r.items || []).map(function (x) { return [x.id, x.title, x.mimeType]; });
       }
+      if (r.incompleteSearch) eksik = true;
+      ham += fl.length;
       fl.forEach(function (x) {
+        if (gorulen[x[0]]) return;
+        gorulen[x[0]] = true;
         if (uygun && !uygun(x[1], x[2])) return;
         try { l.push(DriveApp.getFileById(x[0])); } catch (e2) {}
       });
       tok = r.nextPageToken;
     } while (tok && ++n < 20);
-  } catch (e3) { rsDriveAra_.hata = String(e3).slice(0, 300); }
-  rsDriveAra_.bulunan = (rsDriveAra_.bulunan || 0) + l.length;
+    return { eksik: eksik, ham: ham };
+  }
+  try {
+    var a = ara({ corpora: 'allDrives' }), ortak = 0;
+    // Her ortak Drive ayrıca (tüm Drive'lar araması eksik ya da kısıtlı dönebiliyor).
+    rsOrtakDriveler_().forEach(function (id) { try { ara({ corpora: 'drive', driveId: id }); ortak++; } catch (e4) {} });
+    t.sorgu[ifade] = { tum: a.ham, eksikArama: a.eksik, ortakDrive: ortak, uygun: l.length };
+  } catch (e3) { t.hata = String(e3).slice(0, 300); }
+  return l;
+}
+
+/** Üyesi olunan ortak Drive kimlikleri (çalışma boyunca bir kez). */
+function rsOrtakDriveler_() {
+  if (rsOrtakDriveler_.l) return rsOrtakDriveler_.l;
+  var l = [], tok = null, n = 0;
+  try {
+    do {
+      var r;
+      try { r = Drive.Drives.list({ pageSize: 100, pageToken: tok }); (r.drives || r.items || []).forEach(function (d) { l.push(d.id); }); }
+      catch (e) { r = Drive.Drives.list({ maxResults: 100, pageToken: tok }); (r.items || []).forEach(function (d) { l.push(d.id); }); }
+      tok = r.nextPageToken;
+    } while (tok && ++n < 20);
+  } catch (e2) { (rsDriveAra_.tani = rsDriveAra_.tani || { sorgu: {}, hata: '' }).hata = 'Ortak Drive listesi: ' + String(e2).slice(0, 200); }
+  rsOrtakDriveler_.l = l;
   return l;
 }
 
@@ -363,7 +393,7 @@ function rsListe_(yeniden) {
     return x;
   }).sort(function (p, q) { return p.ciftlik.localeCompare(q.ciftlik) || (q.yil * 12 + q.ay) - (p.yil * 12 + p.ay); });
   var sonuc = { ok: true, surum: RS_SURUM_, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
-    ortakDrive: { bulunan: rsDriveAra_.bulunan || 0, hata: rsDriveAra_.hata || '' },
+    ortakDrive: rsDriveAra_.tani || null,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(RS_SONUC_, sonuc);
   return sonuc;
