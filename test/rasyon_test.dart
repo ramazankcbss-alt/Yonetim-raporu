@@ -121,4 +121,51 @@ void main() {
     expect(a.vardiyalar.single.gruplar.single.kalemler.single.yukleme, 376);
     expect(rsGrupAnahtari('Sağmal Yüksek Verim '), rsGrupAnahtari(a.gruplar.single.ad));
   });
+
+  test('ahır yerleşkesi: bölme eşleme ve yem yükü (örnek veri)', () {
+    final kutular = <RsKutu>[
+      (ad: 'YARI AÇIK AHIR 7 - SOL', r: 0, c: 0, rs: 10, cs: 1),
+      (ad: 'AHIR 8 SOL 1-2', r: 0, c: 2, rs: 6, cs: 1),
+      (ad: 'AHIR 8 SOL 3', r: 6, c: 2, rs: 4, cs: 1),
+      (ad: 'YARI AÇIK 7 SAĞ', r: 12, c: 0, rs: 10, cs: 1),
+      (ad: 'AHIR 9 sol', r: 12, c: 2, rs: 10, cs: 1),
+      (ad: 'PADOKS', r: 12, c: 4, rs: 6, cs: 1),
+      (ad: 'ESKİ AÇIK SAĞ', r: 12, c: 6, rs: 6, cs: 1),
+      (ad: '', r: 20, c: 6, rs: 2, cs: 1),
+    ];
+    expect(rsAhirEsle('AHIR 7 SOL', kutular), 0); // kapalı 7 yok → yarı açık sağmal bölmesi
+    expect(rsAhirEsle('AHIR 8 SOL 3', kutular), 2);
+    expect(rsAhirEsle('AHIR 8 SOL 1-2', kutular), 1);
+    expect(rsAhirEsle('AHIR 8 SOL 2', kutular), 1); // 1-2 bölmesinin içinde
+    expect(rsAhirEsle('AÇIK AHIR 7 SAĞ 3', kutular), 3);
+    expect(rsAhirEsle('AHIR 9 SOL 4', kutular), 4);
+    expect(rsAhirEsle('PADOKS SAĞ 1', kutular), 5);
+    expect(rsAhirEsle('AÇIK AHIR 9 SOL', kutular), -1); // açık 9 şemada yok: tahmin edilmez
+    expect(rsAhirEsle('DOĞUMHANE YANI', kutular), -1);
+
+    final a = RsAy.json({
+      'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 12,
+      'gruplar': [
+        {'ad': 'Grup A', 'ogun': 2, 'hayvan': 30, 'basKg': 40, 'gunlukKg': 1200,
+          'kalemler': [{'ad': 'MISIR SILAJ', 'anahtar': 'mısır silajı', 'miktar': 20, 'gunlukKg': 600},
+            {'ad': 'ARPA', 'anahtar': 'arpa', 'miktar': 20, 'gunlukKg': 600}],
+          'ahirlar': [{'ad': 'AHIR 7 SOL', 'hayvan': 20, 'yemlenen': 20, 'gunlukKg': 800, 'ogundeKg': 400},
+            {'ad': 'AÇIK AHIR 9 SOL', 'hayvan': 10, 'yemlenen': 10, 'gunlukKg': 400, 'ogundeKg': 200}]},
+      ],
+      'yerleske': {'sayfa': 'AHIR YERLEŞKESİ', 'satir': 22, 'sutun': 7,
+        'kutular': [for (final k in kutular) {'ad': k.ad, 'r': k.r, 'c': k.c, 'rs': k.rs, 'cs': k.cs}],
+        'notlar': [{'ad': 'YÜKSEK', 'r': 10, 'c': 0}],
+        'silaj': [{'ad': 'silaj çukuru 1', 'miktar': 12, 'tur': 'MISIR'}, {'ad': 'silaj çukuru 2', 'miktar': 5, 'tur': 'POSA'}]},
+    });
+    final muh = CiftlikRaporTam(
+      yem: const [CrTuketim(2026, 12, '1613', 'MISIR SİLAJI', 'KG', 1000, 2000), CrTuketim(2026, 12, '1613', 'ARPA', 'KG', 1000, 10000)],
+    );
+    final y = rsYerleskeYuku(a, rasyonMaliyeti(a, muh));
+    expect(y.bolmeler[0]!.single.gunlukKg, 800);
+    expect(y.bolmeler[0]!.single.gunlukTl, closeTo(800 * (20 * 2 + 20 * 10) / 40, 0.01));
+    expect(y.eslenmeyen.single.ahir, 'AÇIK AHIR 9 SOL');
+    expect(y.eslenenKg, 800);
+    expect(a.yerleske!.notlar.single.ad, 'YÜKSEK');
+    expect(rsSilajYetmeGunu(a), closeTo(12 * 1000 / 600, 0.001));
+  });
 }

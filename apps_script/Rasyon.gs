@@ -7,7 +7,7 @@
 // KVKK: dosyalarda kişisel veri beklenmez; yine de yalnızca hammadde, grup ve sayısal alanlar alınır, metinler maskelenir.
 
 var RS_DOSYA_ = 'rasyon_ozeti.json';
-var RS_SURUM_ = 3;  // 3: vardiya yükleme ve ahır dağıtımı
+var RS_SURUM_ = 5;  // 3: vardiya yükleme ve ahır dağıtımı; 5: ahır yerleşke haritası
 var RS_HARIC_SAYFA_ = /vardiya|yemci|tüketim|tuketim|fiyat|ahır yerle|ahir yerle|yerleşke/;
 // Not: JS'de /i bayrağı Türkçe "İ" harfini "i" saymaz ("VARDİYA" ≠ /vardiya/i); bu yüzden adlar önce kmKucuk_ ile küçültülür.
 var RS_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
@@ -110,6 +110,8 @@ function rsBloklar_(d) {
         if (/^toplam$/i.test(ad)) {
           b.km = kKm >= 0 ? seSayi_(hucre(i, kKm)) : 0;
           if (kTl >= 0) b.sayfaBasTl = seSayi_(hucre(i, kTl)) || seSayi_(hucre(i + 1, kTl));
+          var kCp = kol(/^cp$/);
+          if (kCp >= 0) for (var q2 = i; q2 < Math.min(d.length, i + 4); q2++) { var cpv = hucre(q2, kCp); if (/%/.test(cpv)) { b.hpOrani = seSayi_(cpv); break; } }
           break;
         }
         if (!ad) continue;
@@ -126,6 +128,15 @@ function rsBloklar_(d) {
         var hs = -1;
         for (var j1 = c; j1 < Math.min(d[k].length, c + 4); j1++) if (/^hay\.? ?say/i.test(hucre(k, j1))) hs = j1;
         if (hs < 0) continue;
+        // Ahır sütunları: Hay. Say. | Yüzde (yemlenen) | Grup Başı (günlük kg) | Öğünde (kg) | Yüzde (oran) | Dağıtım (mikserde kalan)
+        var hk = d[k].map(function (x) { return kmKucuk_(x).trim(); }), kGb = -1, kOg = -1, kOr = -1, kDg = -1;
+        for (var j3 = hs + 1; j3 < Math.min(hk.length, hs + 8); j3++) {
+          if (/^grup ba/.test(hk[j3])) kGb = j3;
+          else if (/^öğünde$|^ogunde$/.test(hk[j3])) kOg = j3;
+          else if (/^yüzde$|^yuzde$/.test(hk[j3]) && kOg >= 0) kOr = j3;
+          else if (/^dağıtım$|^dagitim$/.test(hk[j3])) kDg = j3;
+        }
+        b.ahirlar = [];
         var top = 0, topOs = 0, bulundu = false;
         for (var m = k + 1; m < Math.min(d.length, k + 30); m++) {
           var et = hucre(m, c);
@@ -133,6 +144,10 @@ function rsBloklar_(d) {
           if (/^hammaddeler$/i.test(et)) break;
           if (d[m].some(function (x) { return /öğün sayısı|ogun sayisi/i.test(String(x)); })) break;
           top += seSayi_(hucre(m, hs)); topOs += seSayi_(hucre(m, hs + 1));
+          if (et && (seSayi_(hucre(m, hs)) > 0 || (kGb >= 0 && seSayi_(hucre(m, kGb)) > 0)))
+            b.ahirlar.push({ ad: kmMaske_(et), hayvan: seSayi_(hucre(m, hs)), yemlenen: seSayi_(hucre(m, hs + 1)),
+              gunlukKg: kGb >= 0 ? seSayi_(hucre(m, kGb)) : 0, ogundeKg: kOg >= 0 ? seSayi_(hucre(m, kOg)) : 0,
+              oran: kOr >= 0 ? seSayi_(hucre(m, kOr)) : 0, kalan: kDg >= 0 ? seSayi_(hucre(m, kDg)) : 0 });
         }
         if (!bulundu) { b.hayvan = top; b.yemlenen = topOs; }
         break;
@@ -149,7 +164,7 @@ function rsOzetle_(f) {
   var dn = kaynakDonustur_(f);
   if (!dn) return { hata: 'tablo değil' };
   if (dn.hata) return { hata: dn.hata };
-  var ss = SpreadsheetApp.openById(dn.id), fiyatlar = rsFiyatListesi_(ss), gruplar = [], uyarilar = [], gorulen = {}, sayfalar = [], vardiyalar = [];
+  var ss = SpreadsheetApp.openById(dn.id), fiyatlar = rsFiyatListesi_(ss), gruplar = [], uyarilar = [], gorulen = {}, sayfalar = [], vardiyalar = [], yerleske = null;
   ss.getSheets().forEach(function (sh) {
     var ad = sh.getName(), r = sh.getLastRow(), c = sh.getLastColumn();
     sayfalar.push(ad);
@@ -169,6 +184,15 @@ function rsOzetle_(f) {
     if (/vardiya/.test(kmKucuk_(ad))) {
       var vb = rsVardiyaBloklari_(d);
       if (vb.length) vardiyalar.push({ sayfa: ad, no: vn ? +vn[1] : vardiyalar.length + 1, tarih: rsSayfaTarihi_(d), gruplar: vb });
+      return;
+    }
+    // Ahır yerleşke sayfası: bölmeler birleştirilmiş hücrelerle çizilmiş; harita olarak aktarılır (maliyete katılmaz).
+    if (/yerle[şs]ke/.test(kmKucuk_(ad))) {
+      var bir = sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).getMergedRanges().map(function (m) {
+        return { r: m.getRow() - 1, c: m.getColumn() - 1, rs: m.getNumRows(), cs: m.getNumColumns() };
+      });
+      var y = rsYerleske_(d, bir);
+      if (y.kutular.length) { y.sayfa = ad; yerleske = y; }
       return;
     }
     if (RS_HARIC_SAYFA_.test(kmKucuk_(ad))) return;
@@ -211,7 +235,7 @@ function rsOzetle_(f) {
       uyarilar.push(l[0][2] + ' birim fiyatı gruplar arasında farklı: ' + l.map(function (x) { return x[0] + ' ' + x[1] + ' TL'; }).join(', ') + '. Satır kayması olabilir; kontrol edilmeli.');
   });
   vardiyalar.sort(function (a, b) { return a.no - b.no; });
-  return { gruplar: gruplar, vardiyalar: vardiyalar, uyarilar: uyarilar, fiyatListesi: Object.keys(fiyatlar).length > 0, sayfaSayisi: sayfalar.length };
+  return { gruplar: gruplar, vardiyalar: vardiyalar, yerleske: yerleske, uyarilar: uyarilar, fiyatListesi: Object.keys(fiyatlar).length > 0, sayfaSayisi: sayfalar.length };
 }
 
 function rsDosyalar_() {
@@ -428,4 +452,44 @@ function rsVardiyaBloklari_(d) {
     }
   }
   return l;
+}
+
+/**
+ * Ahır yerleşke sayfası → harita. d: görünen değerler, bir: birleştirilmiş aralıklar ({r, c, rs, cs}, 0 tabanlı).
+ * Bölmeler: birleştirilmiş hücreler (adı sol üst hücrede). Tek hücredeki metinler not (ör. YÜKSEK / ORTA).
+ * "Silaj çukuru" satırları ayrı listelenir: yanındaki ilk sayı miktar, sonraki metin içerik türü.
+ */
+function rsYerleske_(d, bir) {
+  function hucre(r, c) { return r >= 0 && r < d.length && c >= 0 ? String((d[r] || [])[c] || '').trim() : ''; }
+  var kapli = {}, kutular = [], silaj = [], notlar = [], satir = 0, sutun = 0;
+  function silajMi(t) { return /silaj|çukur|cukur/.test(kmKucuk_(t)); }
+  function silajEkle(ad, r, c) {
+    var ton = 0, tur = '';
+    for (var j = c; j < c + 6; j++) {
+      var x = hucre(r, j);
+      if (!x) continue;
+      if (!ton && /^[\d.,]+$/.test(x)) ton = seSayi_(x);
+      else if (ton && !tur && !/^[\d.,]+$/.test(x)) { tur = x; break; }
+    }
+    silaj.push({ ad: ad, miktar: ton, tur: tur });
+  }
+  bir.slice().sort(function (a, b) { return a.r - b.r || a.c - b.c; }).forEach(function (m) {
+    for (var i = m.r; i < m.r + m.rs; i++) for (var j = m.c; j < m.c + m.cs; j++) kapli[i + ':' + j] = true;
+    var ad = '';
+    for (var i2 = m.r; i2 < m.r + m.rs && !ad; i2++) for (var j2 = m.c; j2 < m.c + m.cs && !ad; j2++) ad = hucre(i2, j2);
+    if (ad && silajMi(ad)) { silajEkle(ad, m.r, m.c + m.cs); return; }
+    kutular.push({ ad: ad, r: m.r, c: m.c, rs: m.rs, cs: m.cs });
+    satir = Math.max(satir, m.r + m.rs); sutun = Math.max(sutun, m.c + m.cs);
+  });
+  for (var r = 0; r < d.length; r++) for (var c = 0; c < (d[r] || []).length; c++) {
+    var x = hucre(r, c);
+    if (!x || kapli[r + ':' + c]) continue;
+    if (silajMi(x)) { silajEkle(x, r, c + 1); continue; }
+    if (/^[\d.,\s]+$/.test(x)) continue;
+    // Silaj satırının yanındaki tür metni (MISIR / POSA / OT) not sayılmaz.
+    if (silaj.some(function (s) { return s.tur === x; }) && /silaj|çukur|cukur/.test(kmKucuk_(d[r].join(' ')))) continue;
+    notlar.push({ ad: x, r: r, c: c });
+    satir = Math.max(satir, r + 1); sutun = Math.max(sutun, c + 1);
+  }
+  return { kutular: kutular, notlar: notlar, silaj: silaj, satir: satir, sutun: sutun };
 }
