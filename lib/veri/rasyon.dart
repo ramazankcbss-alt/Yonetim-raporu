@@ -517,13 +517,16 @@ class RsYerleske {
 
 /// Ahır adının parçaları: "YARI AÇIK AHIR 5 - SOL", "AÇIK AHIR 4 SAĞ 2", "AHIR 4 SOL 1-2", "PADOKS SAĞ 1".
 /// Veteriner kayıtlarındaki kısaltılmış konumlar yerleşke adlarına çevrilir:
-/// "A-5 SOL" / "A5 SOL" → ahır 5 sol · "A.A. 4 SOL 3" → açık ahır 4 sol, 3. bölme · "Y.A. 2 SAĞ" → yarı açık ahır 2 sağ ·
-/// "A2 SOL1 TOPALLAR" → ahır 2 sol, 1. bölme (topallar). Taraftan sonraki sayı bölme numarasıdır.
+/// "A-5 SOL" / "A5 SOL" → ahır 5 sol · "A.A. 4 SOL 3" → yarı açık 4 sol (ahır 3 tarafındaki köşe) · "Y.A. 2 SAĞ" → yarı açık 2 sağ ·
+/// "A2 SOL1 TOPALLAR" → ahır 2 sol 1 (topallar). Taraftan sonraki sayı köşe / bölme ayrımıdır; şemada ayrı çizilmemişse
+/// hayvan binanın o tarafına işlenir.
 String veterinerKonumu(String ad) {
   // _ascii noktalama işaretlerini boşluğa çevirir: "A-5 SOL" → "a 5 sol", "A.A. 4 SOL 3" → "a a 4 sol 3".
   var a = ' ${_ascii(ad)} ';
-  a = a.replaceAll(RegExp(r' y a ?(?=\d)'), ' yari acik ahir ');
-  a = a.replaceAll(RegExp(r' a a ?(?=\d)'), ' acik ahir ');
+  // İşletme kullanımı (Şekersüt): "A.A. 4" = yarı açık 4. Taraftan sonraki sayı, bölmenin hangi köşede olduğunu gösterir
+  // ("A.A. 4 SOL 3": yarı açık 4 solun ahır 3 sol tarafındaki köşesi; "A2 SOL1": ahır 2 sol 1, ahır 3 sağ tarafındaki köşe).
+  a = a.replaceAll(RegExp(r' y a ?(?=\d)'), ' yari acik ');
+  a = a.replaceAll(RegExp(r' a a ?(?=\d)'), ' yari acik ');
   a = a.replaceAll(RegExp(r' a ?(?=\d)'), ' ahir ');
   a = a.replaceAllMapped(RegExp(r'(sag|sol)(\d)'), (m) => '${m[1]} ${m[2]}');
   return a.replaceAll(RegExp(r'\s+'), ' ').trim();
