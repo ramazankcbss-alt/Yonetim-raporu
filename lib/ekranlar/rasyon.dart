@@ -26,7 +26,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   String _gorunum = 'maliyet';
 
   /// Kapsamdan ayrıntıya seçim yolu: yıl › ay › çiftlik › cins › grup › vardiya (ahırlar en altta).
-  int? _yil, _ay;
+  int? _yil, _aySec;
   String? _ciftlik, _cins, _grup;
   int? _vno;
   final Map<String, Future<YtAy>> _tDetaylar = {};
@@ -149,7 +149,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   /// Seçim yolunu verilen düzeyden itibaren temizler (1: yıl, 2: ay, 3: çiftlik, 4: cins, 5: grup, 6: vardiya).
   void _yolKes(int d) {
     if (d <= 1) _yil = null;
-    if (d <= 2) _ay = null;
+    if (d <= 2) _aySec = null;
     if (d <= 3) _ciftlik = null;
     if (d <= 4) _cins = null;
     if (d <= 5) _grup = null;
@@ -160,7 +160,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     final l = <(String, int)>[
       ('Yıllar', 1),
       if (_yil != null) ('$_yil', 2),
-      if (_ay != null) (rsAyAdlari[_ay! - 1], 3),
+      if (_aySec != null) (rsAyAdlari[_aySec! - 1], 3),
       if (_ciftlik != null) (_ciftlik!, 4),
       if (_cins != null) (_cins == '_harita' ? 'Ahır haritası' : _cins!, 5),
       if (_grup != null) (_grup!, 6),
@@ -244,21 +244,21 @@ class _RasyonEkranState extends State<RasyonEkran> {
       return [bilgi, const SizedBox(height: 8), ...l];
     }
     // 2. Ay
-    if (_ay == null) {
+    if (_aySec == null) {
       final aylar = {for (final o in kaynak.where((o) => o.yil == _yil)) o.ay}.toList()..sort((a, b) => b - a);
       l.add(BolumBasligi('$_yil · ay seçin', ikon: Icons.date_range_outlined, aciklama: 'Bütün çiftliklerin ay toplamı'));
       for (final a in aylar) {
         final ol = kaynak.where((o) => o.yil == _yil && o.ay == a);
         l.add(_duzeyKarti('${rsAyAdlari[a - 1]} $_yil', '${ol.map((o) => o.ciftlik).join(', ')} · ${_ozetMetni(ol, muh)}',
-            tik: () => setState(() => _ay = a)));
+            tik: () => setState(() => _aySec = a)));
       }
       return l;
     }
     // 3. Çiftlik
-    final ayin = kaynak.where((o) => o.yil == _yil && o.ay == _ay).toList();
+    final ayin = kaynak.where((o) => o.yil == _yil && o.ay == _aySec).toList();
     if (_ciftlik == null || !ayin.any((o) => o.ciftlik == _ciftlik)) {
       _ciftlik = null;
-      l.add(BolumBasligi('${rsAyAdlari[_ay! - 1]} $_yil · çiftlik seçin', ikon: Icons.agriculture_outlined));
+      l.add(BolumBasligi('${rsAyAdlari[_aySec! - 1]} $_yil · çiftlik seçin', ikon: Icons.agriculture_outlined));
       for (final o in ayin) {
         final g = muhasebeAyi(muh, o.ciftlik, o.yil, o.ay);
         l.add(_duzeyKarti(
@@ -311,7 +311,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
     YtGrup? ras(YtGrup g) => a.rasyon?.gruplar.where((x) => rsGrupAnahtari(x.ad) == rsGrupAnahtari(g.ad)).firstOrNull;
     if (_cins == null) return _tuketimAy(a, muh);
     final gl = esas.gruplar.where((g) => rsCins(g.ad) == _cins).toList();
-    final tl0 = gl.fold(0.0, (t, g) => t + m.grupTl(g)), bas = gl.fold(0.0, (t, g) => t + g.hayvan);
+    final tl0 = gl.fold<double>(0, (t, g) => t + m.grupTl(g)), bas = gl.fold<double>(0, (t, g) => t + g.hayvan);
     return [
       GostergeIzgarasi(kartlar: [
         GostergeKarti(ikon: Icons.payments_outlined, renk: Renk.amber, baslik: '$_cins · aylık maliyet', deger: muh == null ? '—' : tl(tl0),
@@ -463,8 +463,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
       const BolumBasligi('Hayvan cinslerine göre', ikon: Icons.category_outlined, aciklama: 'Cinse dokunarak gruplara inin'),
       for (final c in rsCinsSirasi)
         if (esas.gruplar.where((g) => rsCins(g.ad) == c).toList() case final gl when gl.isNotEmpty)
-          _duzeyKarti(c, '${sayi(gl.fold(0.0, (t, g) => t + g.hayvan))} baş · ${gl.length} grup · ${sayi(gl.fold(0.0, (t, g) => t + g.aylikKg) / 1000, ondalik: 1)} ton',
-              sag: muh == null ? '' : tl(gl.fold(0.0, (t, g) => t + m.grupTl(g))), renk: _cinsRenk[c], tik: () => setState(() => _cins = c)),
+          _duzeyKarti(c, '${sayi(gl.fold<double>(0, (t, g) => t + g.hayvan))} baş · ${gl.length} grup · ${sayi(gl.fold<double>(0, (t, g) => t + g.aylikKg) / 1000, ondalik: 1)} ton',
+              sag: muh == null ? '' : tl(gl.fold<double>(0, (t, g) => t + m.grupTl(g))), renk: _cinsRenk[c], tik: () => setState(() => _cins = c)),
       const BolumBasligi('Hammaddelere göre', ikon: Icons.inventory_2_outlined,
           aciklama: 'Rasyona göre ve sistem (fire + sayım farkı dahil) tüketimi, muhasebe kaydıyla birlikte'),
       VeriTablosu(
@@ -551,7 +551,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
       const BolumBasligi('Hayvan cinslerine göre', ikon: Icons.category_outlined, aciklama: 'Cinse dokunarak gruplara, vardiyalara ve ahırlara inin'),
       for (final c in rsCinsSirasi)
         if (a.gruplar.where((g) => rsCins(g.ad) == c).toList() case final gl when gl.isNotEmpty)
-          _duzeyKarti(c, '${sayi(gl.fold(0.0, (t, g) => t + g.hayvan))} baş · ${gl.length} grup', sag: '${sayi(gl.fold(0.0, (t, g) => t + g.gunlukKg))} kg/gün',
+          _duzeyKarti(c, '${sayi(gl.fold<double>(0, (t, g) => t + g.hayvan))} baş · ${gl.length} grup', sag: '${sayi(gl.fold<double>(0, (t, g) => t + g.gunlukKg))} kg/gün',
               renk: _cinsRenk[c], tik: () => setState(() => _cins = c)),
       if (a.yerleske != null)
         _duzeyKarti('Ahır haritası', 'Bütün grupların ahırlara dağılımı ve silaj çukurları', tik: () => setState(() => _cins = '_harita')),
