@@ -908,10 +908,11 @@ class RsSuruDetay {
   RsSuruDetay(this.tarih, this.isletme, this.satirlar);
   final DateTime tarih;
   final String isletme;
-  final List<({String olcu, double rasyon, double rapor, String raporKalem, String rasyonGrup, bool alt})> satirlar;
+  final List<({String olcu, double rasyon, double rapor, double? sap, String raporKalem, String rasyonGrup, bool alt})> satirlar;
+  SuruDokumu? sapDokum;
 }
 
-RsSuruDetay? rsSuruDetay(RsAy a, List<DetaySatir> detay) {
+RsSuruDetay? rsSuruDetay(RsAy a, List<DetaySatir> detay, {SuruDokumu? sap}) {
   final isl = a.ciftlik == 'Şekersüt' ? 'Fethiye Şube' : (a.ciftlik == 'Pan-Gev' ? 'Erentepe Şube' : null);
   if (isl == null) return null;
   final gunler = <DateTime>{
@@ -962,29 +963,40 @@ RsSuruDetay? rsSuruDetay(RsAy a, List<DetaySatir> detay) {
   final duve = gr((x) => rsCins(x.ad) == 'Düve'), ith = gr((x) => rsCins(x.ad) == 'Besi' && ithal(x));
   final yerli = gr((x) => rsCins(x.ad) == 'Besi' && !ithal(x)), buz = gr((x) => rsCins(x.ad) == 'Buzağı');
   final yuksek = gr((x) => RegExp(r'yuksek').hasMatch(_ascii(x.ad))), orta = gr((x) => RegExp(r'orta').hasMatch(_ascii(x.ad)));
+  // Sütten kesilen buzağılar "Besi 1 küçük" rasyonuyla, holstein danalar büyük besi rasyonlarıyla beslenir (Ekim 2026 karşılaştırması).
+  bool kucuk(RsGrup x) => RegExp(r'kucuk|besi 1').hasMatch(_ascii(x.ad));
+  final buyuk = [for (final x in yerli) if (!kucuk(x)) x], kesilen = [for (final x in yerli) if (kucuk(x)) x];
   final duveK = ['disi dana', 'boga alti duve', 'gebe duve', 'deforme duve'];
   final sagilan = disi['sagilan hayvan sayisi'] ?? sayi['sagilan hay say'] ?? 0;
   final ithalR = t(erkek, [for (final k in erkek.keys) if (k.contains('ithal')) k]);
-  final satirlar = <({String olcu, double rasyon, double rapor, String raporKalem, String rasyonGrup, bool alt})>[
-    (olcu: 'Sağmal (sağılan)', rasyon: bas(sagmal), rapor: sagilan, raporKalem: 'sağılan hayvan sayısı', rasyonGrup: adlar(sagmal), alt: false),
+  final kuruBos = t(disi, ['kuru bos inek', 'kuru deforme inek']);
+  double? s(List<String> c, {String? cinsiyet, String? mensei}) => sap?.say(c, cinsiyet: cinsiyet, mensei: mensei);
+  final sutEmen = t(disi, ['sut emen buzagi', 'bugun dogan buzagi']) + t(erkek, ['sut emen buzagi', 'bugun dogan buzagi']);
+  final kesilenR = t(disi, ['sutten kesilen buzagi']) + t(erkek, ['sutten kesilen buzagi']);
+  final satirlar = <({String olcu, double rasyon, double rapor, double? sap, String raporKalem, String rasyonGrup, bool alt})>[
+    (olcu: 'Sağmal (sağılan)', rasyon: bas(sagmal), rapor: sagilan, sap: null, raporKalem: 'sağılan hayvan sayısı', rasyonGrup: adlar(sagmal), alt: false),
     if (sayi.containsKey('yuksek verim'))
-      (olcu: '· Yüksek verim', rasyon: bas(yuksek), rapor: sayi['yuksek verim']!, raporKalem: 'rapor: yüksek verim', rasyonGrup: adlar(yuksek), alt: true),
+      (olcu: '· Yüksek verim', rasyon: bas(yuksek), rapor: sayi['yuksek verim']!, sap: null, raporKalem: 'rapor: yüksek verim', rasyonGrup: adlar(yuksek), alt: true),
     if (sayi.containsKey('orta verim') && (sayi['orta verim'] ?? 0) > 0 || orta.isNotEmpty)
-      (olcu: '· Orta verim', rasyon: bas(orta), rapor: sayi['orta verim'] ?? 0, raporKalem: 'rapor: orta verim', rasyonGrup: adlar(orta), alt: true),
+      (olcu: '· Orta verim', rasyon: bas(orta), rapor: sayi['orta verim'] ?? 0, sap: null, raporKalem: 'rapor: orta verim', rasyonGrup: adlar(orta), alt: true),
     if ((sayi['antibiyotik'] ?? 0) > 0)
-      (olcu: '· Antibiyotikli', rasyon: 0, rapor: sayi['antibiyotik']!, raporKalem: 'rapor: antibiyotik', rasyonGrup: 'rasyonda ayrı grup yok', alt: true),
-    (olcu: 'Kuru gebe (close up)', rasyon: bas(kuru), rapor: t(disi, ['kuru gebe inek']), raporKalem: 'kuru gebe inek', rasyonGrup: adlar(kuru), alt: false),
-    (olcu: 'Kuru boş / deforme inek', rasyon: 0, rapor: t(disi, ['kuru bos inek', 'kuru deforme inek']), raporKalem: 'kuru boş, kuru-deforme inek',
-      rasyonGrup: '—', alt: false),
-    (olcu: 'Düve', rasyon: bas(duve), rapor: t(disi, duveK), raporKalem: 'dişi dana, boğa altı, gebe, deforme düve', rasyonGrup: adlar(duve), alt: false),
-    (olcu: 'İthal besi', rasyon: bas(ith), rapor: ithalR, raporKalem: 'dışarıdan alınan (ithal)', rasyonGrup: adlar(ith), alt: false),
-    (olcu: 'Yerli besi', rasyon: bas(yerli), rapor: t(erkek, ['holstein dana', 'sutten kesilen buzagi']),
-      raporKalem: 'holstein dana, sütten kesilen erkek buzağı', rasyonGrup: adlar(yerli), alt: false),
-    (olcu: 'Sütten kesilen dişi buzağı', rasyon: 0, rapor: t(disi, ['sutten kesilen buzagi']), raporKalem: 'dişiler: sütten kesilen buzağı',
-      rasyonGrup: adlar(buz), alt: false),
-    (olcu: 'Süt emen buzağı', rasyon: 0, rapor: t(disi, ['sut emen buzagi', 'bugun dogan buzagi']) + t(erkek, ['sut emen buzagi', 'bugun dogan buzagi']),
-      raporKalem: 'dişi ve erkek süt emen, bugün doğan', rasyonGrup: 'süt / mama ile beslenir', alt: false),
-    (olcu: 'Toplam', rasyon: a.hayvan, rapor: genel, raporKalem: 'genel toplam', rasyonGrup: '${a.gruplar.length} grup', alt: false),
+      (olcu: '· Antibiyotikli', rasyon: 0, rapor: sayi['antibiyotik']!, sap: null, raporKalem: 'rapor: antibiyotik', rasyonGrup: 'rasyonda ayrı grup yok', alt: true),
+    (olcu: 'Kuru gebe (close up)', rasyon: bas(kuru), rapor: t(disi, ['kuru gebe inek']), sap: null, raporKalem: 'kuru gebe inek', rasyonGrup: adlar(kuru), alt: false),
+    if (kuruBos > 0)
+      (olcu: 'Kuru boş / deforme inek', rasyon: 0, rapor: kuruBos, sap: null, raporKalem: 'kuru boş, kuru-deforme inek', rasyonGrup: '—', alt: false),
+    (olcu: 'İnek toplamı', rasyon: bas(sagmal) + bas(kuru), rapor: sagilan + t(disi, ['kuru gebe inek']) + kuruBos, sap: s(['İNEK']),
+      raporKalem: 'sağılan + kuru', rasyonGrup: 'SAP: İNEK', alt: true),
+    (olcu: 'Düve', rasyon: bas(duve), rapor: t(disi, duveK), sap: sap == null ? null : s(['DÜVE'])! + s(['DANA'], cinsiyet: 'D')!,
+      raporKalem: 'dişi dana, boğa altı, gebe, deforme düve', rasyonGrup: '${adlar(duve)} · SAP: DÜVE + dişi DANA', alt: false),
+    (olcu: 'İthal besi', rasyon: bas(ith), rapor: ithalR, sap: s(['DANA', 'TOSUN', 'BOĞA'], cinsiyet: 'E', mensei: 'I'),
+      raporKalem: 'dışarıdan alınan (ithal)', rasyonGrup: '${adlar(ith)} · SAP: erkek ithal', alt: false),
+    (olcu: 'Holstein dana (yerli besi)', rasyon: bas(buyuk), rapor: t(erkek, ['holstein dana']), sap: s(['DANA', 'TOSUN', 'BOĞA'], cinsiyet: 'E', mensei: 'Y'),
+      raporKalem: 'erkekler: holstein dana', rasyonGrup: '${adlar(buyuk)} · SAP: erkek yerli', alt: false),
+    (olcu: 'Sütten kesilen buzağı', rasyon: bas(kesilen), rapor: kesilenR, sap: null, raporKalem: 'dişi + erkek sütten kesilen', rasyonGrup: adlar(kesilen), alt: false),
+    (olcu: 'Süt emen buzağı', rasyon: bas(buz), rapor: sutEmen, sap: null, raporKalem: 'dişi + erkek süt emen, bugün doğan', rasyonGrup: 'süt / mama ile beslenir', alt: false),
+    (olcu: 'Buzağı toplamı', rasyon: bas(kesilen) + bas(buz), rapor: kesilenR + sutEmen, sap: s(['BUZAĞI']),
+      raporKalem: 'sütten kesilen + süt emen', rasyonGrup: 'SAP: BUZAĞI', alt: true),
+    (olcu: 'Toplam', rasyon: a.hayvan, rapor: genel, sap: sap?.toplam.toDouble(), raporKalem: 'genel toplam', rasyonGrup: '${a.gruplar.length} grup', alt: false),
   ];
-  return RsSuruDetay(gun, isl, satirlar);
+  return RsSuruDetay(gun, isl, satirlar)..sapDokum = sap;
 }

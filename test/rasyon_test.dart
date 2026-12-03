@@ -290,8 +290,9 @@ void main() {
     expect(rapor('Düve'), 20);
     expect(ras('Düve'), 20);
     expect(rapor('İthal besi'), 50);
-    expect(rapor('Yerli besi'), 20);
-    expect(rapor('Sütten kesilen dişi buzağı'), 7);
+    expect(rapor('Holstein dana (yerli besi)'), 20);
+    expect(ras('Holstein dana (yerli besi)'), 20);
+    expect(rapor('Sütten kesilen buzağı'), 7);
     expect(rapor('Süt emen buzağı'), 9);
     expect(rapor('Toplam'), 215);
     expect(rapor('· Yüksek verim'), 60);
