@@ -78,7 +78,7 @@ class AsistanEkran extends StatelessWidget {
           MenuIkonu('Stok ve Sürü', Icons.inventory_2_outlined, const Color(0xFF5F5E5A), () => ac(StokSuruEkran(veri: veri))),
           MenuIkonu('Rasyon ve Yem', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(const RasyonEkran())),
           MenuIkonu('Sürü Envanteri', Icons.fact_check_outlined, const Color(0xFF0F6E56), () => ac(const SuruEnvanteriEkran())),
-          MenuIkonu('Sağlık ve Beslenme', Icons.health_and_safety_outlined, const Color(0xFF7A2E8C), () => ac(const RasyonEkran(saglik: true))),
+          MenuIkonu('Sağlık ve Beslenme', Icons.health_and_safety_outlined, const Color(0xFF7A2E8C), () => ac(const SaglikBeslenmeEkran())),
           MenuIkonu('Sürü Sağlığı ve Üreme', Icons.monitor_heart_outlined, const Color(0xFF3B6D11), () => ac(const SuremeEkran())),
           MenuIkonu('Sağlık ve Veteriner', Icons.vaccines_outlined, const Color(0xFF993C1D), () => ac(_SaglikVeteriner(veri: veri))),
           MenuIkonu('ESK', Icons.agriculture_outlined, const Color(0xFF993556), () => ac(EskEkran(veri: veri))),

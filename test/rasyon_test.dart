@@ -379,4 +379,24 @@ void main() {
     expect(r.metabolik.single.referans.last.aralik, '< 0,4');
     expect(r.metabolik.single.referans.first.aralik, '6–17,4');
   });
+
+  test('Tüketim özeti: günlük sağlık olayları, dönem uyumu ve grup-SAP özeti', () {
+    final r = Rasyonlar.json({
+      'hatalar': [],
+      'aylar': [
+        {
+          'tur': 'tuketim', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 11, 'ad': 'x', 'saglik': true,
+          'saglikGun': {'2026-11-05': {'vaka|Mastit / meme|SAĞMAL': 2, 'dogum|SAĞMAL': 1}},
+          'donemler': [{'ad': 'fresh', 'etiket': 'Taze', 'toplam': 23, 'uygun': 16, 'beklenen': ['SAĞMAL'], 'gruplar': {'SAĞMAL': 16, 'GEBE DÜVE': 6}}],
+          'kupeGruplar': [{'ad': 'BESİ 1', 'liste': 197, 'bulunan': 190, 'sinif': {'DANA|D|Y|HOLSTEIN': 60}}],
+          'sapTarih': '2026-11-30',
+        },
+      ],
+    });
+    final t = r.tuketimler.single;
+    expect(t.saglikVar, isTrue);
+    expect(t.saglikGun['2026-11-05']!['vaka|Mastit / meme|SAĞMAL'], 2);
+    expect(t.donemler.single.uygunMu('GEBE DÜVE'), isFalse);
+    expect(t.kupeGruplar.single.sinif['DANA|D|Y|HOLSTEIN'], 60);
+  });
 }

@@ -253,7 +253,7 @@ var SS_DONEMLER_ = [
  * Dönüş yalnızca sayıdır.
  */
 function ssAnaliz_(gruplar, yil, ay) {
-  var ix = ssIndeks_(), D = new Date(yil, ay, 0, 23, 59).getTime(), ayBas = new Date(yil, ay - 1, 1).getTime(), gun = 864e5;
+  var ix = ssIndeks_(), D = new Date(yil, ay, 0, 23, 59).getTime(), ayBas = new Date(yil, ay - 1, 1).getTime(), gun = 864e5, gun_ = gun;
   var grupOf = {}, sinifVar = {};
   gruplar.forEach(function (g) {
     sinifVar[ssSinif_(g.ad)] = g.ad;
@@ -305,6 +305,25 @@ function ssAnaliz_(gruplar, yil, ay) {
     if (kl) { o.yer[kl.konum] = o.yer[kl.konum] || {}; say(o.yer[kl.konum], d || 'diger'); }
   });
   o.donem = SS_DONEMLER_.map(function (x) { return donem[x[0]]; }).filter(function (x) { return x.toplam > 0; });
+  // Günlük olaylar (günlük / haftalık / aylık / yıllık görünüm için): gün → "tür|…|grup" → sayı. Hastalıkta YENİ vaka sayılır:
+  // aynı hayvanda aynı kategoride son 7 günde kayıt yoksa (revir listeleri günlüktür; tedavideki hayvan her gün tekrar yazılır).
+  o.gunluk = {};
+  function gunEkle(t, anahtar, n) {
+    var g = Utilities.formatDate(new Date(t), 'Europe/Istanbul', 'yyyy-MM-dd'), m = o.gunluk[g] = o.gunluk[g] || {};
+    m[anahtar] = (m[anahtar] || 0) + (n || 1);
+  }
+  Object.keys(ix.hayvan).forEach(function (k) {
+    var h = ix.hayvan[k], g = grupOf[k] || 'Grup listesinde yok', son = {};
+    h.ted.forEach(function (e) {
+      var yeni = !son[e.kat] || e.t - son[e.kat] > 7 * gun_;
+      son[e.kat] = e.t;
+      if (yeni && e.t >= ayBas && e.t <= D) gunEkle(e.t, 'vaka|' + e.kat + '|' + g);
+    });
+    h.dogum.forEach(function (e) { if (e.t >= ayBas && e.t <= D) gunEkle(e.t, 'dogum|' + g); });
+    h.toh.forEach(function (e) { if (e.t >= ayBas && e.t <= D) gunEkle(e.t, 'toh|' + g); });
+    h.geb.forEach(function (e) { if (e.t >= ayBas && e.t <= D) gunEkle(e.t, (e.gebe ? 'gebe|' : 'bos|') + g); });
+    h.olum.forEach(function (e) { if (e.t >= ayBas && e.t <= D) gunEkle(e.t, 'olum|' + e.kat + '|' + g); });
+  });
   // Ay içindeki olaylar: listedeki grubuna göre.
   Object.keys(ix.hayvan).forEach(function (k) {
     var h = ix.hayvan[k], g = grupOf[k], ici = function (e) { return e.t >= ayBas && e.t <= D; };
