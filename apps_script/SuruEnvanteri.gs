@@ -169,7 +169,7 @@ function seDosyalar_() {
   var it = DriveApp.searchFiles("title contains 'env' and trashed = false"), l = [], gorulen = {};
   var tum = [];
   while (it.hasNext()) tum.push(it.next());
-  tum = tum.concat(rsDriveAra_('env'));  // ortak Drive'lar
+  tum = tum.concat(rsDriveAra_('env', function (ad) { return seEnvDosyasi_(ad); }));  // ortak Drive'lar (yalnızca adı uyanlar açılır)
   for (var t = 0; t < tum.length; t++) {
     var f = tum[t], mt = f.getMimeType();
     if (gorulen[f.getId()]) continue;
