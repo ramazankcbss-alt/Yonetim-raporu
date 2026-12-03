@@ -38,7 +38,7 @@ function ssDosyalar_() {
   ['VETERİNER', 'veteriner', 'Veteriner', 'REVİR', 'TEDAVİ', 'tedavi'].forEach(function (q) {
     var it = DriveApp.searchFiles("title contains '" + q + "' and trashed = false");
     while (it.hasNext()) ekle(it.next());
-    rsDriveAra_(q).forEach(ekle);
+    rsDriveAra_(q, function (ad) { var a = rsAscii_(ad); return /veteriner|revir|tedavi/.test(a) && !/ilac|siparis|panel|bilgisi|kopya/.test(a); }).forEach(ekle);
   });
   ssDosyalar_.l = l;
   return l;

@@ -255,31 +255,36 @@ function rsDosyalar_() {
   ['rasyon', 'tüketim', 'TÜKETİM', 'tuketim'].forEach(function (a) {
     var it = DriveApp.searchFiles("title contains '" + a + "' and trashed = false");
     while (it.hasNext()) ekle(it.next());
-    rsDriveAra_(a).forEach(ekle);  // ortak Drive'lardaki dosyalar (ör. yem tüketimi dosyaları)
+    // Ortak Drive'lardaki dosyalar (ör. yem tüketimi dosyaları); adı uymayan dosya açılmaz.
+    rsDriveAra_(a, function (ad, tur) { return rsRasyonDosyasi_(ad, tur) || ytDosyasi_(ad, tur); }).forEach(ekle);
   });
   return l;
 }
 
-/** Ortak Drive'lar dahil ada göre arama (DriveApp.searchFiles ortak Drive'ları kapsamaz). Drive API v3 ya da v2. */
-function rsDriveAra_(ifade) {
+/** Ortak Drive'lar dahil ada göre arama (DriveApp.searchFiles ortak Drive'ları kapsamaz). Drive API v3 ya da v2.
+ *  uygun(ad, tur): yalnızca adı ve türü uyan dosyalar açılır (kurumdaki tüm ortak Drive'larda çok sayıda sonuç olabilir). */
+function rsDriveAra_(ifade, uygun) {
   var l = [];
   if (typeof Drive === 'undefined') return l;
-  var tok = null, n = 0;
+  var tok = null, n = 0, tur = " and (mimeType = 'application/vnd.google-apps.spreadsheet' or mimeType contains 'spreadsheetml' or mimeType contains 'ms-excel')";
   try {
     do {
       var r, fl;
       try {
-        r = Drive.Files.list({ q: "name contains '" + ifade + "' and trashed = false", corpora: 'allDrives', includeItemsFromAllDrives: true,
-          supportsAllDrives: true, pageSize: 200, pageToken: tok, fields: 'nextPageToken,files(id)' });
-        fl = r.files;
+        r = Drive.Files.list({ q: "name contains '" + ifade + "' and trashed = false" + tur, corpora: 'allDrives', includeItemsFromAllDrives: true,
+          supportsAllDrives: true, pageSize: 500, pageToken: tok, fields: 'nextPageToken,files(id,name,mimeType)' });
+        fl = (r.files || []).map(function (x) { return [x.id, x.name, x.mimeType]; });
       } catch (e) {
-        r = Drive.Files.list({ q: "title contains '" + ifade + "' and trashed = false", corpora: 'allDrives', includeItemsFromAllDrives: true,
-          supportsAllDrives: true, maxResults: 200, pageToken: tok });
-        fl = r.items;
+        r = Drive.Files.list({ q: "title contains '" + ifade + "' and trashed = false" + tur, corpora: 'allDrives', includeItemsFromAllDrives: true,
+          supportsAllDrives: true, maxResults: 500, pageToken: tok });
+        fl = (r.items || []).map(function (x) { return [x.id, x.title, x.mimeType]; });
       }
-      (fl || []).forEach(function (x) { try { l.push(DriveApp.getFileById(x.id)); } catch (e2) {} });
+      fl.forEach(function (x) {
+        if (uygun && !uygun(x[1], x[2])) return;
+        try { l.push(DriveApp.getFileById(x[0])); } catch (e2) {}
+      });
       tok = r.nextPageToken;
-    } while (tok && ++n < 50);
+    } while (tok && ++n < 20);
   } catch (e3) {}
   return l;
 }
