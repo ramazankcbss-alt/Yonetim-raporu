@@ -210,6 +210,8 @@ function seOzetle_(f) {
       o.satisKg += seSayi_(v(satir, s.satisKg));
       continue;
     }
+    // Durumu kesim / ölüm / imha olup çıkış tarihi girilmemiş kayıt: mevcut sayılmaz, veri kalitesi uyarısı olarak raporlanır.
+    if (!cik && (dk === 'KS' || dk === 'OL' || dk === 'IM')) { o.tarihsizCikis = (o.tarihsizCikis || 0) + 1; seEkle_(o.cikisCins, cins); o.cikis++; continue; }
     o.toplam++;
     seEkle_(o.cins, cins);
     seEkle_(o.irk, v(satir, s.irk).toLocaleUpperCase('tr-TR'));
