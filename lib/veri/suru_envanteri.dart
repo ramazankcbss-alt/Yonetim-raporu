@@ -157,9 +157,17 @@ class OlumAyi {
 }
 
 class SuruEnvanteri {
-  SuruEnvanteri({required this.dokumler, required this.hatalar, required this.eksik, required this.dosyaSayisi, this.olum = const {}, this.vetDogum = const {}});
+  SuruEnvanteri({required this.dokumler, required this.hatalar, required this.eksik, required this.dosyaSayisi, this.olum = const {}, this.vetDogum = const {}, this.gunluk = const {}});
 
   factory SuruEnvanteri.json(Map<String, dynamic> j) => SuruEnvanteri(
+        gunluk: {
+          if (j['gunluk'] is Map)
+            for (final c in (j['gunluk'] as Map).entries)
+              if (c.value is Map)
+                '${c.key}': {
+                  for (final a in (c.value as Map).entries) '${a.key}': _sayilar(a.value),
+                },
+        },
         vetDogum: {
           if (j['vetDogum'] is Map)
             for (final e in (j['vetDogum'] as Map).entries) '${e.key}': _sayilar(e.value),
@@ -185,6 +193,10 @@ class SuruEnvanteri {
 
   final List<SuruDokumu> dokumler;
   final List<String> hatalar;
+
+  /// Çiftlik günlük raporları (Hayvan_Detay): çiftlik → "yyyy-MM" → ilk / son (ay başı, ay sonu mevcut), doğum, giriş, nakilGelen,
+  /// kesim, ölüm, satış, nakilGiden.
+  final Map<String, Map<String, Map<String, double>>> gunluk;
 
   /// Çiftlik → "yyyy-MM" → veteriner doğum listesinde doğan buzağı sayısı (SAP doğum kaydıyla karşılaştırma).
   final Map<String, Map<String, double>> vetDogum;

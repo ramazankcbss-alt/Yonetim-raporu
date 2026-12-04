@@ -359,7 +359,9 @@ function seListe_(yeniden) {
       Object.keys(pf[cf]).forEach(function (a) { if (pf[cf][a].buzDogan) (vet[cf] = vet[cf] || {})[a] = pf[cf][a].buzDogan; });
     });
   } catch (e) {}
-  var sonuc = { ok: true, dokumler: l, olum: olum, vetDogum: vet, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
+  var gunluk = {};
+  try { gunluk = seGunlukOzet_(); } catch (e) {}
+  var sonuc = { ok: true, dokumler: l, olum: olum, vetDogum: vet, gunluk: gunluk, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(SE_SONUC_, sonuc);
   return sonuc;
@@ -374,4 +376,49 @@ function seOzetListe_(mod) {
     if (h && h.dokumler && !h.eksik) return h;
   }
   return seListe_(mod === 'yeniden');
+}
+
+
+// ---- Çiftlik günlük raporları (Hayvan_Detay) → çiftlik × ay: ay başı / ay sonu mevcut ve hareketler (mutabakat için; yalnızca sayı) ----
+var SE_ISLETME_CIFTLIK_ = { 'Fethiye Şube': 'Şekersüt', 'Erentepe Şube': 'Pan-Gev', 'Aslım Çiftliği': 'Aslım' };
+function seGunlukOzet_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DETAY_SAYFA_);
+  if (!sh || sh.getLastRow() < 2) return {};
+  var sinir = new Date(new Date().getFullYear() - 1, 0, 1), o = {}, tz = 'Europe/Istanbul', gunGiris = {}, gunCikis = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {
+    var t = r[0];
+    if (!(t instanceof Date)) t = seTarih_(String(t));
+    if (!t || t < sinir) return;
+    var cf = SE_ISLETME_CIFTLIK_[String(r[1]).trim()];
+    if (!cf) return;
+    var b = kmKucuk_(r[2]).trim(), g = kmKucuk_(r[3]).replace(/\s+/g, ' ').trim(), v = Number(r[4]) || 0;
+    if (/personel|işçi|isci|taşeron|güvenlik/.test(g)) return;
+    var a = Utilities.formatDate(t, tz, 'yyyy-MM'), gun = Utilities.formatDate(t, tz, 'yyyy-MM-dd');
+    var m = (o[cf] = o[cf] || {})[a] = o[cf][a] || {};
+    if (b === 'hayvan sayisi' && /^toplam hayv/.test(g)) {
+      if (!m.ilkGun || gun < m.ilkGun) { m.ilkGun = gun; m.ilk = v; }
+      if (!m.sonGun || gun > m.sonGun) { m.sonGun = gun; m.son = v; }
+      return;
+    }
+    function ekle(k) { m[k] = (m[k] || 0) + v; }
+    if (/bug[üu]n do[gğ]an/.test(g)) return ekle('dogum');
+    if (!/[çc][ıi]kan/.test(b) || /^toplam/.test(g) || /at[ıi]k|[öo]l[üu] do[gğ]/.test(g)) return;
+    if (/sat[ıi]n al|al[ıi]nan|gelen/.test(g)) { ekle('giris'); (gunGiris[cf + '|' + gun] = gunGiris[cf + '|' + gun] || 0); gunGiris[cf + '|' + gun] += v; return; }
+    if (/sat[ıi]lan|giden|g[öo]nderilen|nakil/.test(g)) { ekle('satis'); (gunCikis[cf + '|' + gun] = gunCikis[cf + '|' + gun] || 0); gunCikis[cf + '|' + gun] += v; return; }
+    if (/kesil|kesim/.test(g)) return ekle('kesim');
+    if (/[öo]len|[öo]l[üu]m/.test(g)) return ekle('olum');
+  });
+  // Çiftlikler arası nakil: aynı gün bir çiftlikte "satılan / giden", diğerinde aynı sayıda "satın alınan / gelen" (ör. Pan-Gev → Şekersüt).
+  Object.keys(gunGiris).forEach(function (kg) {
+    var p = kg.split('|'), cf = p[0], gun = p[1], n = gunGiris[kg];
+    Object.keys(gunCikis).forEach(function (kc) {
+      var q = kc.split('|');
+      if (q[1] !== gun || q[0] === cf || gunCikis[kc] !== n) return;
+      var a = gun.slice(0, 7), mg = o[cf][a], mc = o[q[0]][a];
+      mg.giris -= n; mg.nakilGelen = (mg.nakilGelen || 0) + n;
+      mc.satis -= n; mc.nakilGiden = (mc.nakilGiden || 0) + n;
+      gunCikis[kc] = -1;
+    });
+  });
+  return o;
 }
