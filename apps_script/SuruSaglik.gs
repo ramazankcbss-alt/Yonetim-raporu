@@ -140,7 +140,7 @@ function ssKategori_(t) {
 /** Tüm veteriner dosyalarından küpe bazlı olay indeksi (bellekte; çalışma boyunca bir kez kurulur). */
 function ssIndeks_() {
   if (ssIndeks_.o) return ssIndeks_.o;
-  var hayvan = {}, tasma = {}, buzTed = {}, buzBek = [], bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
+  var hayvan = {}, tasma = {}, buzTed = {}, buzIlk = {}, buzBek = [], bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
   function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], senk: [], duve: false, inek: false, cf: '' }); }
   function ekle(k, e) {
     var h = hy(k);
@@ -245,8 +245,13 @@ function ssIndeks_() {
   buzBek.forEach(function (x) {
     var k = x[2] || (x[0] && x[3] && tasma[x[0]] ? tasma[x[0]][x[3]] : ''), cf = x[0] || (k && hayvan[k] ? hayvan[k].cf : '');
     if (!cf) return;
-    var a = cf + '|' + x[1];
-    (buzTed[a] = buzTed[a] || {})[k || x[3]] = 1;
+    // Her buzağı yalnızca İLK tedavi gördüğü ayda sayılır: dönem toplamı = tedavi gören farklı buzağı (hastalanma oranı için).
+    var id = cf + '|' + (k || x[3]);
+    if (!buzIlk[id] || x[1] < buzIlk[id]) buzIlk[id] = x[1];
+  });
+  Object.keys(buzIlk).forEach(function (id) {
+    var a = id.split('|')[0] + '|' + buzIlk[id];
+    (buzTed[a] = buzTed[a] || {})[id] = 1;
   });
   Object.keys(hayvan).forEach(function (k) {
     ['dogum', 'toh', 'geb', 'ted', 'olum', 'abort', 'senk'].forEach(function (t) { hayvan[k][t].sort(function (a, b) { return a.t - b.t; }); });
@@ -496,7 +501,7 @@ function ssMetabolikOnb_() {
 // ---- Sürü performansı: döl verimi, geçiş dönemi, buzağı (çiftlik × ay; yalnızca toplam ve sayı) ----
 // Ortalamalar ay ay "toplam (_t) ve adet (_n)" olarak saklanır; ekranda istenen döneme (hafta / ay / yıl) toplanıp bölünür.
 var SS_PF_DOSYA_ = 'suru_performans.json';
-var SS_PF_SURUM_ = 4;  // 3: buzağı tedavileri tasma / geçici numarayla da sayılır  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
+var SS_PF_SURUM_ = 5;  // 5: buzağı ilk tedavi ayında bir kez sayılır  // 3: buzağı tedavileri tasma / geçici numarayla da sayılır  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
 
 function ssPerformans_() {
   var imza = ssImza_(), eski = kmJsonOku_(SS_PF_DOSYA_, null);
