@@ -68,7 +68,7 @@ function ssBaslik_(satir) {
     var t = false;
     if (/buza[gğ][ıi] k[üu]pe/.test(x)) { (s.buzKol = s.buzKol || []).push(j); return; }
     if (/^ya[şs]$/.test(x)) { s.yas = j; return; }
-    if (/hayvan grubu/.test(x)) { s.hgrup = j; return; }
+    if (/hayvan grubu|^grubu$|^hayvan grup$/.test(x)) { s.hgrup = j; return; }
     if (/kul[üu]be/.test(x)) { s.kulube = j; return; }
     if (/toh\.? ?say|tohumlama say/.test(x)) { s.tohNo = j; return; }
     if (/do[gğ]um tarih/.test(x)) { s.dogT = j; return; }
@@ -140,7 +140,7 @@ function ssKategori_(t) {
 /** Tüm veteriner dosyalarından küpe bazlı olay indeksi (bellekte; çalışma boyunca bir kez kurulur). */
 function ssIndeks_() {
   if (ssIndeks_.o) return ssIndeks_.o;
-  var hayvan = {}, tasma = {}, bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
+  var hayvan = {}, tasma = {}, buzTed = {}, bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
   function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], senk: [], duve: false, inek: false, cf: '' }); }
   function ekle(k, e) {
     var h = hy(k);
@@ -179,6 +179,8 @@ function ssIndeks_() {
         if (!s) { if (rt.length) blokTarih = rt[0]; continue; }
         var k = s.kupe !== undefined ? ytKupeNorm_(satir[s.kupe]) : '';
         var tm = s.tasma !== undefined ? String(satir[s.tasma] || '').trim() : '';
+        // Küpe sütununa kısa numara (tasma / kemer) yazılmışsa tasma numarası olarak kullanılır.
+        if (!k && !tm && s.kupe !== undefined) tm = String(satir[s.kupe] || '').trim();
         tm = /^\d{1,7}$/.test(tm) ? String(+tm) : '';
         if (!k && !tm) {
           // Revir listelerinde blok başlığı: "01.11.2026 REVİR TEDAVİ LİSTESİ".
@@ -229,6 +231,11 @@ function ssIndeks_() {
           e.gun = g > 0 && g < 300 ? g : 0;
           if (!e.gebe && !e.bos) continue;
         }
+        // Buzağı tedavileri küpe çözümünden bağımsız sayılır (buzağılar çoğunlukla tasma / geçici numarayla yazılır).
+        if (tur === 'ted' && e.buz && (e.cf || cf)) {
+          var ba = (e.cf || cf) + '|' + Utilities.formatDate(tarih, 'Europe/Istanbul', 'yyyy-MM');
+          (buzTed[ba] = buzTed[ba] || {})[k || tm] = 1;
+        }
         if (k) ekle(k, e);
         else bekleyen.push([cf, tm, e]);
       }
@@ -255,7 +262,7 @@ function ssIndeks_() {
     });
   });
   var gebelikSuresi = sureler.length >= 10 ? Math.round(sureler.reduce(function (a, b) { return a + b; }, 0) / sureler.length) : SS_GEBELIK_VARSAYILAN_;
-  ssIndeks_.o = { hayvan: hayvan, cozulmeyen: cozulmeyen, dosyalar: dosyalar, gebelikSuresi: gebelikSuresi, gebelikOrnek: sureler.length,
+  ssIndeks_.o = { hayvan: hayvan, buzTed: buzTed, cozulmeyen: cozulmeyen, dosyalar: dosyalar, gebelikSuresi: gebelikSuresi, gebelikOrnek: sureler.length,
     sureDoldu: sureDoldu, sure: Date.now() - t0 };
   return ssIndeks_.o;
 }
@@ -488,7 +495,7 @@ function ssMetabolikOnb_() {
 // ---- Sürü performansı: döl verimi, geçiş dönemi, buzağı (çiftlik × ay; yalnızca toplam ve sayı) ----
 // Ortalamalar ay ay "toplam (_t) ve adet (_n)" olarak saklanır; ekranda istenen döneme (hafta / ay / yıl) toplanıp bölünür.
 var SS_PF_DOSYA_ = 'suru_performans.json';
-var SS_PF_SURUM_ = 2;  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
+var SS_PF_SURUM_ = 3;  // 3: buzağı tedavileri tasma / geçici numarayla da sayılır  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
 
 function ssPerformans_() {
   var imza = ssImza_(), eski = kmJsonOku_(SS_PF_DOSYA_, null);
@@ -543,10 +550,14 @@ function ssPerformans_() {
       }
     });
     // Buzağı: ay içinde tedavi gören (her buzağı ayda bir kez) ve ölen buzağılar.
-    var aylar = {};
-    h.ted.forEach(function (e) { if (e.buz) aylar[(e.cf || h.cf) + '|' + ay(e.t)] = e; });
-    Object.keys(aylar).forEach(function (a) { ekle(aylar[a].cf || h.cf, aylar[a].t, 'buzHasta'); });
     h.olum.forEach(function (e) { ekle(e.cf || h.cf, e.t, 'olum'); if (e.buz) ekle(e.cf || h.cf, e.t, 'buzOlum'); });
+  });
+  // Buzağı: ay içinde tedavi gören farklı buzağı sayısı (küpe ya da tasma numarasına göre; numaralar saklanmaz).
+  Object.keys(ix.buzTed || {}).forEach(function (a) {
+    var p = a.split('|'), cf = p[0], m = p[1];
+    if (m < ay(bas)) return;
+    var x = (c[cf] = c[cf] || {})[m] = c[cf][m] || {};
+    x.buzHasta = (x.buzHasta || 0) + Object.keys(ix.buzTed[a]).length;
   });
   var o = { surum: SS_PF_SURUM_, imza: imza, zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm'), ciftlik: c };
   kmJsonYaz_(SS_PF_DOSYA_, o);
