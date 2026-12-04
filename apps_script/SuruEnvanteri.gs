@@ -8,7 +8,12 @@ var SE_SURUM_ = 3;  // 3: cins × cinsiyet × menşei ve cins × rasyon kırıl�
 var SE_SURUM_ESKI_ = 2;  // hesap kuralı değişince önbellek yenilenir
 // Kararla kapsam dışı bırakılan dökümler (dosya kimliği → neden). Drive'daki dosyaya dokunulmaz.
 var SE_HARIC_ = {
-  '1mXHWVfzLdEsi_dNsbYptfxwBoST1_82U': 'Eylül 2025 Şekersüt dökümü: tekil eski döküm, aylık süreklilik yok (kararla kapsam dışı)'
+  '1mXHWVfzLdEsi_dNsbYptfxwBoST1_82U': 'Eylül 2025 Şekersüt dökümü: tekil eski döküm, aylık süreklilik yok (kararla kapsam dışı)',
+  // Paylaşılan eski Excel kopyaları: yerine "… canlı hayvan envanter" aylık dökümleri geldi (04.12.2026 kararı).
+  '1DgGP77uXBu48LGXR1EglkXOinfF3nF2w': '1613 31.10.2026 ENV.xls: eski kopya, yerine aylık döküm geldi (kararla kapsam dışı)',
+  '1gaHAHD5lJAp1KvfBsGt1ZpH6g0iu1ZWQ': '1614 31.10.2026 ENV.xls: eski kopya, yerine aylık döküm geldi (kararla kapsam dışı)',
+  '1rN1ibX4qvcJ7lPWa05BgnETyPJJMkQHo': '30.11.2026 şk env.xls: eski kopya, yerine aylık döküm gelecek (kararla kapsam dışı)',
+  '18mqyaEnX30Gq57Qo9cv-vbCX5N2RLVkr': '30.11.2026 pg env.xlsx: eski kopya, yerine aylık döküm gelecek (kararla kapsam dışı)'
 };
 
 /** Dosya adı "… env" / "… ENV" ile biter (uzantı ve "(1)" gibi ekler hariç). */
