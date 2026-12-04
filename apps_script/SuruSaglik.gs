@@ -66,7 +66,14 @@ function ssBaslik_(satir) {
   h.forEach(function (x, j) {
     if (!x) return;
     var t = false;
-    if (/k[üu]pe|kay[ıi]t numaras/.test(x) && !/buza[gğ][ıi]|anne|ana |baba/.test(x)) { if (s.kupe === undefined) s.kupe = j; t = true; }
+    if (/buza[gğ][ıi] k[üu]pe/.test(x)) { (s.buzKol = s.buzKol || []).push(j); return; }
+    if (/^ya[şs]$/.test(x)) { s.yas = j; return; }
+    if (/hayvan grubu/.test(x)) { s.hgrup = j; return; }
+    if (/kul[üu]be/.test(x)) { s.kulube = j; return; }
+    if (/toh\.? ?say|tohumlama say/.test(x)) { s.tohNo = j; return; }
+    if (/do[gğ]um tarih/.test(x)) { s.dogT = j; return; }
+    if (/a[çc][ıi]klama/.test(x) && !/k[üu]pe/.test(x)) { s.aciklama = j; return; }  // yalnızca ölüm listesinde ölüm sebebi yoksa sebep olarak okunur
+    if ((/k[üu]pe|kay[ıi]t numaras|hayvan bilgisi/.test(x)) && !/buza[gğ][ıi]|anne|ana |baba/.test(x)) { if (s.kupe === undefined) s.kupe = j; t = true; }
     else if (/^tasma|kemer|hayvan no|do[gğ]uran hayvan/.test(x)) { if (s.tasma === undefined) s.tasma = j; t = true; }
     else if (/te[şs]hi[sş]|hastal[ıi]k|otopsi|sebeb/.test(x)) { if (s.teshis === undefined) s.teshis = j; t = true; }
     else if (/^grup$|konum|^grup /.test(x) && !/in[e]k|d[üu]ve/.test(x)) { if (s.konum === undefined) s.konum = j; t = true; }
@@ -104,6 +111,18 @@ function ssKonum_(x) {
   return kmMaske_(t);
 }
 
+/** Geçiş dönemi (doğum sonrası) bozukluğu: Cornell geçiş dönemi ölçütlerindeki başlıklar. */
+function ssGecis_(t) {
+  var a = rsAscii_(t);
+  if (/retensiyo|plasenta|son atilma|eti(n)? at/.test(a)) return 'retensiyo';
+  if (/humma|hipokalsem|felc|yatalak/.test(a)) return 'humma';
+  if (/abomazum|sirden|deplasman|\bda\b|lda|rda/.test(a)) return 'abomazum';
+  if (/ketoz|keton|asetonemi/.test(a)) return 'ketoz';
+  if (/metrit|endometrit|akinti|piyometra/.test(a)) return 'metrit';
+  if (/mastit|meme/.test(a)) return 'mastit';
+  return '';
+}
+
 /** Teşhis metni → kategori (beslenmeyle ilişkili metabolik bozukluklar ayrı izlenir). */
 function ssKategori_(t) {
   var a = rsAscii_(t);
@@ -122,9 +141,10 @@ function ssKategori_(t) {
 function ssIndeks_() {
   if (ssIndeks_.o) return ssIndeks_.o;
   var hayvan = {}, tasma = {}, bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
-  function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], senk: [], duve: false, inek: false }); }
+  function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], senk: [], duve: false, inek: false, cf: '' }); }
   function ekle(k, e) {
     var h = hy(k);
+    if (e.cf) h.cf = e.cf;
     if (e.tip === 'D') h.duve = true;
     if (e.tip === 'I') h.inek = true;
     if (e.tur) h[e.tur].push(e);
@@ -172,9 +192,29 @@ function ssIndeks_() {
         if (!tarih) tarih = blokTarih;
         if (!tarih || tarih > bugun) continue;
         var tipMetin = s.tip !== undefined ? rsAscii_(satir[s.tip]) : '';
-        var e = { tur: tur, t: tarih.getTime(), tip: /duve/.test(tipMetin) ? 'D' : /inek|sagmal|kuru/.test(tipMetin) ? 'I' : '' };
+        var e = { tur: tur, t: tarih.getTime(), tip: /duve/.test(tipMetin) ? 'D' : /inek|sagmal|kuru/.test(tipMetin) ? 'I' : '', cf: cf };
+        // Buzağılık tedavi dosyasında çiftlik adı yok: kulübe yazısından (ŞEKER / Ş … = Şekersüt, PAN … = Pan-Gev).
+        if (!cf && s.kulube !== undefined) {
+          var ku = rsAscii_(satir[s.kulube]);
+          e.cf = /^s(eker)?\b|^s ?\d|seker/.test(ku) ? 'Şekersüt' : /^pan|pangev/.test(ku) ? 'Pan-Gev' : '';
+        }
+        if (tur === 'dogum') {
+          // Satırdaki en eski tarih doğuran hayvanın kendi doğum tarihiyse (doğumdan en az 400 gün önce) ilk buzağılama yaşı için alınır.
+          var en = rt.reduce(function (a, b) { return b < a ? b : a; }, tarih);
+          if (tarih - en > 400 * 864e5) e.anneDogum = en.getTime();
+          if (s.buzKol) e.buzagi = s.buzKol.filter(function (j) { return ytKupeNorm_(satir[j]); }).length;
+        }
+        if (tur === 'toh' && s.tohNo !== undefined) { var no = seSayi_(satir[s.tohNo]); if (no > 0 && no < 20) e.no = no; }
         if (tur === 'ted' || tur === 'olum') {
-          e.kat = ssKategori_(s.teshis !== undefined ? satir[s.teshis] : '');
+          var tes = s.teshis !== undefined ? satir[s.teshis] : (tur === 'olum' && s.aciklama !== undefined ? satir[s.aciklama] : '');
+          e.kat = ssKategori_(tes);
+          e.gecis = ssGecis_(tes);
+          var grupMetni = rsAscii_((s.hgrup !== undefined ? satir[s.hgrup] : '') + ' ' + (s.konum !== undefined ? satir[s.konum] : '') + ' ' +
+            (s.kulube !== undefined ? 'kulube' : '') + ' ' + rsAscii_(f.getName()));
+          var yas = s.yas !== undefined ? rsAscii_(satir[s.yas]) : '';
+          var ayYas = /(\d+)\s*(gun|gunluk)/.test(yas) ? +RegExp.$1 / 30 : /(\d+)\s*ay/.test(yas) ? +RegExp.$1 : /(\d+)\s*(yas|yil)/.test(yas) ? +RegExp.$1 * 12 : null;
+          e.buz = (ayYas !== null && ayYas < 6) || /buzag|iglo|kulube|sut emen|mama/.test(grupMetni);
+          if (s.dogT !== undefined) { var dt = seTarih_(satir[s.dogT]); if (dt && dt < tarih) e.dogT = dt.getTime(); }
           e.konum = s.konum !== undefined ? ssKonum_(satir[s.konum]) : '';
           var bt = s.bit !== undefined ? seTarih_(satir[s.bit]) : null;
           e.bit = bt && bt >= tarih ? bt.getTime() : e.t;
@@ -443,3 +483,72 @@ function ssMetabolikOnb_() {
   return Object.keys(d).map(function (id) { var x = JSON.parse(JSON.stringify(d[id])); delete x.imza; return x; })
     .sort(function (a, b) { return String(b.tarih).split('.').reverse().join('').localeCompare(String(a.tarih).split('.').reverse().join('')); });
 }
+
+
+// ---- Sürü performansı: döl verimi, geçiş dönemi, buzağı (çiftlik × ay; yalnızca toplam ve sayı) ----
+// Ortalamalar ay ay "toplam (_t) ve adet (_n)" olarak saklanır; ekranda istenen döneme (hafta / ay / yıl) toplanıp bölünür.
+var SS_PF_DOSYA_ = 'suru_performans.json';
+var SS_PF_SURUM_ = 1;
+
+function ssPerformans_() {
+  var imza = ssImza_(), eski = kmJsonOku_(SS_PF_DOSYA_, null);
+  if (eski && eski.surum === SS_PF_SURUM_ && eski.imza === imza) return eski;
+  var ix = ssIndeks_();
+  if (ix.sureDoldu) return eski;
+  var gun = 864e5, bas = new Date(new Date().getFullYear() - 1, 0, 1).getTime(), c = {};
+  function ay(t) { return Utilities.formatDate(new Date(t), 'Europe/Istanbul', 'yyyy-MM'); }
+  function ekle(cf, t, k, v) {
+    if (!cf || t < bas) return;
+    var m = (c[cf] = c[cf] || {})[ay(t)] = c[cf][ay(t)] || {};
+    m[k] = (m[k] || 0) + (v === undefined ? 1 : v);
+  }
+  Object.keys(ix.hayvan).forEach(function (k) {
+    var h = ix.hayvan[k];
+    // Tohumlamanın sonucu: sonraki tohumlamadan önce (25–100 gün) gebelik muayenesi ya da 260–295 gün sonra doğum.
+    function sonuc(x, i) {
+      var y = h.toh[i + 1], ust = Math.min(y ? y.t : Infinity, x.t + 100 * gun);
+      var g = h.geb.filter(function (e) { return e.t > x.t + 25 * gun && e.t <= ust; })[0];
+      if (g) return g.gebe ? 1 : 0;
+      if (h.dogum.some(function (d) { return d.t >= x.t + 260 * gun && d.t <= x.t + 295 * gun; })) return 1;
+      return null;
+    }
+    function oncekiDogum(t) { return h.dogum.filter(function (d) { return d.t < t; }).pop(); }
+    h.dogum.forEach(function (dg, i) {
+      var cf = dg.cf || h.cf, onceki = i > 0 ? h.dogum[i - 1] : null;
+      if (onceki && dg.t - onceki.t < 250 * gun) return;  // aynı doğumun ikinci satırı (ikiz)
+      ekle(cf, dg.t, 'dogum');
+      if (dg.buzagi !== undefined) ekle(cf, dg.t, 'buzDogan', dg.buzagi);
+      if (onceki) { ekle(cf, dg.t, 'ba_t', (dg.t - onceki.t) / gun); ekle(cf, dg.t, 'ba_n'); }
+      else if ((dg.tip === 'D' || (h.duve && dg.tip !== 'I')) && dg.anneDogum) {
+        ekle(cf, dg.t, 'iby_t', (dg.t - dg.anneDogum) / gun / 30.4); ekle(cf, dg.t, 'iby_n');
+      }
+      // Geçiş dönemi: doğumdan sonraki 30 gün içinde ilk kez görülen bozukluklar (her doğum için her tür bir kez).
+      var gor = {};
+      h.ted.forEach(function (e) { if (e.gecis && e.t >= dg.t - gun && e.t <= dg.t + 30 * gun) gor[e.gecis] = true; });
+      Object.keys(gor).forEach(function (g) { ekle(cf, dg.t, 'gc_' + g); });
+    });
+    h.toh.forEach(function (x, i) {
+      var cf = x.cf || h.cf, lc = oncekiDogum(x.t), ilk = lc ? !h.toh.some(function (y) { return y.t > lc.t && y.t < x.t; })
+        : !h.toh.some(function (y) { return y.t < x.t && y.t > x.t - 400 * gun; });
+      ekle(cf, x.t, 'toh');
+      if (lc && ilk) { ekle(cf, x.t, 'itg_t', (x.t - lc.t) / gun); ekle(cf, x.t, 'itg_n'); }
+      var so = sonuc(x, i);
+      if (ilk && so !== null) { ekle(cf, x.t, 'ilk_n'); if (so) ekle(cf, x.t, 'ilk_g'); }
+      if (so === 1) {
+        var once = lc ? lc.t : x.t - 400 * gun, say = h.toh.filter(function (y) { return y.t > once && y.t <= x.t; }).length;
+        ekle(cf, x.t, 'gbt_t', say); ekle(cf, x.t, 'gbt_n');
+        if (lc) { ekle(cf, x.t, 'sp_t', (x.t - lc.t) / gun); ekle(cf, x.t, 'sp_n'); }
+      }
+    });
+    // Buzağı: ay içinde tedavi gören (her buzağı ayda bir kez) ve ölen buzağılar.
+    var aylar = {};
+    h.ted.forEach(function (e) { if (e.buz) aylar[(e.cf || h.cf) + '|' + ay(e.t)] = e; });
+    Object.keys(aylar).forEach(function (a) { ekle(aylar[a].cf || h.cf, aylar[a].t, 'buzHasta'); });
+    h.olum.forEach(function (e) { ekle(e.cf || h.cf, e.t, 'olum'); if (e.buz) ekle(e.cf || h.cf, e.t, 'buzOlum'); });
+  });
+  var o = { surum: SS_PF_SURUM_, imza: imza, zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm'), ciftlik: c };
+  kmJsonYaz_(SS_PF_DOSYA_, o);
+  return o;
+}
+
+function ssPerformansOnb_() { var o = kmJsonOku_(SS_PF_DOSYA_, null); return o ? o.ciftlik || {} : {}; }

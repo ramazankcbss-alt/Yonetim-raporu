@@ -191,6 +191,9 @@ class RsOzet {
         sapTarih = '${j['sapTarih'] ?? ''}',
         saglikKayitli = _n((j['saglikOzet'] as Map?)?['kayitli']).toInt(),
         saglikKayitsiz = _n((j['saglikOzet'] as Map?)?['kayitsiz']).toInt(),
+        sagmalKg = _sayilar(j['sagmalKg']),
+        sagmalBas = _n(j['sagmalBas']),
+        tuketimGun = _n(j['gun']).toInt(),
         rasyonKg = _n(j['rasyonKg']),
         sistemKg = _n(j['sistemKg']),
         ad = '${j['ad'] ?? ''}'.trim(),
@@ -222,6 +225,11 @@ class RsOzet {
   final String sapTarih;
   final int saglikKayitli, saglikKayitsiz;
 
+  /// Laktasyondaki grupların (yüksek / orta verim, sağmal, taze) aylık hammadde kg'ı, baş sayısı ve dosyanın gün sayısı.
+  final Map<String, double> sagmalKg;
+  final double sagmalBas;
+  final int tuketimGun;
+
   /// Yem tüketimi dosyası: rasyona göre ve sistem (fire + sayım farkı dahil) aylık toplam kg.
   final double rasyonKg, sistemKg;
   final String ad, ciftlik;
@@ -244,7 +252,7 @@ class RsOzet {
 }
 
 class Rasyonlar {
-  Rasyonlar({required this.aylar, this.tuketimler = const [], this.metabolik = const [], required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
+  Rasyonlar({required this.aylar, this.tuketimler = const [], this.metabolik = const [], this.performans = const {}, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         zaman: '${j['zaman'] ?? ''}',
         hazirlaniyor: j['hazirlaniyor'] == true,
@@ -258,6 +266,10 @@ class Rasyonlar {
         ].where((a) => a.yil >= rsIlkYil && a.tur == 'tuketim').toList(),
         hatalar: [for (final x in (j['hatalar'] as List? ?? const [])) if (x is Map) '${x['ad']}: ${x['hata']}'],
         metabolik: [for (final x in (j['metabolik'] as List? ?? const [])) if (x is Map<String, dynamic> && x['hata'] == null) MpRapor.json(x)],
+        performans: {
+          if (j['performans'] is Map)
+            for (final e in (j['performans'] as Map).entries) '${e.key}': _ikiDuzey(e.value),
+        },
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
         dosyaSayisi: _n(j['dosyaSayisi']).toInt(),
@@ -269,6 +281,9 @@ class Rasyonlar {
 
   /// Metabolik profil analiz raporları (grup özetleri; en yeni önce).
   final List<MpRapor> metabolik;
+
+  /// Sürü performansı: çiftlik → "yyyy-MM" → gösterge toplamları (döl verimi, geçiş dönemi, buzağı; ortalamalar _t / _n).
+  final Map<String, Map<String, Map<String, double>>> performans;
   final List<String> hatalar;
 
   /// Özetin hazırlandığı zaman (gg.aa.yyyy ss:dd).

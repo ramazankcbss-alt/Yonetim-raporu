@@ -413,7 +413,7 @@ function rsSonucYaz_(h) {
 /** Ekran listesi için hafif özet: ay toplamları ve hammadde birim fiyatları (çiftlikler arası fiyat karşılaştırması için). */
 function rsHafif_(x) {
   return {
-    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], metabolik: ssMetabolikOnb_(), atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
+    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], metabolik: ssMetabolikOnb_(), performans: ssPerformansOnb_(), atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
     aylar: (x.aylar || []).map(function (a) {
       if (a.tur === 'tuketim') {
         var t = { tur: 'tuketim', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, uyariSayisi: (a.uyarilar || []).length,
@@ -430,6 +430,19 @@ function rsHafif_(x) {
             return { ad: g.ad, liste: g.liste, bulunan: g.bulunan, cikmis: g.cikmis, bulunamayan: g.bulunamayan, mukerrer: g.mukerrer, sinif: sinif };
           });
           t.sapTarih = a.kupe.sapTarih || '';
+        }
+        // Süt – yem karşılaştırması: laktasyondaki (yüksek / orta verim, sağmal, taze) grupların aylık hammadde kg'ı ve baş sayısı.
+        // Maliyete esas tablo: sistem tüketimi varsa o, yoksa rasyona göre tüketim.
+        var esas = (a.bloklar || []).filter(function (b) { return b.tur === 'sistem'; })[0] || (a.bloklar || []).filter(function (b) { return b.tur === 'rasyon'; })[0];
+        if (esas) {
+          var skg = {}, sbas = 0;
+          esas.gruplar.forEach(function (g) {
+            var ad = rsAscii_(g.ad);
+            if (!/yuksek|orta|sagmal|verim|fresh|taze/.test(ad) || /close|kuru/.test(ad)) return;
+            sbas += g.hayvan || 0;
+            g.kalemler.forEach(function (k) { if (k.anahtar) skg[k.anahtar] = (skg[k.anahtar] || 0) + (k.aylikKg || 0); });
+          });
+          if (sbas > 0) { t.sagmalKg = skg; t.sagmalBas = sbas; t.gun = esas.hesapGun || esas.gun || 0; }
         }
         (a.bloklar || []).forEach(function (b) {
           var kg = 0, hy = 0;
@@ -773,6 +786,7 @@ function rsKupeArka_() {
     RS_BAS_ = Date.now();
     try { ssMetabolik_(); } catch (e) {}  // metabolik profil raporları (yalnızca yeni / değişen PDF'ler okunur)
     var kalan = rsKupeTur_();
+    if (!kalan && Date.now() - RS_BAS_ < 280000) { try { if (ssPerformans_()) { var hp = kmJsonOku_(RS_SONUC_, null); if (hp) kmJsonYaz_(RS_HAFIF_, rsHafif_(hp)); } } catch (e) {} }
     ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'rsKupeArka_'; })
       .forEach(function (t) { ScriptApp.deleteTrigger(t); });
     if (kalan > 0) rsKupeBaslat_(1);
