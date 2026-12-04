@@ -1,5 +1,6 @@
-/// Sürü Envanteri: SAP canlı hayvan envanteri dökümlerinden (Drive'daki "… env" dosyaları) çiftlik bazında
-/// mevcut, yaş ve rasyon grubu, kayıtlı değer ve dökümler arası değişim. Yalnızca toplu sayılar gösterilir.
+/// Sürü Envanteri: Drive'daki "11 - Sürü Envanteri" klasörünün SAP raporlarından (çiftlik geçmiş envanter raporu, detaylı ölüm
+/// raporu) çiftlik bazında mevcut, yaş ve rasyon grubu, maliyet tipi, aylık giriş / çıkış ve ölüm / zorunlu kesim nedenleri.
+/// Yalnızca toplu sayılar gösterilir.
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
@@ -51,24 +52,25 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
           }
           if (s.hasError) return HataGovde(mesaj: '${s.error}', yenile: _yenile);
           final v = s.data!;
-          if (v.dokumler.isEmpty) {
+          if (v.dokumler.isEmpty && v.olum.isEmpty) {
             return ListView(padding: const EdgeInsets.all(16), children: [
               const BilgiKutusu(
-                  yazi: 'Drive\'da adı "env" ile biten (ör. "30.11.2026 şk env") bir hayvan envanteri dökümü bulunamadı.'),
+                  yazi: 'Drive\'daki "11 - Sürü Envanteri – SAP dökümleri" klasöründe okunabilir bir envanter ya da ölüm raporu bulunamadı.'),
               for (final h in v.hatalar) Padding(padding: const EdgeInsets.only(top: 8), child: BilgiKutusu(yazi: h, uyari: true)),
             ]);
           }
           final ciftlikler = v.ciftlikler;
           final c = ciftlikler.contains(_ciftlik) ? _ciftlik! : ciftlikler.first;
           final dokumler = v.ciftlik(c);
-          final di = (_dokum[c] ?? 0).clamp(0, dokumler.length - 1);
-          final d = dokumler[di];
+          final di = dokumler.isEmpty ? 0 : (_dokum[c] ?? 0).clamp(0, dokumler.length - 1);
+          final d = dokumler.isEmpty ? null : dokumler[di];
           final onceki = di + 1 < dokumler.length ? dokumler[di + 1] : null;
           return RefreshIndicator(
             onRefresh: () async => _yenile(),
             child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 28), children: [
               const BilgiKutusu(
-                  yazi: 'Kaynak: SAP canlı hayvan envanteri dökümleri (Drive\'da adı "env" ile biten dosyalar). '
+                  yazi: 'Kaynak: Drive\'daki "11 - Sürü Envanteri – SAP dökümleri" klasörü (alt klasörler dahil): çiftlik geçmiş envanter '
+                      'raporu ve detaylı ölüm raporu. '
                       'KVKK ve veri en aza indirme gereği yalnızca toplu sayılar alınır; küpe numarası, ana/baba küpe, '
                       'kayıt yapan kullanıcı, satıcı ve müşteri bilgisi okunmaz ve saklanmaz.'),
               if (v.eksik > 0)
@@ -79,13 +81,14 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
               const SizedBox(height: 8),
               GostergeIzgarasi(kartlar: [
                 for (final x in ciftlikler)
-                  GostergeKarti(
-                    ikon: Icons.pets_outlined,
-                    renk: x == c ? Renk.ana : Renk.soluk,
-                    baslik: x,
-                    deger: sayi(v.son(x)!.toplam.toDouble()),
-                    alt: v.son(x)!.tarih == null ? 'baş' : '${tarihKisa(v.son(x)!.tarih!)} itibarıyla, baş',
-                  ),
+                  if (v.son(x) != null)
+                    GostergeKarti(
+                      ikon: Icons.pets_outlined,
+                      renk: x == c ? Renk.ana : Renk.soluk,
+                      baslik: x,
+                      deger: sayi(v.son(x)!.toplam.toDouble()),
+                      alt: v.son(x)!.tarih == null ? 'baş' : '${tarihKisa(v.son(x)!.tarih!)} itibarıyla, baş',
+                    ),
                 if (ciftlikler.length > 1)
                   GostergeKarti(ikon: Icons.summarize_outlined, baslik: 'Toplam (son dökümler)', deger: sayi(v.toplamMevcut.toDouble()), alt: 'baş'),
               ]),
@@ -95,13 +98,15 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
                   ChoiceChip(label: Text(x), selected: x == c, onSelected: (_) => setState(() => _ciftlik = x)),
               ]),
               const SizedBox(height: 10),
-              Secici<int>(
-                secenekler: [for (var i = 0; i < dokumler.length; i++) i],
-                secili: di,
-                etiket: (i) => dokumler[i].tarih == null ? dokumler[i].ad : '${tarihKisa(dokumler[i].tarih!)} dökümü',
-                degisti: (i) => setState(() => _dokum[c] = i),
-              ),
-              ..._dokumGovde(d, onceki),
+              if (dokumler.length > 1)
+                Secici<int>(
+                  secenekler: [for (var i = 0; i < dokumler.length; i++) i],
+                  secili: di,
+                  etiket: (i) => dokumler[i].tarih == null ? dokumler[i].ad : '${tarihKisa(dokumler[i].tarih!)} dökümü',
+                  degisti: (i) => setState(() => _dokum[c] = i),
+                ),
+              if (d != null) ..._dokumGovde(d, onceki),
+              ..._olumBolumu(v.olum[c] ?? const {}),
               if (v.hatalar.isNotEmpty) ...[
                 const BolumBasligi('Okunamayan dosyalar', ikon: Icons.error_outline, renk: Renk.amber),
                 for (final h in v.hatalar) Padding(padding: const EdgeInsets.only(bottom: 6), child: BilgiKutusu(yazi: h, uyari: true)),
@@ -153,8 +158,13 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
       _Dagilim(veri: d.cinsiyet, toplam: d.toplam.toDouble()),
       const SizedBox(height: 8),
       _Dagilim(veri: d.mensei, toplam: d.toplam.toDouble()),
-      const BolumBasligi('SAP durum kodu', ikon: Icons.qr_code_2_outlined, aciklama: 'Envanterdeki "Durum" sütunu, kod olarak'),
+      if (d.maliyet.isNotEmpty) ...[
+        const BolumBasligi('Maliyet tipi', ikon: Icons.account_tree_outlined, aciklama: 'SAP maliyet tipi: duran varlık, besi, damızlık, yavru'),
+        _Dagilim(veri: d.maliyet, toplam: d.toplam.toDouble()),
+      ],
+      const BolumBasligi('Hayvan durumu (SAP)', ikon: Icons.qr_code_2_outlined, aciklama: 'Yetişkin, genç, doğan hayvan, duran varlık'),
       _Dagilim(veri: d.durum, toplam: d.toplam.toDouble()),
+      if (d.aylik.isNotEmpty) ..._aylikHareket(d),
       if (d.deger > 0) ...[
         const BolumBasligi('Kayıtlı değer (cins bazında)', ikon: Icons.account_balance_outlined, renk: Renk.amber),
         for (final e in siraliSayilar(d.degerCins))
@@ -173,6 +183,69 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
         child: Text('Dosya: ${d.ad}', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
       ),
     ];
+  }
+
+  List<Widget> _aylikHareket(SuruDokumu d) {
+    final aylar = d.aylik.keys.toList()..sort((a, b) => b.compareTo(a));
+    String n(Map<String, double> m, String k) => (m[k] ?? 0) == 0 ? '—' : sayi(m[k]);
+    return [
+      const BolumBasligi('Aylık giriş ve çıkışlar', ikon: Icons.swap_vert,
+          aciklama: 'Geçmiş envanter raporundaki tarihlere göre: doğan hayvanlar doğum, diğer girişler giriş tarihinde; kesim, ölüm '
+              've imha çıkış tarihinde sayılır. Satışlar bu raporda yer almaz.'),
+      VeriTablosu(
+        basliklar: const ['Ay', 'Doğum', 'Giriş', 'Kesim', 'Ölüm', 'İmha'],
+        ilkSutunGenislik: 90,
+        satirlar: [
+          for (final a in aylar)
+            [_ayAdi(a), n(d.aylik[a]!, 'dogum'), n(d.aylik[a]!, 'giris'), n(d.aylik[a]!, 'kesim'), n(d.aylik[a]!, 'olum'), n(d.aylik[a]!, 'imha')],
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _olumBolumu(Map<String, OlumAyi> m) {
+    if (m.isEmpty) return const [];
+    final aylar = m.keys.toList()..sort((a, b) => b.compareTo(a));
+    final son12 = aylar.take(12).toList();
+    final grup = <String, double>{}, neden = <String, double>{};
+    var top = 0.0;
+    for (final a in son12) {
+      final x = m[a]!;
+      top += x.n;
+      x.grup.forEach((k, v) => grup[k] = (grup[k] ?? 0) + v);
+      x.neden.forEach((k, v) => neden[k] = (neden[k] ?? 0) + v);
+    }
+    final enSik = siraliSayilar(neden).take(10);
+    return [
+      const BolumBasligi('Ölüm ve zorunlu kesim', ikon: Icons.monitor_heart_outlined, renk: Renk.kirmizi,
+          aciklama: 'SAP detaylı ölüm raporu: çıkış tarihine göre aylık. Ortalama yaş ay olarak.'),
+      VeriTablosu(
+        basliklar: const ['Ay', 'Ölüm', 'Zor. kesim', 'İmha', 'Sigortalı', 'Ort. yaş'],
+        ilkSutunGenislik: 90,
+        satirlar: [
+          for (final a in aylar)
+            [
+              _ayAdi(a),
+              sayi(m[a]!.olum),
+              sayi(m[a]!.kesim),
+              m[a]!.imha == 0 ? '—' : sayi(m[a]!.imha),
+              sayi(m[a]!.sigortali),
+              m[a]!.yasN == 0 ? '—' : sayi(m[a]!.yasT / m[a]!.yasN),
+            ],
+        ],
+      ),
+      BolumBasligi('Neden grupları', ikon: Icons.pie_chart_outline, aciklama: 'Son ${son12.length} ayın toplamı (${sayi(top)} baş)'),
+      _Dagilim(veri: grup, toplam: top),
+      const BolumBasligi('En sık nedenler', ikon: Icons.format_list_numbered),
+      _Dagilim(veri: {for (final e in enSik) e.key: e.value}, toplam: top),
+    ];
+  }
+
+  static const _aylarKisa = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  String _ayAdi(String a) {
+    final p = a.split('-');
+    final m = p.length > 1 ? int.tryParse(p[1]) : null;
+    return m == null || m < 1 || m > 12 ? a : '${_aylarKisa[m - 1]} ${p[0]}';
   }
 
   List<Widget> _karsilastirma(SuruFarki f) => [
