@@ -935,20 +935,21 @@ class _SbMetabolik extends StatelessWidget {
       final gruplar = _sbTopla(k, 'n', 1);
       return [
         for (final g in gruplar.keys)
-          '$g grubu: ${_liste(_sbAra(k, 'disari', g), son: ' aralık dışı').ifEmpty('tüm değerler aralıkta')}',
+          '${rs.mpGrupAdi(g)}: ${_liste(_sbAra(k, 'disari', g), son: ' aralık dışı').ifEmpty('tüm değerler aralıkta')}',
       ].join(' · ');
     }
 
     return _AyListe(
       l: l,
       not: 'Laboratuvar metabolik profil raporları (kan serumu). Referans aralıkları raporun kendisinden. Sonuç grup bazında okunur: '
-          'grup harfi numune kodunun sonundaki harftir (ör. Ş-2319-K → K). Numune ve hayvan numaraları saklanmaz.',
+          'grup numune kodunun sonundaki harften okunur: K, O, B = sağmal grubundan küçük, orta ve büyük cüsseli; harfsiz numuneler '
+          'gebe grup. Numune ve hayvan numaraları saklanmaz.',
       ozet: ozet,
       detay: (k) => [
         for (final x in k)
           if (raporlar[x.t] case final m?)
             for (final g in m.gruplar) ...[
-              _baslik('${g.harf == '—' ? 'Grup harfi yok' : '${g.harf} grubu'} (${g.n} numune)'),
+              _baslik('${g.ad} (${g.n} numune)'),
               for (final q in m.referans)
                 if (g.ort[q.kod] != null)
                   Padding(
