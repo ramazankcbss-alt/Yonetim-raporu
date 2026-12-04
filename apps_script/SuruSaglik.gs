@@ -584,3 +584,6 @@ function ssPerformansArka_() {
 }
 
 function ssPerformansOnb_() { var o = kmJsonOku_(SS_PF_DOSYA_, null); return o ? o.ciftlik || {} : {}; }
+
+/** Düzenleyiciden elle çalıştırma: sürü performansı göstergelerini hemen hesaplar (işlev listesinde görünür). */
+function suruPerformansiHesapla() { ssPerformansArka_(); }
