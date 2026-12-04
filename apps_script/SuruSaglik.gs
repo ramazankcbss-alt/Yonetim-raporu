@@ -114,7 +114,7 @@ function ssKonum_(x) {
 /** Geçiş dönemi (doğum sonrası) bozukluğu: Cornell geçiş dönemi ölçütlerindeki başlıklar. */
 function ssGecis_(t) {
   var a = rsAscii_(t);
-  if (/retensiyo|plasenta|son atilma|eti(n)? at/.test(a)) return 'retensiyo';
+  if (/retensiyo|retentio|retensiy|sekundin|secundin|plasenta|son atilma|son atma|son tutul|es atma|es atilma|eti(n)? at|\brs\b/.test(a)) return 'retensiyo';
   if (/humma|hipokalsem|felc|yatalak/.test(a)) return 'humma';
   if (/abomazum|sirden|deplasman|\bda\b|lda|rda/.test(a)) return 'abomazum';
   if (/ketoz|keton|asetonemi/.test(a)) return 'ketoz';
@@ -488,7 +488,7 @@ function ssMetabolikOnb_() {
 // ---- Sürü performansı: döl verimi, geçiş dönemi, buzağı (çiftlik × ay; yalnızca toplam ve sayı) ----
 // Ortalamalar ay ay "toplam (_t) ve adet (_n)" olarak saklanır; ekranda istenen döneme (hafta / ay / yıl) toplanıp bölünür.
 var SS_PF_DOSYA_ = 'suru_performans.json';
-var SS_PF_SURUM_ = 1;
+var SS_PF_SURUM_ = 2;  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
 
 function ssPerformans_() {
   var imza = ssImza_(), eski = kmJsonOku_(SS_PF_DOSYA_, null);
@@ -510,6 +510,8 @@ function ssPerformans_() {
       var g = h.geb.filter(function (e) { return e.t > x.t + 25 * gun && e.t <= ust; })[0];
       if (g) return g.gebe ? 1 : 0;
       if (h.dogum.some(function (d) { return d.t >= x.t + 260 * gun && d.t <= x.t + 295 * gun; })) return 1;
+      // Muayene kaydı yoksa: 18–100 gün içinde yeniden tohumlanan inek kızgınlığa geri dönmüştür (gebe değil).
+      if (y && y.t >= x.t + 18 * gun && y.t <= x.t + 100 * gun) return 0;
       return null;
     }
     function oncekiDogum(t) { return h.dogum.filter(function (d) { return d.t < t; }).pop(); }
@@ -518,7 +520,7 @@ function ssPerformans_() {
       if (onceki && dg.t - onceki.t < 250 * gun) return;  // aynı doğumun ikinci satırı (ikiz)
       ekle(cf, dg.t, 'dogum');
       if (dg.buzagi !== undefined) ekle(cf, dg.t, 'buzDogan', dg.buzagi);
-      if (onceki) { ekle(cf, dg.t, 'ba_t', (dg.t - onceki.t) / gun); ekle(cf, dg.t, 'ba_n'); }
+      if (onceki) { var ba = (dg.t - onceki.t) / gun; if (ba >= 300 && ba <= 900) { ekle(cf, dg.t, 'ba_t', ba); ekle(cf, dg.t, 'ba_n'); } }
       else if ((dg.tip === 'D' || (h.duve && dg.tip !== 'I')) && dg.anneDogum) {
         ekle(cf, dg.t, 'iby_t', (dg.t - dg.anneDogum) / gun / 30.4); ekle(cf, dg.t, 'iby_n');
       }
