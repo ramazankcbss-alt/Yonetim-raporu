@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../bicim.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import '../veri/stok_suru.dart' show SuruHareketleri;
 import '../veri/suru_envanteri.dart';
 import 'bilesenler.dart';
 import 'esk.dart' show tl;
@@ -20,6 +21,7 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
   late Future<SuruEnvanteri> _f = _yukle();
   String? _ciftlik;
   final Map<String, int> _dokum = {};
+  final Map<String, String> _mutAy = {};
 
   Future<SuruEnvanteri> _yukle({String mod = 'hizli'}) async => SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri(mod: mod));
 
@@ -106,6 +108,7 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
                   degisti: (i) => setState(() => _dokum[c] = i),
                 ),
               if (d != null) ..._dokumGovde(d, onceki),
+              ..._mutabakat(v, c),
               if (d != null && d.aylik.isNotEmpty) ..._kayitKontrolu(d, v.vetDogum[c] ?? const {}),
               ..._olumBolumu(v.olum[c] ?? const {}),
               if (v.hatalar.isNotEmpty) ...[
@@ -283,6 +286,102 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
               ];
             }(),
         ],
+      ),
+    ];
+  }
+
+  /// Kaynaklar arası mutabakat (resmî kaynak SAP): ay başı mevcut + hareketler = hesaplanan ay sonu; günlük rapor, SAP, Sürü Hareketleri
+  /// ve veteriner kayıtları kalem kalem yan yana. Ayın 10'una kadar "SAP girişi sürüyor", sonrasında fark "mutabakat bekliyor".
+  List<Widget> _mutabakat(SuruEnvanteri v, String c) {
+    final g = v.gunluk[c] ?? const <String, Map<String, double>>{};
+    final sapG = v.ciftlik(c).where((x) => x.gecmis).firstOrNull;
+    final aylar = {...g.keys.where((a) => g[a]!.containsKey('son') || g[a]!.length > 1), ...?sapG?.aylik.keys}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    final secenek = aylar.take(4).toList();
+    if (secenek.isEmpty) return const [];
+    final a = secenek.contains(_mutAy[c]) ? _mutAy[c]! : secenek.first;
+    final p = a.split('-');
+    final yil = int.parse(p[0]), ay = int.parse(p[1]);
+    final ayBasi = DateTime(yil, ay, 1), aySonu = DateTime(yil, ay + 1, 0);
+    String ak(DateTime t) => '${t.year}-${t.month.toString().padLeft(2, '0')}';
+    final onceki = ak(DateTime(yil, ay - 1, 1));
+
+    // SAP ay sonu / ay başı mevcut: tam o tarihteki döküm (ay sonu geçmiş envanter raporu) ya da rapor tarihi aynı günse güncel rapor.
+    double? sapMevcut(DateTime t) {
+      for (final x in v.ciftlik(c)) {
+        if (x.tarih != null && x.tarih!.year == t.year && x.tarih!.month == t.month && x.tarih!.day == t.day) return x.toplam.toDouble();
+      }
+      return null;
+    }
+
+    final gm = g[a] ?? const <String, double>{}, sm = sapG?.aylik[a] ?? const <String, double>{};
+    final SuruHareketleri? sh = VeriDeposu.ben.veri?.suruHareketleri;
+    double? shK(bool Function(String) f) {
+      if (sh == null) return null;
+      var t = 0.0;
+      var dolu = false;
+      for (final k in sh.kalemler(c, yil)) {
+        if (!f(k)) continue;
+        final x = sh.deger(c, yil, ay, k);
+        if (x != null) {
+          t += x;
+          dolu = true;
+        }
+      }
+      return dolu ? t : null;
+    }
+
+    final gunAcilis = g[onceki]?['son'] ?? gm['ilk'];
+    final kalemler = <(String, double?, double?, double?, double?)>[
+      ('Ay başı mevcut', gunAcilis, sapMevcut(ayBasi.subtract(const Duration(days: 1))), null, null),
+      ('Doğum', gm['dogum'] ?? 0, sapG == null ? null : sm['dogum'] ?? 0, shK((k) => k == 'DOĞUM'), v.vetDogum[c]?[a]),
+      ('Giriş (alım, nakil)', (gm['giris'] ?? 0) + (gm['nakilGelen'] ?? 0), sapG == null ? null : sm['giris'] ?? 0,
+          shK((k) => k.contains('GELEN') || k.contains('ALINAN')), null),
+      ('Kesim', gm['kesim'] ?? 0, sapG == null ? null : sm['kesim'] ?? 0, shK((k) => k.contains('KESİM') || k.startsWith('KESİLEN')), null),
+      ('Ölüm, imha', gm['olum'] ?? 0, sapG == null ? null : (sm['olum'] ?? 0) + (sm['imha'] ?? 0), shK((k) => k.startsWith('ÖLEN')), null),
+      ('Çıkış (satış, nakil)', (gm['satis'] ?? 0) + (gm['nakilGiden'] ?? 0), sapG == null ? null : sm['cikis'] ?? 0,
+          shK((k) => k.contains('GİDEN') || k.contains('SATILAN') || k.contains('GÖNDERİLEN')), null),
+    ];
+    double? hesap(int i) {
+      final ac = i == 1 ? kalemler[0].$2 : kalemler[0].$3;
+      if (ac == null) return null;
+      double f(int j) => (i == 1 ? kalemler[j].$2 : kalemler[j].$3) ?? 0;
+      return ac + f(1) + f(2) - f(3) - f(4) - f(5);
+    }
+
+    final gunHesap = hesap(1), gunSon = gm['son'], sapSon = sapMevcut(aySonu);
+    final kapandi = !DateTime.now().isBefore(DateTime(yil, ay + 1, 10));
+    String isaret(double? x, double? y) => x == null || y == null ? '' : (x == y ? '✓' : '⚠');
+    final farkli = [
+      for (final k in kalemler.skip(1)) if (k.$2 != null && k.$3 != null && k.$2 != k.$3) k.$1,
+      if (gunSon != null && sapSon != null && gunSon != sapSon) 'Ay sonu mevcut',
+    ];
+    final durum = farkli.isEmpty
+        ? (sapSon == null && !kapandi ? 'SAP girişi sürüyor' : 'Tamam')
+        : (kapandi ? 'Mutabakat bekliyor: ${farkli.join(', ')}' : 'SAP girişi sürüyor (fark: ${farkli.join(', ')})');
+    String n(double? x) => x == null ? '—' : sayi(x);
+    return [
+      const BolumBasligi('Kaynaklar arası mutabakat', ikon: Icons.rule_folder_outlined,
+          aciklama: 'Resmî kaynak SAP. Günlük rapor: çiftlik günlük raporları; Sürü Hareketleri tablosu aylık ortalama mevcut yazdığından '
+              'yalnızca hareketleri karşılaştırılır. Çiftlikler arası aynı gün, aynı sayıdaki giriş / çıkış nakil sayılır. ✓ günlük rapor ile SAP aynı · ⚠ farklı.'),
+      Secici<String>(secenekler: secenek, secili: a, etiket: _ayAdi, degisti: (x) => setState(() => _mutAy[c] = x)),
+      VeriTablosu(
+        basliklar: const ['Kalem', 'Günlük rapor', 'SAP', 'Sürü Hrk.', 'Veteriner', ''],
+        ilkSutunGenislik: 150,
+        satirlar: [
+          for (final k in kalemler) [k.$1, n(k.$2), n(k.$3), n(k.$4), n(k.$5), isaret(k.$2, k.$3)],
+          ['Hesaplanan ay sonu', n(gunHesap), n(hesap(2)), '', '', ''],
+          ['Ay sonu mevcut', n(gunSon), n(sapSon), '', '', isaret(gunSon, sapSon)],
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 4),
+        child: BilgiKutusu(
+          uyari: farkli.isNotEmpty && kapandi,
+          yazi: '${_ayAdi(a)}: $durum.'
+              '${gunHesap != null && gunSon != null && gunHesap != gunSon ? ' Günlük raporda hareketlerden hesaplanan ay sonu (${sayi(gunHesap)}) ile yazılan ay sonu (${sayi(gunSon)}) arasında ${sayi((gunSon - gunHesap).abs())} baş fark var.' : ''}'
+              '${sapSon == null ? ' SAP ay sonu dökümü henüz yok; eklendiğinde kendiliğinden karşılaştırılır.' : ''}',
+        ),
       ),
     ];
   }
