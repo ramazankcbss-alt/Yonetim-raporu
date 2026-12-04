@@ -1250,6 +1250,16 @@ class MpParametre {
 
 String _mpSayi(double v) => (v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2).replaceAll(RegExp(r'0$'), '')).replaceAll('.', ',');
 
+/// Metabolik profil numune grubu: numune kodunun sonundaki harf (Şekersüt, 13.11.2026 bilgisi).
+/// K / O / B = sağmal grubundan küçük / orta / büyük cüsseli; harfsiz numuneler gebe grup.
+String mpGrupAdi(String harf) => switch (harf.trim().toUpperCase()) {
+      'K' => 'Sağmal – küçük cüsseli',
+      'O' => 'Sağmal – orta cüsseli',
+      'B' => 'Sağmal – büyük cüsseli',
+      '—' || '' => 'Gebe grup',
+      final h => '$h grubu',
+    };
+
 class MpGrup {
   MpGrup.json(Map<String, dynamic> j)
       : harf = '${j['harf'] ?? '—'}',
@@ -1261,6 +1271,8 @@ class MpGrup {
   final String harf;
   final int n;
   final Map<String, double> ort, olculen, yuksek, dusuk;
+
+  String get ad => mpGrupAdi(harf);
 
   /// Aralık dışı numune sayısı (yüksek + düşük).
   int disari(String kod) => ((yuksek[kod] ?? 0) + (dusuk[kod] ?? 0)).toInt();
