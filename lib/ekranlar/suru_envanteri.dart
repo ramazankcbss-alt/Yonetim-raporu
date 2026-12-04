@@ -106,6 +106,7 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
                   degisti: (i) => setState(() => _dokum[c] = i),
                 ),
               if (d != null) ..._dokumGovde(d, onceki),
+              if (d != null && d.aylik.isNotEmpty) ..._kayitKontrolu(d, v.vetDogum[c] ?? const {}),
               ..._olumBolumu(v.olum[c] ?? const {}),
               if (v.hatalar.isNotEmpty) ...[
                 const BolumBasligi('Okunamayan dosyalar', ikon: Icons.error_outline, renk: Renk.amber),
@@ -246,6 +247,42 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
       _Dagilim(veri: grup, toplam: top),
       const BolumBasligi('En sık nedenler', ikon: Icons.format_list_numbered),
       _Dagilim(veri: {for (final e in enSik) e.key: e.value}, toplam: top),
+    ];
+  }
+
+  /// SAP kayıt kontrolü: veteriner doğum listesinde doğan buzağı ile SAP'ye "doğan hayvan" olarak girilenler, ay ay.
+  /// SAP girişleri ay sonu sayımına göre izleyen ayın ilk haftasında yapıldığından son ay "giriş sürüyor" olarak işaretlenir.
+  List<Widget> _kayitKontrolu(SuruDokumu d, Map<String, double> vet) {
+    final aylar = {...vet.keys, ...d.aylik.keys.where((a) => (d.aylik[a]!['dogum'] ?? 0) > 0)}.toList()..sort((a, b) => b.compareTo(a));
+    if (aylar.isEmpty || vet.isEmpty) return const [];
+    final bugun = DateTime.now();
+    bool suruyor(String a) {
+      final p = a.split('-');
+      final y = int.tryParse(p[0]) ?? 0, m = int.tryParse(p.length > 1 ? p[1] : '') ?? 0;
+      return bugun.isBefore(DateTime(y, m + 1, 10));
+    }
+
+    return [
+      const BolumBasligi('SAP kayıt kontrolü', ikon: Icons.fact_check_outlined,
+          aciklama: 'Veteriner doğum listesinde doğan buzağı ile SAP\'ye doğan hayvan olarak girilenler. Saha kayıtları SAP\'ye ay sonu '
+              'sayımıyla izleyen ayın ilk haftasında girildiğinden, ayın 10\'una kadar fark olağandır.'),
+      VeriTablosu(
+        basliklar: const ['Ay', 'Veteriner', 'SAP', 'Fark', 'Durum'],
+        ilkSutunGenislik: 90,
+        satirlar: [
+          for (final a in aylar.take(12))
+            () {
+              final ve = vet[a] ?? 0, sa = d.aylik[a]?['dogum'] ?? 0, f = sa - ve;
+              return [
+                _ayAdi(a),
+                sayi(ve),
+                sayi(sa),
+                f == 0 ? '—' : (f > 0 ? '+' : '') + sayi(f),
+                f == 0 ? 'Tamam' : suruyor(a) ? 'SAP girişi sürüyor' : 'Kontrol edilmeli',
+              ];
+            }(),
+        ],
+      ),
     ];
   }
 
