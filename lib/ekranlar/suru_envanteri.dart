@@ -265,12 +265,13 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
     return [
       const BolumBasligi('SAP kayıt kontrolü', ikon: Icons.fact_check_outlined,
           aciklama: 'Veteriner doğum listesinde doğan buzağı ile SAP\'ye doğan hayvan olarak girilenler. Saha kayıtları SAP\'ye ay sonu '
-              'sayımıyla izleyen ayın ilk haftasında girildiğinden, ayın 10\'una kadar fark olağandır.'),
+              'sayımıyla izleyen ayın ilk haftasında girildiğinden, ayın 10\'una kadar fark olağandır. Son 4 ay gösterilir (büyüyen buzağı '
+              'SAP\'te genç hayvan sınıfına geçtiğinden daha eski aylar karşılaştırılamaz).'),
       VeriTablosu(
         basliklar: const ['Ay', 'Veteriner', 'SAP', 'Fark', 'Durum'],
         ilkSutunGenislik: 90,
         satirlar: [
-          for (final a in aylar.take(12))
+          for (final a in aylar.take(4))
             () {
               final ve = vet[a] ?? 0, sa = d.aylik[a]?['dogum'] ?? 0, f = sa - ve;
               return [
