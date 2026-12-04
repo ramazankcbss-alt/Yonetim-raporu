@@ -402,10 +402,10 @@ void main() {
 
   test('sürü performansı ve laktasyon yemi okunur (sentetik)', () {
     final r = Rasyonlar.json({
-      'ok': true, 'aylar': [], 'hatalar': [], 'eksik': 0, 'dosyaSayisi': 0,
+      'ok': true, 'hatalar': [], 'eksik': 0, 'dosyaSayisi': 0,
       'performans': {'Çiftlik A': {'2026-03': {'dogum': 10, 'gc_retensiyo': 1, 'sp_t': 240, 'sp_n': 2}}},
-      'tuketimler': [
-        {'ciftlik': 'Çiftlik A', 'yil': 2026, 'ay': 3, 'sagmalKg': {'misir': 1000}, 'sagmalBas': 50, 'gun': 31},
+      'aylar': [
+        {'ad': 't', 'tur': 'tuketim', 'ciftlik': 'Çiftlik A', 'yil': 2026, 'ay': 3, 'sagmalKg': {'misir': 1000}, 'sagmalBas': 50, 'gun': 31},
       ],
     });
     expect(r.performans['Çiftlik A']!['2026-03']!['sp_t'], 240);
