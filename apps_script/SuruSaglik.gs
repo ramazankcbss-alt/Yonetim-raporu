@@ -140,7 +140,7 @@ function ssKategori_(t) {
 /** Tüm veteriner dosyalarından küpe bazlı olay indeksi (bellekte; çalışma boyunca bir kez kurulur). */
 function ssIndeks_() {
   if (ssIndeks_.o) return ssIndeks_.o;
-  var hayvan = {}, tasma = {}, buzTed = {}, bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
+  var hayvan = {}, tasma = {}, buzTed = {}, buzBek = [], bekleyen = [], dosyalar = [], cozulmeyen = 0, bugun = new Date(Date.now() + 864e5);
   function hy(k) { return hayvan[k] || (hayvan[k] = { dogum: [], toh: [], geb: [], ted: [], olum: [], abort: [], senk: [], duve: false, inek: false, cf: '' }); }
   function ekle(k, e) {
     var h = hy(k);
@@ -232,10 +232,7 @@ function ssIndeks_() {
           if (!e.gebe && !e.bos) continue;
         }
         // Buzağı tedavileri küpe çözümünden bağımsız sayılır (buzağılar çoğunlukla tasma / geçici numarayla yazılır).
-        if (tur === 'ted' && e.buz && (e.cf || cf)) {
-          var ba = (e.cf || cf) + '|' + Utilities.formatDate(tarih, 'Europe/Istanbul', 'yyyy-MM');
-          (buzTed[ba] = buzTed[ba] || {})[k || tm] = 1;
-        }
+        if (tur === 'ted' && e.buz) buzBek.push([e.cf || cf, Utilities.formatDate(tarih, 'Europe/Istanbul', 'yyyy-MM'), k, tm]);
         if (k) ekle(k, e);
         else bekleyen.push([cf, tm, e]);
       }
@@ -246,6 +243,13 @@ function ssIndeks_() {
   bekleyen.forEach(function (x) {
     var k = x[0] && tasma[x[0]] ? tasma[x[0]][x[1]] : '';
     if (k) ekle(k, x[2]); else cozulmeyen++;
+  });
+  // Buzağı tedavileri: çiftliği yazmayan satırlar (buzağılık dosyası) hayvanın diğer kayıtlarındaki çiftliğe bağlanır.
+  buzBek.forEach(function (x) {
+    var k = x[2] || (x[0] && x[3] && tasma[x[0]] ? tasma[x[0]][x[3]] : ''), cf = x[0] || (k && hayvan[k] ? hayvan[k].cf : '');
+    if (!cf) return;
+    var a = cf + '|' + x[1];
+    (buzTed[a] = buzTed[a] || {})[k || x[3]] = 1;
   });
   Object.keys(hayvan).forEach(function (k) {
     ['dogum', 'toh', 'geb', 'ted', 'olum', 'abort', 'senk'].forEach(function (t) { hayvan[k][t].sort(function (a, b) { return a.t - b.t; }); });
@@ -495,7 +499,7 @@ function ssMetabolikOnb_() {
 // ---- Sürü performansı: döl verimi, geçiş dönemi, buzağı (çiftlik × ay; yalnızca toplam ve sayı) ----
 // Ortalamalar ay ay "toplam (_t) ve adet (_n)" olarak saklanır; ekranda istenen döneme (hafta / ay / yıl) toplanıp bölünür.
 var SS_PF_DOSYA_ = 'suru_performans.json';
-var SS_PF_SURUM_ = 3;  // 3: buzağı tedavileri tasma / geçici numarayla da sayılır  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
+var SS_PF_SURUM_ = 4;  // 3: buzağı tedavileri tasma / geçici numarayla da sayılır  // 2: geri dönen (yeniden tohumlanan) inekler gebe değil sayılır; 300 günden kısa buzağılama aralığı alınmaz
 
 function ssPerformans_() {
   var imza = ssImza_(), eski = kmJsonOku_(SS_PF_DOSYA_, null);
