@@ -4,6 +4,8 @@ import '../bicim.dart';
 import '../tema.dart';
 import '../veri/hastalik.dart' show aylar;
 import '../servis/veri_servisi.dart';
+import '../veri/ciftlik_rapor.dart' show CiftlikRaporu;
+import '../veri/karne_sapma.dart' show sutAyi;
 import '../veri/rasyon.dart' as rs;
 import '../veri/sureme.dart';
 import 'gonder.dart';
@@ -574,6 +576,15 @@ class _SbVeri {
         },
       }, alt: t.sapTarih));
     }
+    for (final cf in r.performans.entries) {
+      for (final a in cf.value.entries) {
+        final p = a.key.split('-');
+        if (p.length < 2) continue;
+        final y = int.tryParse(p[0]), m = int.tryParse(p[1]);
+        if (y == null || m == null) continue;
+        performans.add(SuremeSatir(DateTime(y, m + 1, 0), cf.key, 'pf', a.value));
+      }
+    }
     for (final m in r.metabolik) {
       final p = m.tarih.split('.');
       if (p.length != 3) continue;
@@ -594,7 +605,7 @@ class _SbVeri {
     }
   }
   final rs.Rasyonlar r;
-  final olay = <SuremeSatir>[], donem = <SuremeSatir>[], grup = <SuremeSatir>[], metabolik = <SuremeSatir>[];
+  final olay = <SuremeSatir>[], donem = <SuremeSatir>[], grup = <SuremeSatir>[], metabolik = <SuremeSatir>[], performans = <SuremeSatir>[];
   final mpRapor = <DateTime, rs.MpRapor>{};
 }
 
@@ -623,7 +634,9 @@ class _SaglikBeslenmeState extends State<SaglikBeslenmeEkran> {
   List<SuremeSatir> _suz(List<SuremeSatir> l) =>
       [for (final x in l) if ((_yil == null || x.t.year == _yil) && (_ciftlik == null || x.ciftlik == _ciftlik)) x];
 
-  static const _sekmeler = ['Hastalık', 'Doğum ve Üreme', 'Ölüm', 'Dönem Uyumu', 'Grup ve SAP', 'Metabolik Profil'];
+  static const _sekmeler = [
+    'Döl Verimi', 'Geçiş Dönemi', 'Buzağı', 'Süt ve Yem', 'Hastalık', 'Doğum ve Üreme', 'Ölüm', 'Dönem Uyumu', 'Grup ve SAP', 'Metabolik Profil',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -652,7 +665,7 @@ class _SaglikBeslenmeState extends State<SaglikBeslenmeEkran> {
             if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
             if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('${s.error}')));
             final v = s.data!;
-            if (v.olay.isEmpty && v.metabolik.isEmpty) {
+            if (v.olay.isEmpty && v.metabolik.isEmpty && v.performans.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.all(24),
                 child: Center(
@@ -687,16 +700,20 @@ class _SaglikBeslenmeState extends State<SaglikBeslenmeEkran> {
   }
 
   Widget _sekme(int i, _SbVeri v) => switch (i) {
-        0 => _SbHastalik(l: _suz(v.olay)),
-        1 => _SbUreme(l: _suz(v.olay)),
-        2 => _SbOlum(l: _suz(v.olay)),
-        3 => _SbDonem(l: _suz(v.donem)),
-        4 => _SbGrup(l: _suz(v.grup)),
+        0 => _SbDolVerimi(l: _suz(v.performans)),
+        1 => _SbGecis(l: _suz(v.performans)),
+        2 => _SbBuzagi(l: _suz(v.performans)),
+        3 => _SbSutYem(l: [for (final t in v.r.tuketimler) if ((_yil == null || t.yil == _yil) && (_ciftlik == null || t.ciftlik == _ciftlik)) t]),
+        4 => _SbHastalik(l: _suz(v.olay)),
+        5 => _SbUreme(l: _suz(v.olay)),
+        6 => _SbOlum(l: _suz(v.olay)),
+        7 => _SbDonem(l: _suz(v.donem)),
+        8 => _SbGrup(l: _suz(v.grup)),
         _ => _SbMetabolik(l: _suz(v.metabolik), raporlar: v.mpRapor),
       };
 
   Widget _filtreler(_SbVeri v) {
-    final tum = [...v.olay, ...v.donem, ...v.metabolik];
+    final tum = [...v.olay, ...v.donem, ...v.metabolik, ...v.performans];
     final yillar = tum.map((x) => x.t.year).toSet().toList()..sort((x, y) => y.compareTo(x));
     final cf = tum.map((x) => x.ciftlik).where((c) => c.isNotEmpty).toSet().toList()..sort();
     Widget satir<T>(List<T?> l, T? sec, String Function(T?) ad, ValueChanged<T?> deg) => SizedBox(
@@ -942,7 +959,7 @@ class _SbMetabolik extends StatelessWidget {
                       Expanded(
                           child: Text(
                               '${q.aralik} ${q.birim}${g.disari(q.kod) > 0 ? '   ${(g.yuksek[q.kod] ?? 0) > 0 ? '▲' : '▼'} ${g.disari(q.kod)}/${(g.olculen[q.kod] ?? g.n).toInt()}' : ''}',
-                              style: TextStyle(color: g.disari(q.kod) > 0 ? Colors.red.shade700 : Renk.soluk))),
+                              style: TextStyle(color: g.disari(q.kod) > 0 ? Renk.kirmizi : Renk.soluk))),
                     ]),
                   ),
             ],
@@ -953,4 +970,221 @@ class _SbMetabolik extends StatelessWidget {
 
 extension on String {
   String ifEmpty(String y) => isEmpty ? y : this;
+}
+
+
+// ---- Performans göstergeleri: değer, hedef ve kaynak yan yana ----
+
+double _sbT(Iterable<SuremeSatir> l, String k) => l.fold(0.0, (t, x) => t + x.v(k));
+
+/// Gösterge satırı: ad, değer, hedef, durum (iyi / izle / alarm).
+class _SbGosterge {
+  const _SbGosterge(this.ad, this.deger, this.birim, {this.hedef = '', this.iyi, this.alarm, this.n = 0, this.ondalik = 0, this.yuksekIyi = false});
+  final String ad, birim, hedef;
+  final double? deger, iyi, alarm;
+  final int n, ondalik;
+  final bool yuksekIyi;
+
+  /// 1 = hedefte, 0 = izlenmeli, -1 = alarm, null = hedef yok.
+  int? get durum {
+    final d = deger;
+    if (d == null || iyi == null) return null;
+    bool gecti(double e) => yuksekIyi ? d >= e : d <= e;
+    if (gecti(iyi!)) return 1;
+    if (alarm != null && !gecti(alarm!)) return -1;
+    return 0;
+  }
+
+  String get metin => deger == null ? '—' : '${sayi(deger, ondalik: ondalik)}$birim';
+}
+
+String _sbOzet(List<_SbGosterge> l) => [
+      for (final g in l)
+        if (g.deger != null) '${g.ad} ${g.metin}${switch (g.durum) { 1 => ' ✓', -1 => ' ⚠', 0 => ' ·', _ => '' }}',
+    ].join(' · ');
+
+List<Widget> _sbDetay(List<_SbGosterge> l) => [
+      for (final g in l)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 150, child: Text(g.ad, style: const TextStyle(fontWeight: FontWeight.w600))),
+            SizedBox(
+              width: 90,
+              child: Text(g.metin,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: switch (g.durum) { 1 => Renk.yesil, -1 => Renk.kirmizi, 0 => Renk.amber, _ => Renk.yazi })),
+            ),
+            Expanded(child: Text([if (g.hedef.isNotEmpty) 'Hedef ${g.hedef}', if (g.n > 0) '${g.n} kayıt'].join(' · '),
+                style: const TextStyle(fontSize: 12, color: Renk.soluk))),
+          ]),
+        ),
+    ];
+
+double? _ort(Iterable<SuremeSatir> l, String k, [double bol = 1]) {
+  final n = _sbT(l, '${k}_n');
+  return n == 0 ? null : _sbT(l, '${k}_t') / n / bol;
+}
+
+double? _oran(double pay, double payda) => payda == 0 ? null : pay / payda * 100;
+
+class _SbDolVerimi extends StatelessWidget {
+  const _SbDolVerimi({required this.l});
+  final List<SuremeSatir> l;
+
+  static List<_SbGosterge> gostergeler(List<SuremeSatir> k) => [
+        _SbGosterge('Servis periyodu (açık gün)', _ort(k, 'sp'), ' gün', hedef: '115–125 gün', iyi: 125, alarm: 160, n: _sbT(k, 'sp_n').toInt()),
+        _SbGosterge('Buzağılama aralığı', _ort(k, 'ba', 30.4), ' ay', hedef: '13,0–13,3 ay', iyi: 13.3, alarm: 14.5, n: _sbT(k, 'ba_n').toInt(), ondalik: 1),
+        _SbGosterge('Doğum – ilk tohumlama', _ort(k, 'itg'), ' gün', hedef: 'ortalama 75 gün', iyi: 75, alarm: 100, n: _sbT(k, 'itg_n').toInt()),
+        _SbGosterge('İlk tohumlamada gebelik', _oran(_sbT(k, 'ilk_g'), _sbT(k, 'ilk_n')), ' %', hedef: '%45 üzeri', iyi: 45, alarm: 30,
+            n: _sbT(k, 'ilk_n').toInt(), yuksekIyi: true),
+        _SbGosterge('Gebelik başına tohumlama', _ort(k, 'gbt'), '', hedef: '1,8 altı', iyi: 1.8, alarm: 2.5, n: _sbT(k, 'gbt_n').toInt(), ondalik: 2),
+        _SbGosterge('İlk buzağılama yaşı', _ort(k, 'iby'), ' ay', hedef: '22–24 ay', iyi: 24, alarm: 27.5, n: _sbT(k, 'iby_n').toInt(), ondalik: 1),
+      ];
+
+  @override
+  Widget build(BuildContext context) => _AyListe(
+        l: [for (final x in l) if (x.v('toh') > 0 || x.v('dogum') > 0) x],
+        not: 'Döl verimi göstergeleri veteriner kayıtlarındaki doğum, tohumlama ve gebelik muayenesi tarihlerinden hayvan hayvan hesaplanır. '
+            'Hedefler: Türk literatürü (Gökçe 2013; servis periyodu 115–125 gün, buzağılama aralığı 13,0–13,3 ay, ilk tohumlamada gebelik %45 üzeri, '
+            'gebelik başına tohumlama 1,8 altı, ilk buzağılama yaşı 22–24 ay). Alarm eşikleri: Kentucky Üniversitesi müdahale düzeyleri '
+            '(açık gün 160, buzağılama aralığı 14,5 ay, ilk tohumlama 100 gün, ilk tohumlamada gebelik %30) ve AHDB (ilk buzağılama 27,5 ay). '
+            'Bir tohumlamanın sonucu, sonraki tohumlamadan önceki gebelik muayenesinden ya da 260–295 gün sonraki doğumdan bulunur; son 2–3 ayın '
+            'tohumlamalarının sonucu henüz belli değildir. İlk buzağılama yaşı yalnızca doğum listesinde düvenin kendi doğum tarihi yazılıysa hesaplanır. '
+            '21 günlük gebelik oranı hesaplanmıyor: sürüden çıkışlar (satış) veteriner kayıtlarında tam olmadığı için uygun inek sayısı bilinmiyor. '
+            '✓ hedefte · ⚠ alarm eşiğinin ötesinde.',
+        ozet: (k) => _sbOzet(gostergeler(k)),
+        detay: (k) => _sbDetay(gostergeler(k)),
+      );
+}
+
+class _SbGecis extends StatelessWidget {
+  const _SbGecis({required this.l});
+  final List<SuremeSatir> l;
+
+  static List<_SbGosterge> gostergeler(List<SuremeSatir> k) {
+    final d = _sbT(k, 'dogum');
+    _SbGosterge g(String ad, String kod, {double? iyi, double? alarm, String hedef = ''}) =>
+        _SbGosterge(ad, _oran(_sbT(k, 'gc_$kod'), d), ' %', hedef: hedef, iyi: iyi, alarm: alarm, n: _sbT(k, 'gc_$kod').toInt(), ondalik: 1);
+    return [
+      g('Son atılmaması (retensiyo)', 'retensiyo', iyi: 8, alarm: 10, hedef: '%8 altı (alarm %10)'),
+      g('Süt humması', 'humma', iyi: 2, alarm: 5, hedef: '%2 altı (alarm %5)'),
+      g('Şirden deplasmanı', 'abomazum', iyi: 3, alarm: 6, hedef: '%3 altı (alarm %6)'),
+      g('Metrit', 'metrit'),
+      g('Ketozis', 'ketoz'),
+      g('Mastit (ilk 30 gün)', 'mastit'),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => _AyListe(
+        l: [for (final x in l) if (x.v('dogum') > 0) x],
+        not: 'Doğumdan sonraki 30 gün içinde görülen bozuklukların doğum sayısına oranı (her doğumda her bozukluk bir kez). Hedef ve alarm '
+            'eşikleri: Cornell Üniversitesi geçiş dönemi ölçütleri (şirden deplasmanı %3 / %6, süt humması %2 / %5, son atılmaması %8 / %10). '
+            'Metrit, ketozis ve mastit için aynı kaynakta eşik yok; oran gösterilir. Teşhis, veteriner ve revir kayıtlarındaki yazıdan çıkarılır. '
+            'Ayın son 30 gününde doğuranların izleme süresi henüz dolmamıştır.',
+        ozet: (k) => 'Doğum ${_s(_sbT(k, 'dogum'))} · ${_sbOzet(gostergeler(k))}',
+        detay: (k) => _sbDetay(gostergeler(k)),
+      );
+}
+
+class _SbBuzagi extends StatelessWidget {
+  const _SbBuzagi({required this.l});
+  final List<SuremeSatir> l;
+
+  static List<_SbGosterge> gostergeler(List<SuremeSatir> k) {
+    final dogan = _sbT(k, 'buzDogan');
+    return [
+      _SbGosterge('Doğan buzağı', dogan == 0 ? null : dogan, ''),
+      _SbGosterge('Tedavi gören buzağı', _sbT(k, 'buzHasta'), ''),
+      _SbGosterge('Ölen buzağı', _sbT(k, 'buzOlum'), ''),
+      _SbGosterge('Hastalanma (tedavi / doğan)', _oran(_sbT(k, 'buzHasta'), dogan), ' %', hedef: '%25 altı', iyi: 25, ondalik: 1),
+      _SbGosterge('Ölüm (ölen / doğan)', _oran(_sbT(k, 'buzOlum'), dogan), ' %', hedef: '%5 altı', iyi: 5, ondalik: 1),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => _AyListe(
+        l: [for (final x in l) if (x.v('buzDogan') > 0 || x.v('buzHasta') > 0 || x.v('buzOlum') > 0) x],
+        not: 'Doğan buzağı: doğum listesinde küpesi yazılan buzağılar. Tedavi gören: buzağılık tedavi kayıtları ile iglo / kulübe / buzağı '
+            'grubundaki tedaviler (her buzağı ayda bir kez). Ölen: ölüm listesinde buzağı grubu ya da 6 aydan küçük hayvanlar. Hedefler: '
+            'Amerikan Buzağı ve Düve Derneği (DCHA) sütten kesime kadar hastalanma %25, ölüm %5. Oranlar aynı dönemde doğan buzağıya bölünür '
+            '(yaklaşık; aynı buzağıların izlenmesi değildir).',
+        ozet: (k) => _sbOzet(gostergeler(k)),
+        detay: (k) => _sbDetay(gostergeler(k)),
+      );
+}
+
+/// Süt ve yem: süt geliri ile laktasyondaki grupların yem maliyeti (inek başına günlük süt gelirinden yem maliyeti farkı).
+class _SbSutYem extends StatefulWidget {
+  const _SbSutYem({required this.l});
+  final List<rs.RsOzet> l;
+  @override
+  State<_SbSutYem> createState() => _SbSutYemState();
+}
+
+class _SbSutYemState extends State<_SbSutYem> {
+  static Future<CiftlikRaporu?>? _muh;
+
+  @override
+  void initState() {
+    super.initState();
+    _muh ??= CiftlikRaporu.yukle().then<CiftlikRaporu?>((r) => r).catchError((Object _) => null);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<CiftlikRaporu?>(
+        future: _muh,
+        builder: (context, s) {
+          if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          final r = s.data, v = VeriDeposu.ben.veri, tam = v?.ciftlikRaporTam;
+          if (r == null || v == null || tam == null) {
+            return const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Muhasebe verisi yüklenemedi.')));
+          }
+          final satirlar = <SuremeSatir>[];
+          for (final t in widget.l) {
+            if (t.sagmalBas <= 0) continue;
+            final f = rs.muhasebeFiyatlari(tam, t.ciftlik, t.yil, t.ay);
+            final yemTl = t.sagmalKg.entries.fold(0.0, (a, e) => a + e.value * (f[e.key]?.fiyat ?? 0));
+            final fiyatsizKg = t.sagmalKg.entries.where((e) => f[e.key] == null).fold(0.0, (a, e) => a + e.value);
+            final sut = sutAyi(r, v.suruHareketleri, t.ciftlik, t.yil, t.ay);
+            if (sut.litre == null || sut.fiyat == null || sut.sagmal == null || yemTl == 0) continue;
+            final gun = DateTime(t.yil, t.ay + 1, 0).day.toDouble();
+            satirlar.add(SuremeSatir(DateTime(t.yil, t.ay + 1, 0), t.ciftlik, 'sy', {
+              'litre': sut.litre!,
+              'gelir': sut.litre! * sut.fiyat!,
+              'yem': yemTl,
+              'sagmalGun': sut.sagmal! * gun,
+              'fiyatsizKg': fiyatsizKg,
+            }));
+          }
+          List<_SbGosterge> g(List<SuremeSatir> k) {
+            final lt = _sbT(k, 'litre'), gelir = _sbT(k, 'gelir'), yem = _sbT(k, 'yem'), sg = _sbT(k, 'sagmalGun');
+            return [
+              _SbGosterge('Süt verimi', sg == 0 ? null : lt / sg, ' L/inek/gün', ondalik: 1),
+              _SbGosterge('Süt geliri', sg == 0 ? null : gelir / sg, ' ₺/inek/gün', ondalik: 1),
+              _SbGosterge('Yem maliyeti', sg == 0 ? null : yem / sg, ' ₺/inek/gün', ondalik: 1),
+              _SbGosterge('Süt geliri − yem', sg == 0 ? null : (gelir - yem) / sg, ' ₺/inek/gün', ondalik: 1),
+              _SbGosterge('Litre başına yem maliyeti', lt == 0 ? null : yem / lt, ' ₺/L', ondalik: 2),
+              _SbGosterge('Yemin süt gelirine oranı', _oran(yem, gelir), ' %', hedef: '%60 ve altı', iyi: 60, ondalik: 1),
+            ];
+          }
+
+          return _AyListe(
+            l: satirlar,
+            not: 'Süt üretimi ve satış fiyatı: muhasebe (Çiftlik Raporları); sağmal sayısı: Sürü Hareketleri; yem: yem tüketimi dosyasında '
+                'laktasyondaki grupların (yüksek / orta verim, sağmal, taze; kuru ve close-up hariç) tüketimi × muhasebe birim fiyatı. '
+                'İnek başına değerler sağmal inek-gününe bölünür. "Süt geliri − yem" sektörde kullanılan yem sonrası süt geliridir (IOFC). '
+                'Referans: toplam yem maliyetinin brüt gelirin %60\'ını aşmaması önerilir (ABD süt işletmesi kıyaslamaları). Aylık ölçümdür.',
+            ozet: (k) => _sbOzet(g(k)),
+            detay: (k) => [
+              ..._sbDetay(g(k)),
+              if (_sbT(k, 'fiyatsizKg') > 0)
+                Text('Muhasebede fiyatı bulunamayan ${_s(_sbT(k, 'fiyatsizKg'))} kg hammadde maliyete katılmadı.',
+                    style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+            ],
+          );
+        },
+      );
 }

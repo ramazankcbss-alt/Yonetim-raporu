@@ -111,6 +111,18 @@ double _ytd(SuruHareketleri s, String c, int yil, int ay, double Function(int) f
   return t;
 }
 
+/// Süt: aylık üretim (L, muhasebe), satış fiyatı (₺/L, muhasebe) ve sağmal sayısı (Sürü Hareketleri).
+({double? litre, double? fiyat, double? sagmal}) sutAyi(CiftlikRaporu r, SuruHareketleri s, String c, int yil, int ay) {
+  final urun = kSutCiftlikleri.where((x) => x.$1 == c).firstOrNull?.$2;
+  if (urun == null) return (litre: null, fiyat: null, sagmal: null);
+  final b = _birim(r, urun, yil, ay);
+  return (
+    litre: b == null || b.miktar == 0 ? null : b.miktar,
+    fiyat: b == null || b.satisMiktar == 0 ? null : b.satisTl / b.satisMiktar,
+    sagmal: s.deger(c, yil, ay, 'SAĞMAL'),
+  );
+}
+
 /// Verimlilik karnesi: hayvancılık için [ay] (son kesin ay), ziraat için hasat sezonu.
 /// Değerlendirme raporundaki bir göstergenin yıllar boyunca değerleri: "2021 74,7 · 2022 71,3 …".
 String? gecmisSeri(GecmisOzet? g, String ciftlik, RegExp tablo, RegExp olcu, {int ondalik = 1, String birim = ''}) {
