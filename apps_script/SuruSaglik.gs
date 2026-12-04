@@ -195,11 +195,8 @@ function ssIndeks_() {
         if (!tarih || tarih > bugun) continue;
         var tipMetin = s.tip !== undefined ? rsAscii_(satir[s.tip]) : '';
         var e = { tur: tur, t: tarih.getTime(), tip: /duve/.test(tipMetin) ? 'D' : /inek|sagmal|kuru/.test(tipMetin) ? 'I' : '', cf: cf };
-        // Buzağılık tedavi dosyasında çiftlik adı yok: kulübe yazısından (ŞEKER / Ş … = Şekersüt, PAN … = Pan-Gev).
-        if (!cf && s.kulube !== undefined) {
-          var ku = rsAscii_(satir[s.kulube]);
-          e.cf = /^s(eker)?\b|^s ?\d|seker/.test(ku) ? 'Şekersüt' : /^pan|pangev/.test(ku) ? 'Pan-Gev' : '';
-        }
+        // Buzağılık tedavi dosyası (BUZAĞILIK TEDAVİ …) Şekersüt'ündür; dosyada çiftlik adı yazmaz.
+        if (!cf && /buzagilik/.test(rsAscii_(f.getName()))) e.cf = 'Şekersüt';
         if (tur === 'dogum') {
           // Satırdaki en eski tarih doğuran hayvanın kendi doğum tarihiyse (doğumdan en az 400 gün önce) ilk buzağılama yaşı için alınır.
           var en = rt.reduce(function (a, b) { return b < a ? b : a; }, tarih);
