@@ -15,7 +15,9 @@ var SE_HARIC_ = {
 function seEnvDosyasi_(ad) {
   var a = String(ad || '').replace(/\.(xlsx|xlsm|xls|csv)$/i, '').replace(/\s*\(\d+\)\s*$/, '').trim();
   if (/\(kopya\)$/i.test(a)) return false;
-  return /(^|[\s_.-])env$/i.test(a);
+  if (/(^|[\s_.-])env$/i.test(a)) return true;
+  // SAP "… canlı hayvan envanter" dökümleri (ör. "pangev ağustos 2026 canlı hayvan envanter.xls").
+  return /canl[ıi] hayvan envanter[i]?$/i.test(kmKucuk_(a));
 }
 
 /** Üretim yeri kodu / dosya adı → çiftlik. */
@@ -23,8 +25,9 @@ function seCiftlik_(kod, ad) {
   var k = String(kod || '').trim(), a = kmKucuk_(ad);
   if (k === '1613') return 'Şekersüt';
   if (k === '1614') return 'Pan-Gev';
-  if (/(^|\s)1613(\s|$)/.test(a) || /(^|\s)(şk|şek|sk|sek|şeker|seker)(\s|$)/.test(a)) return 'Şekersüt';
-  if (/(^|\s)1614(\s|$)/.test(a) || /(^|\s)(pg|pangev|pan-gev)(\s|$)/.test(a)) return 'Pan-Gev';
+  if (/(^|\s)1613(\s|$)/.test(a) || /(^|\s)(şk|şek|sk|sek|şeker|seker|şekersüt|sekersut|fethiye)(\s|$)/.test(a)) return 'Şekersüt';
+  if (/(^|\s)1614(\s|$)/.test(a) || /(^|\s)(pg|pangev|pan-gev|erentepe)(\s|$)/.test(a)) return 'Pan-Gev';
+  if (/(^|\s)(asl[ıi]m)(\s|$)/.test(a)) return 'Aslım';
   return k ? 'Üretim yeri ' + k : 'Belirsiz';
 }
 
@@ -108,6 +111,11 @@ function seSutunlar_(d) {
 }
 
 /** Bir envanter dosyasının toplu özeti. */
+/** "pangev ağustos 2026 …" → ayın son günü (dosya adında gün yoksa döküm ay sonu itibarıyladır). */
+function seAyAdi_(ad) {
+  var m = kmKucuk_(ad).match(/(^|[\s_.-])([a-zçğıöşü]{3})[a-zçğıöşü]*\s+(20\d\d)/);
+  return m && SE_AYLAR_[m[2]] ? new Date(+m[3], SE_AYLAR_[m[2]], 0) : null;
+}
 function seOzetle_(f) {
   var dn = kaynakDonustur_(f);
   if (!dn) return { hata: 'tablo değil' };
@@ -118,7 +126,7 @@ function seOzetle_(f) {
   var d = sh.getRange(1, 1, r, c).getDisplayValues();
   var s = seSutunlar_(d);
   if (!s || s.cins < 0) return { hata: 'envanter başlığı bulunamadı' };
-  var tarih = seTarih_(f.getName()) || seTarih_(d[0] && d[0][0]);
+  var tarih = seTarih_(f.getName()) || seAyAdi_(f.getName()) || seTarih_(d[0] && d[0][0]);
   var o = { toplam: 0, cins: {}, irk: {}, cinsiyet: {}, durum: {}, mensei: {}, rasyon: {}, yas: {}, cinsYas: {}, capraz: {}, cinsRasyon: {},
     deger: 0, degerCins: {}, duranVarlik: 0, girisAy: 0, girisKg: 0, dogumAy: 0, cikis: 0, cikisCins: {}, olum: {}, satisKg: 0, uretimYeri: {} };
   function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim() : ''; }
