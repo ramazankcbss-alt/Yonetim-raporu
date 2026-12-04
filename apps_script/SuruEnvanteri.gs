@@ -4,7 +4,7 @@
 // yalnızca Rasyon.gs ytKupeEsle_ içinde, yem tüketimi grup listeleriyle eşleştirme için bellekte kullanılır (saklanmaz).
 
 var SE_DOSYA_ = 'suru_envanteri.json';
-var SE_SURUM_ = 3;  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
+var SE_SURUM_ = 4;  // 4: 11 - Sürü Envanteri klasörü, çiftlik envanter ve ölüm raporları  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
 var SE_SURUM_ESKI_ = 2;  // hesap kuralı değişince önbellek yenilenir
 // Kararla kapsam dışı bırakılan dökümler (dosya kimliği → neden). Drive'daki dosyaya dokunulmaz.
 var SE_HARIC_ = {
@@ -21,8 +21,59 @@ function seEnvDosyasi_(ad) {
   var a = String(ad || '').replace(/\.(xlsx|xlsm|xls|csv)$/i, '').replace(/\s*\(\d+\)\s*$/, '').trim();
   if (/\(kopya\)$/i.test(a)) return false;
   if (/(^|[\s_.-])env$/i.test(a)) return true;
-  // SAP "… canlı hayvan envanter" dökümleri (ör. "pangev ağustos 2026 canlı hayvan envanter.xls").
-  return /canl[ıi] hayvan envanter[i]?$/i.test(kmKucuk_(a));
+  // SAP "… canlı hayvan envanter" dökümleri ve 11 - Sürü Envanteri klasöründeki çiftlik envanter / ölüm raporları.
+  var k = kmKucuk_(a);
+  return /canl[ıi] hayvan envanter[i]?$/.test(k) || /envanter raporu|[öo]l[üu]m raporu|[öo]l[üu]m neden/.test(k);
+}
+
+// Sürü envanteri kaynak klasörü (Drive: Yönetim Raporu › 11 - Sürü Envanteri – SAP dökümleri). Alt klasörler dahil bütün tablolar okunur.
+var SE_KLASOR_ = '1DxcnyGrUEsJI1aZK9ynN0KMJNO3_kdHr';
+var SE_DURUM_ = { YH: 'Yetişkin hayvan', GH: 'Genç hayvan', DG: 'Doğan hayvan', DV: 'Duran varlık', SA: 'SAS ile gelen', KS: 'Kesim', OL: 'Ölüm', IM: 'İmha' };
+var SE_MALIYET_ = { A: 'Duran varlık', B: 'Besi', D: 'Damızlık', Y: 'Yavru', X: 'Besi-YOY' };
+// Ölüm / kesim sebebi kodu → grup (SAP "Hayvan Ölüm/Kesim Sebep Tablosu"; yönetim raporu için gruplanmıştır).
+var SE_NEDEN_GRUP_ = {
+  'Planlı / ekonomik çıkış': ['BSS', 'YAŞ', 'DAM'],
+  'Üreme ve döl yolu': ['İNF', 'OVA', 'MET', 'UTE'],
+  'Meme sağlığı': ['KM', 'MAS'],
+  'Ayak, iskelet ve travma': ['TOP', 'ART', 'AYK', 'BCK', 'FEM', 'FMR', 'HUM', 'KAM', 'TRA', 'DSK', 'ÇAT'],
+  'Sindirim ve metabolik': ['İND', 'ASİ', 'ABO', 'DEP', 'SAĞ', 'SOL', 'OBS', 'OM', 'OMA', 'TİM', 'TYM', 'EN', 'PER', 'KAR', 'ASI', 'VEN'],
+  'Solunum': ['PNO', 'PNÖ'],
+  'Bulaşıcı hastalıklar': ['İSH', 'ENT', 'SEP', 'TOK', 'BRU', 'TÜB', 'PAR', 'LPT', 'NEO', 'ŞAP', 'TET', 'BOT', 'PAP'],
+  'Doğum ve gelişim': ['ASF', 'ANO', 'GEL']
+};
+function seNedenGrup_(kod) {
+  var k = String(kod || '').trim().toLocaleUpperCase('tr-TR');
+  for (var g in SE_NEDEN_GRUP_) if (SE_NEDEN_GRUP_[g].indexOf(k) >= 0) return g;
+  return k ? 'Diğer' : 'Belirtilmemiş';
+}
+
+/** Dosyayı tablo olarak okur: SAP "Dinamik liste çıktısı" .xls dosyaları aslında UTF-16 sekme ayraçlı metindir (dönüştürmeden okunur);
+ *  gerçek Excel / E-Tablo dosyaları E-Tablo üzerinden. Aynı çalışmada aynı dosya bir kez okunur. */
+var SE_TABLO_ONB_ = {};
+function seTablo_(f) {
+  var id = f.getId();
+  if (SE_TABLO_ONB_[id]) return SE_TABLO_ONB_[id];
+  var d = null, mt = f.getMimeType();
+  if (mt !== MimeType.GOOGLE_SHEETS) {
+    var b = f.getBlob(), bayt = b.getBytes();
+    var u16 = bayt.length > 1 && bayt[0] === -1 && bayt[1] === -2, metin = null;
+    if (u16) metin = b.getDataAsString('UTF-16');
+    else if (/text\//.test(mt) || (bayt.length > 0 && bayt[0] !== -48 && bayt[0] !== 80 && bayt[0] !== 60)) {
+      try { metin = b.getDataAsString('UTF-8'); if (metin.indexOf('\t') < 0) metin = null; } catch (e) { metin = null; }
+    }
+    if (metin !== null) {
+      d = metin.replace(/^\uFEFF/, '').split(/\r?\n/).map(function (l) { return l.split('\t'); });
+    }
+  }
+  if (!d) {
+    var dn = kaynakDonustur_(f);
+    if (!dn) return { hata: 'tablo değil' };
+    if (dn.hata) return { hata: dn.hata };
+    var sh = SpreadsheetApp.openById(dn.id).getSheets()[0], r = sh.getLastRow(), c = sh.getLastColumn();
+    if (!r || !c) return { hata: 'boş' };
+    d = sh.getRange(1, 1, r, c).getDisplayValues();
+  }
+  return SE_TABLO_ONB_[id] = { d: d };
 }
 
 /** Üretim yeri kodu / dosya adı → çiftlik. */
@@ -111,7 +162,8 @@ function seSutunlar_(d) {
     deger: bul([/^kyr\.?\s*ort/, /^kayar ort/, /^kayan ort/]),
     duranVarlik: bul([/^duran varl/, /^dv$/]),
     satisKg: bul([/^satış kg/, /^satis kg/]),
-    olum: bul([/^öl\.?\s*seb/], true)
+    olum: bul([/^öl\.?\s*seb/], true),
+    maliyet: bul([/^mlyt/, /^maliyet t/])
   };
 }
 
@@ -122,25 +174,36 @@ function seAyAdi_(ad) {
   return m && SE_AYLAR_[m[2]] ? new Date(+m[3], SE_AYLAR_[m[2]], 0) : null;
 }
 function seOzetle_(f) {
-  var dn = kaynakDonustur_(f);
-  if (!dn) return { hata: 'tablo değil' };
-  if (dn.hata) return { hata: dn.hata };
-  var ss = SpreadsheetApp.openById(dn.id), sh = ss.getSheets()[0];
-  var r = sh.getLastRow(), c = sh.getLastColumn();
-  if (!r || !c) return { hata: 'boş' };
-  var d = sh.getRange(1, 1, r, c).getDisplayValues();
+  var tb = seTablo_(f);
+  if (tb.hata) return { hata: tb.hata };
+  var d = tb.d;
   var s = seSutunlar_(d);
   if (!s || s.cins < 0) return { hata: 'envanter başlığı bulunamadı' };
-  var tarih = seTarih_(f.getName()) || seAyAdi_(f.getName()) || seTarih_(d[0] && d[0][0]);
+  // Tarihi dosya adında olmayan rapor (ör. "pangev çiftlik envanter raporu"): rapor alındığı günün durumu + bütün giriş / çıkış geçmişi.
+  var adTarih = seTarih_(f.getName()) || seAyAdi_(f.getName());
+  var tarih = adTarih || seTarih_(d[0] && d[0][0]);
+  var gecmis = !adTarih, aylik = {}, ilkAy = Utilities.formatDate(new Date(new Date().getFullYear() - 1, 0, 1), 'Europe/Istanbul', 'yyyy-MM');
+  function ayEkle(t, k) {
+    if (!t) return;
+    var a = Utilities.formatDate(t, 'Europe/Istanbul', 'yyyy-MM');
+    if (a < ilkAy) return;
+    aylik[a] = aylik[a] || {}; aylik[a][k] = (aylik[a][k] || 0) + 1;
+  }
   var o = { toplam: 0, cins: {}, irk: {}, cinsiyet: {}, durum: {}, mensei: {}, rasyon: {}, yas: {}, cinsYas: {}, capraz: {}, cinsRasyon: {},
-    deger: 0, degerCins: {}, duranVarlik: 0, girisAy: 0, girisKg: 0, dogumAy: 0, cikis: 0, cikisCins: {}, olum: {}, satisKg: 0, uretimYeri: {} };
+    deger: 0, degerCins: {}, maliyet: {}, duranVarlik: 0, girisAy: 0, girisKg: 0, dogumAy: 0, cikis: 0, cikisCins: {}, olum: {}, satisKg: 0, uretimYeri: {} };
   function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim() : ''; }
   for (var i = s.bas + 1; i < d.length; i++) {
     var satir = d[i], cins = v(satir, s.cins);
     if (!cins || !/[a-zçğıöşü]/i.test(cins)) continue;  // boş / toplam satırları
     cins = cins.toLocaleUpperCase('tr-TR');
     seEkle_(o.uretimYeri, v(satir, s.uretimYeri) || '—');
-    var cik = seTarih_(v(satir, s.cikis));
+    var cik = seTarih_(v(satir, s.cikis)), dk = v(satir, s.durum).toLocaleUpperCase('tr-TR');
+    if (gecmis) {
+      // Aylık hareket: doğan (DG) doğum tarihinde, diğerleri giriş tarihinde girer; kesim / ölüm / imha çıkış tarihinde çıkar.
+      if (dk === 'DG') ayEkle(seTarih_(v(satir, s.dogum)), 'dogum');
+      else ayEkle(seTarih_(v(satir, s.giris)), 'giris');
+      if (cik) ayEkle(cik, dk === 'KS' ? 'kesim' : dk === 'OL' ? 'olum' : dk === 'IM' ? 'imha' : 'cikis');
+    }
     if (cik && (!tarih || cik <= tarih)) {
       o.cikis++; seEkle_(o.cikisCins, cins);
       if (v(satir, s.olum)) seEkle_(o.olum, v(satir, s.olum));
@@ -151,7 +214,8 @@ function seOzetle_(f) {
     seEkle_(o.cins, cins);
     seEkle_(o.irk, v(satir, s.irk).toLocaleUpperCase('tr-TR'));
     seEkle_(o.cinsiyet, v(satir, s.cinsiyet).toLocaleUpperCase('tr-TR'));
-    seEkle_(o.durum, v(satir, s.durum));
+    seEkle_(o.durum, SE_DURUM_[dk] || dk);
+    if (s.maliyet >= 0) seEkle_(o.maliyet, SE_MALIYET_[v(satir, s.maliyet).toUpperCase()] || v(satir, s.maliyet));
     seEkle_(o.mensei, v(satir, s.mensei).toLocaleUpperCase('tr-TR'));
     seEkle_(o.rasyon, v(satir, s.rasyon).toLocaleUpperCase('tr-TR'));
     // SAP sınıflaması (Canlı hayvan Cins / Cinsiyet / Menşei uyarlama tabloları): rasyon ve şube raporuyla birebir eşleştirme için.
@@ -171,28 +235,83 @@ function seOzetle_(f) {
   var kod = Object.keys(o.uretimYeri).filter(function (k) { return k !== '—'; }).sort(function (a, b) { return o.uretimYeri[b] - o.uretimYeri[a]; })[0];
   o.ciftlik = seCiftlik_(kod, f.getName());
   o.tarih = seGun_(tarih);
+  if (gecmis) { o.gecmis = true; o.aylik = aylik; o.tur2 = 'envanter'; }
   delete o.uretimYeri;
   o.deger = Math.round(o.deger * 100) / 100;
   Object.keys(o.degerCins).forEach(function (k) { o.degerCins[k] = Math.round(o.degerCins[k] * 100) / 100; });
   return o;
 }
 
-/** Drive'daki envanter dosyaları; aynı çiftlik + tarih için tek dosya (Google E-Tablo kopyası yerine asıl dosya da olabilir). */
+/** 11 - Sürü Envanteri klasöründeki (alt klasörler dahil) bütün tablolar. Eski adla aranan dökümler ("… env") de eklenir. */
 function seDosyalar_() {
-  var it = DriveApp.searchFiles("title contains 'env' and trashed = false"), l = [], gorulen = {};
-  var tum = [];
-  while (it.hasNext()) tum.push(it.next());
-  tum = tum.concat(rsDriveAra_('env', function (ad) { return seEnvDosyasi_(ad); }));  // ortak Drive'lar (yalnızca adı uyanlar açılır)
-  for (var t = 0; t < tum.length; t++) {
-    var f = tum[t], mt = f.getMimeType();
-    if (gorulen[f.getId()]) continue;
+  var l = [], gorulen = {};
+  function ekle(f) {
+    if (gorulen[f.getId()] || SE_HARIC_[f.getId()]) return;
     gorulen[f.getId()] = true;
-    if (!seEnvDosyasi_(f.getName())) continue;
-    if (SE_HARIC_[f.getId()]) continue;
-    if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel|text\/csv/.test(mt)) continue;
+    if (!/google-apps\.spreadsheet|spreadsheetml|ms-excel|text\/csv|text\/plain|text\/tab/.test(f.getMimeType())) return;
+    if (/\(kopya\)/i.test(f.getName())) return;
     l.push(f);
   }
+  function gez(kl, derinlik) {
+    var fi = kl.getFiles();
+    while (fi.hasNext()) ekle(fi.next());
+    if (derinlik > 4) return;
+    var ki = kl.getFolders();
+    while (ki.hasNext()) { var k = ki.next(); if (!k.isTrashed()) gez(k, derinlik + 1); }
+  }
+  try { gez(DriveApp.getFolderById(SE_KLASOR_), 0); } catch (e) {}
+  var it = DriveApp.searchFiles("title contains 'env' and trashed = false");
+  while (it.hasNext()) { var f = it.next(); if (seEnvDosyasi_(f.getName()) && /(^|[\s_.-])env(\.[a-z]+)?$/i.test(f.getName())) ekle(f); }
   return l;
+}
+
+/** Dosya türü: ölüm raporu (detaylı / neden) ya da envanter. */
+function seDosyaTuru_(ad) {
+  var k = kmKucuk_(ad);
+  if (/[öo]l[üu]m neden/.test(k)) return 'olumNeden';
+  if (/[öo]l[üu]m/.test(k)) return 'olum';
+  return 'envanter';
+}
+
+/** Detaylı ölüm raporu → çiftlik × ay: ölüm / zorunlu kesim / imha sayıları, neden grubu ve nedeni, cins, sigorta, ortalama yaş.
+ *  Küpe, ana / baba küpe, kayıt yapan kullanıcı okunmaz. */
+function seOlumOzetle_(f) {
+  var tb = seTablo_(f);
+  if (tb.hata) return { hata: tb.hata };
+  var d = tb.d, bas = -1;
+  for (var i = 0; i < Math.min(20, d.length) && bas < 0; i++) {
+    var hh = d[i].map(function (x) { return kmKucuk_(x).trim(); });
+    if (hh.some(function (x) { return /^ölüm sebebi$/.test(x); }) && hh.some(function (x) { return /^[çc][ıi]k[ıi][şs] t/.test(x); })) bas = i;
+  }
+  if (bas < 0) return { hata: 'ölüm raporu başlığı bulunamadı' };
+  var h = d[bas].map(function (x) { return kmKucuk_(x).trim(); });
+  function j(re) { for (var k = 0; k < h.length; k++) if (re.test(h[k])) return k; return -1; }
+  var c = { kod: j(/^öl\.\s*seb/), neden: j(/^ölüm sebebi$/), tip: j(/^ölüm seb\.?$/), durum: j(/^durum$/), cins: j(/^cins tn/),
+    yas: j(/^yaş/), sigorta: j(/^tarsim t/), cikis: j(/^[çc][ıi]k[ıi][şs] t/), uy: j(/^üy$|^üretim y/), maliyet: j(/^mlyt/) };
+  function v(r, k) { return k >= 0 ? String(r[k] || '').trim() : ''; }
+  var o = { ciftlik: '', aylar: {}, nedenAd: {}, satir: 0 }, uy = {};
+  for (var r = bas + 1; r < d.length; r++) {
+    var row = d[r], t = seTarih_(v(row, c.cikis));
+    if (!t || !v(row, c.cins)) continue;
+    o.satir++;
+    seEkle_(uy, v(row, c.uy) || '—');
+    var a = Utilities.formatDate(t, 'Europe/Istanbul', 'yyyy-MM'), m = o.aylar[a] = o.aylar[a] || { n: 0, olum: 0, kesim: 0, imha: 0, sigortali: 0, yas_t: 0, yas_n: 0, grup: {}, neden: {}, cins: {} };
+    var dk = v(row, c.durum).toUpperCase(), tip = kmKucuk_(v(row, c.tip));
+    var tur = dk === 'KS' || /kesim/.test(tip) ? 'kesim' : dk === 'IM' || /imha/.test(tip) ? 'imha' : 'olum';
+    m.n++; m[tur]++;
+    var kod = v(row, c.kod).toLocaleUpperCase('tr-TR'), ad = v(row, c.neden).toLocaleUpperCase('tr-TR');
+    if (kod && ad) o.nedenAd[kod] = ad;
+    seEkle_(m.grup, seNedenGrup_(kod));
+    seEkle_(m.neden, ad || kod || 'Belirtilmemiş');
+    seEkle_(m.cins, v(row, c.cins).toLocaleUpperCase('tr-TR'));
+    if (/^s[ıi]gortal[ıi]$/.test(kmKucuk_(v(row, c.sigorta)))) m.sigortali++;
+    var y = seSayi_(v(row, c.yas));
+    if (y > 0) { m.yas_t += y; m.yas_n++; }
+  }
+  var kod = Object.keys(uy).filter(function (k) { return k !== '—'; }).sort(function (x, y) { return uy[y] - uy[x]; })[0];
+  o.ciftlik = seCiftlik_(kod, f.getName());
+  o.tur2 = 'olum';
+  return o;
 }
 
 function seListe_(yeniden) {
@@ -203,23 +322,34 @@ function seListe_(yeniden) {
     var id = f.getId(), imza = String(f.getLastUpdated().getTime()), k = onb.dosyalar[id];
     if (k && k.imza === imza) { yeni[id] = k; return; }
     if (Date.now() - bas > 240000) { eksik++; return; }
-    var oz;
-    try { oz = seOzetle_(f); } catch (e) { oz = { hata: String(e).slice(0, 200) }; }
+    var oz, tur = seDosyaTuru_(f.getName());
+    try {
+      if (tur === 'olum') oz = seOlumOzetle_(f);
+      else if (tur === 'olumNeden') oz = { tur2: 'olumNeden' };  // detaylı ölüm raporu çıkış tarihini içerir; neden raporu ondan türetilmiştir
+      else oz = seOzetle_(f);
+    } catch (e) { oz = { hata: String(e).slice(0, 200) }; }
     oz.imza = imza; oz.ad = f.getName(); oz.id = id; oz.tur = f.getMimeType();
     yeni[id] = oz;
   });
   kmJsonYaz_(SE_DOSYA_, { surum: SE_SURUM_, dosyalar: yeni });
   // Aynı çiftlik ve tarih: tek döküm (Excel ile E-Tablo kopyası aynı içeriktir).
-  var tekil = {};
+  var tekil = {}, olum = {}, nedenAd = {};
   Object.keys(yeni).forEach(function (id) {
     var x = yeni[id];
     if (x.hata) { hatalar.push({ ad: x.ad, hata: x.hata }); return; }
+    if (x.tur2 === 'olumNeden') return;
+    if (x.tur2 === 'olum') {
+      var oc = olum[x.ciftlik] = olum[x.ciftlik] || {};
+      Object.keys(x.aylar || {}).forEach(function (a) { if (!oc[a] || x.aylar[a].n > oc[a].n) oc[a] = x.aylar[a]; });
+      Object.keys(x.nedenAd || {}).forEach(function (k) { nedenAd[k] = x.nedenAd[k]; });
+      return;
+    }
     var a = x.ciftlik + '|' + x.tarih, var0 = tekil[a];
     if (!var0 || (x.tur === MimeType.GOOGLE_SHEETS && var0.tur !== MimeType.GOOGLE_SHEETS)) tekil[a] = x;
   });
   var l = Object.keys(tekil).map(function (a) { var x = JSON.parse(JSON.stringify(tekil[a])); delete x.imza; return x; })
     .sort(function (a, b) { return a.ciftlik === b.ciftlik ? String(b.tarih).localeCompare(String(a.tarih)) : a.ciftlik.localeCompare(b.ciftlik); });
-  var sonuc = { ok: true, dokumler: l, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
+  var sonuc = { ok: true, dokumler: l, olum: olum, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(SE_SONUC_, sonuc);
   return sonuc;

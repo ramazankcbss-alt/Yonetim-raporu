@@ -741,7 +741,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 7;  // 7: günlük sağlık olayları (yeni vaka, doğum, tohumlama, gebelik, ölüm)  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
+var YT_KUPE_SURUM_ = 8;  // 8: geçmiş envanter raporu (ay sonu mevcudu giriş / çıkış tarihinden)  // 7: günlük sağlık olayları (yeni vaka, doğum, tohumlama, gebelik, ölüm)  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
@@ -757,15 +757,19 @@ var ytSeOnb_ = null;
 /** Ay sonuna (±10 gün) en yakın SAP envanter dökümü (sürü envanteri önbelleğinden; E-Tablo kopyası tercih edilir). */
 function ytSapDokumu_(ciftlik, yil, ay) {
   if (!ytSeOnb_) ytSeOnb_ = (kmJsonOku_(SE_DOSYA_, {}) || {}).dosyalar || {};
-  var son = new Date(yil, ay, 0), en = null, enFark = 1e9;
+  var son = new Date(yil, ay, 0), en = null, enFark = 1e9, gec = null;
   Object.keys(ytSeOnb_).forEach(function (id) {
     var x = ytSeOnb_[id];
     if (!x || x.hata || x.ciftlik !== ciftlik || !x.tarih) return;
-    var p = String(x.tarih).split('-'), fark = Math.abs(new Date(+p[0], +p[1] - 1, +p[2]) - son) / 864e5;
+    var p = String(x.tarih).split('-'), t = new Date(+p[0], +p[1] - 1, +p[2]), fark = Math.abs(t - son) / 864e5;
+    // Geçmiş envanter raporu (bütün giriş / çıkış tarihleriyle): rapor tarihinden önceki her ay sonu için kullanılır.
+    if (x.gecmis) { if (t >= son && (!gec || t < gec.t)) gec = { x: x, t: t }; return; }
     if (fark > 10) return;
     if (fark < enFark || (fark === enFark && x.tur === MimeType.GOOGLE_SHEETS)) { en = x; enFark = fark; }
   });
-  return en ? { id: en.id || id, tarih: en.tarih, ad: en.ad, imza: String(en.imza || '') } : null;
+  if (en) return { id: en.id, tarih: en.tarih, ad: en.ad, imza: String(en.imza || '') };
+  if (gec) return { id: gec.x.id, tarih: seGun_(son), ad: gec.x.ad, imza: String(gec.x.imza || ''), gecmis: true };
+  return null;
 }
 
 function ytKupeGuncel_(k) {
@@ -923,10 +927,9 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap, bloklar) {
   var o = { gruplar: [] };
   function liste() { return gruplar.map(function (g) { return { ad: g.ad, liste: g.kupeler.length }; }); }
   if (!sap) { o.sapYok = true; o.gruplar = liste(); o.saglik = saglik(); return o; }
-  var sdn = kaynakDonustur_(DriveApp.getFileById(sap.id));
-  if (!sdn || sdn.hata) return { hata: 'SAP dökümü açılamadı: ' + (sdn ? sdn.hata : 'tablo değil'), sapYok: true, gruplar: liste(), saglik: saglik() };
-  var sh = SpreadsheetApp.openById(sdn.id).getSheets()[0], sr = sh.getLastRow(), sc = sh.getLastColumn();
-  var sd = sh.getRange(1, 1, sr, sc).getDisplayValues(), s = seSutunlar_(sd);
+  var stb = seTablo_(DriveApp.getFileById(sap.id));
+  if (stb.hata) return { hata: 'SAP dökümü açılamadı: ' + stb.hata, sapYok: true, gruplar: liste(), saglik: saglik() };
+  var sd = stb.d, s = seSutunlar_(sd);
   if (!s || s.cins < 0) return { hata: 'SAP dökümünde başlık bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik() };
   var kj = ytSapKupeSutunu_(sd, s);
   if (kj < 0) return { hata: 'SAP dökümünde küpe sütunu bulunamadı', sapYok: true, gruplar: liste(), saglik: saglik() };
@@ -938,6 +941,10 @@ function ytKupeEsle_(f, ciftlik, yil, ay, sap, bloklar) {
     if (!k || !cins || !/[A-ZÇĞİÖŞÜ]/.test(cins)) continue;
     var cik = seTarih_(satir[s.cikis] || '');
     if (cik && cik <= tarih) { cikan[k] = true; rakam[k.slice(2)] = k; continue; }
+    if (sap.gecmis) {  // geçmiş raporda ay sonundan sonra giren / doğan hayvan o ay mevcut değildir
+      var gir = seTarih_(satir[s.giris] || '') || seTarih_(satir[s.dogum] || '');
+      if (gir && gir > tarih) continue;
+    }
     aktif[k] = [cins, v(satir, s.cinsiyet) || '—', v(satir, s.mensei) || '—', v(satir, s.irk) || '—'].join('|');
     rakam[k.slice(2)] = k;
     sapToplam++;

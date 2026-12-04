@@ -33,6 +33,9 @@ class SuruDokumu {
     required this.satisKg,
     this.capraz = const {},
     this.cinsRasyon = const {},
+    this.maliyet = const {},
+    this.aylik = const {},
+    this.gecmis = false,
   });
 
   factory SuruDokumu.json(Map<String, dynamic> j) => SuruDokumu(
@@ -63,6 +66,12 @@ class SuruDokumu {
         satisKg: (j['satisKg'] as num?)?.toDouble() ?? 0,
         capraz: _sayilar(j['capraz']),
         cinsRasyon: _sayilar(j['cinsRasyon']),
+        maliyet: _sayilar(j['maliyet']),
+        aylik: {
+          if (j['aylik'] is Map)
+            for (final e in (j['aylik'] as Map).entries) '${e.key}': _sayilar(e.value),
+        },
+        gecmis: j['gecmis'] == true,
       );
 
   final String ad, ciftlik;
@@ -76,6 +85,15 @@ class SuruDokumu {
 
   /// "CİNS|RASYON" → hayvan sayısı (SAP'teki rasyon ataması).
   final Map<String, double> cinsRasyon;
+
+  /// SAP maliyet tipi (duran varlık, besi, damızlık, yavru, besi-YOY) → mevcut baş.
+  final Map<String, double> maliyet;
+
+  /// Geçmiş envanter raporu: "yyyy-MM" → doğum / giriş / kesim / ölüm / imha sayıları.
+  final Map<String, Map<String, double>> aylik;
+
+  /// Rapor tarihi itibarıyla mevcut + bütün giriş / çıkış geçmişi (Çiftlik Geçmiş Envanter Raporu).
+  final bool gecmis;
 
   /// SAP sınıflamasına göre sayım. cinsiyet: 'D' / 'E', mensei: 'I' / 'Y' (boşsa hepsi).
   double say(List<String> cinsler, {String? cinsiyet, String? mensei}) {
@@ -115,10 +133,37 @@ class SuruFarki {
   int get gun => son.tarih == null || onceki.tarih == null ? 0 : son.tarih!.difference(onceki.tarih!).inDays;
 }
 
+/// Bir ayın ölüm / zorunlu kesim / imha özeti (SAP detaylı ölüm raporu).
+class OlumAyi {
+  OlumAyi.json(Map<String, dynamic> j)
+      : n = _sayi(j['n']),
+        olum = _sayi(j['olum']),
+        kesim = _sayi(j['kesim']),
+        imha = _sayi(j['imha']),
+        sigortali = _sayi(j['sigortali']),
+        yasT = _sayi(j['yas_t']),
+        yasN = _sayi(j['yas_n']),
+        grup = _sayilar(j['grup']),
+        neden = _sayilar(j['neden']),
+        cins = _sayilar(j['cins']);
+  final double n, olum, kesim, imha, sigortali, yasT, yasN;
+  final Map<String, double> grup, neden, cins;
+  static double _sayi(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+}
+
 class SuruEnvanteri {
-  SuruEnvanteri({required this.dokumler, required this.hatalar, required this.eksik, required this.dosyaSayisi});
+  SuruEnvanteri({required this.dokumler, required this.hatalar, required this.eksik, required this.dosyaSayisi, this.olum = const {}});
 
   factory SuruEnvanteri.json(Map<String, dynamic> j) => SuruEnvanteri(
+        olum: {
+          if (j['olum'] is Map)
+            for (final c in (j['olum'] as Map).entries)
+              if (c.value is Map)
+                '${c.key}': {
+                  for (final a in (c.value as Map).entries)
+                    if (a.value is Map<String, dynamic>) '${a.key}': OlumAyi.json(a.value as Map<String, dynamic>),
+                },
+        },
         dokumler: [
           for (final x in (j['dokumler'] as List? ?? const [])) if (x is Map<String, dynamic>) SuruDokumu.json(x),
         ],
@@ -131,11 +176,14 @@ class SuruEnvanteri {
 
   final List<SuruDokumu> dokumler;
   final List<String> hatalar;
+
+  /// Çiftlik → "yyyy-MM" → ölüm / zorunlu kesim / imha özeti.
+  final Map<String, Map<String, OlumAyi>> olum;
   final int eksik, dosyaSayisi;
 
   /// Çiftlikler (sabit sıra: Şekersüt, Pan-Gev, diğerleri).
   List<String> get ciftlikler {
-    final l = {for (final d in dokumler) d.ciftlik}.toList();
+    final l = {for (final d in dokumler) d.ciftlik, ...olum.keys}.toList();
     int sira(String c) => c == 'Şekersüt' ? 0 : c == 'Pan-Gev' ? 1 : 2;
     l.sort((a, b) => sira(a) != sira(b) ? sira(a) - sira(b) : a.compareTo(b));
     return l;

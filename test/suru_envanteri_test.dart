@@ -36,4 +36,22 @@ void main() {
     expect(v.fark('Şekersüt'), isNull);
     expect(v.son('Pan-Gev')!.cinsYas['İNEK']!['2–4 yaş'], 2);
   });
+
+  test('geçmiş envanter raporu ve ölüm özeti okunur (sentetik)', () {
+    final v = SuruEnvanteri.json({
+      'dokumler': [
+        {'ad': 'x', 'ciftlik': 'Çiftlik A', 'tarih': '2026-12-04', 'toplam': 10, 'gecmis': true, 'maliyet': {'Damızlık': 6, 'Yavru': 4},
+          'aylik': {'2026-10': {'kesim': 2, 'dogum': 3}}},
+      ],
+      'olum': {'Çiftlik A': {'2026-10': {'n': 3, 'olum': 1, 'kesim': 2, 'yas_t': 60, 'yas_n': 2, 'grup': {'Solunum': 1}}}, 'Çiftlik B': {}},
+      'hatalar': [],
+    });
+    final d = v.son('Çiftlik A')!;
+    expect(d.gecmis, isTrue);
+    expect(d.maliyet['Damızlık'], 6);
+    expect(d.aylik['2026-10']!['dogum'], 3);
+    expect(v.olum['Çiftlik A']!['2026-10']!.kesim, 2);
+    expect(v.ciftlikler, contains('Çiftlik B'));
+    expect(v.son('Çiftlik B'), isNull);
+  });
 }
