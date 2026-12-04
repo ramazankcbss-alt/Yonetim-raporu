@@ -1108,7 +1108,7 @@ class _SbBuzagi extends StatelessWidget {
   Widget build(BuildContext context) => _AyListe(
         l: [for (final x in l) if (x.v('buzDogan') > 0 || x.v('buzHasta') > 0 || x.v('buzOlum') > 0) x],
         not: 'Doğan buzağı: doğum listesinde küpesi yazılan buzağılar. Tedavi gören: buzağılık tedavi kayıtları ile iglo / kulübe / buzağı '
-            'grubundaki tedaviler (her buzağı ayda bir kez). Ölen: ölüm listesinde buzağı grubu ya da 6 aydan küçük hayvanlar. Hedefler: '
+            'grubundaki tedaviler (her buzağı ilk tedavi gördüğü ayda bir kez; dönem toplamı tedavi gören farklı buzağı sayısıdır). Ölen: ölüm listesinde buzağı grubu ya da 6 aydan küçük hayvanlar. Hedefler: '
             'Amerikan Buzağı ve Düve Derneği (DCHA) sütten kesime kadar hastalanma %25, ölüm %5. Oranlar aynı dönemde doğan buzağıya bölünür '
             '(yaklaşık; aynı buzağıların izlenmesi değildir).',
         ozet: (k) => _sbOzet(gostergeler(k)),
