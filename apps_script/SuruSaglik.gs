@@ -551,4 +551,36 @@ function ssPerformans_() {
   return o;
 }
 
+function ssPerformansGuncel_() {
+  var o = kmJsonOku_(SS_PF_DOSYA_, null);
+  return !!(o && o.surum === SS_PF_SURUM_ && o.imza === ssImza_());
+}
+
+function ssPerformansBaslat_(dk) {
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'ssPerformansArka_'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('ssPerformansArka_').timeBased().after(dk * 60 * 1000).create();
+}
+
+/** Arka plan: sürü performansı kendi 6 dakikalık çalışmasında hesaplanır; süre yetmezse en çok 3 kez yeniden denenir. */
+function ssPerformansArka_() {
+  var kilit = LockService.getUserLock();
+  if (!kilit.tryLock(30000)) { ssPerformansBaslat_(2); return; }
+  var pr = PropertiesService.getScriptProperties(), deneme = +(pr.getProperty('SS_PF_DENEME') || 0) + 1;
+  try {
+    ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'ssPerformansArka_'; })
+      .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+    RS_BAS_ = Date.now();
+    var o = null;
+    try { o = ssPerformans_(); }
+    catch (e) { kmJsonYaz_(SS_PF_DOSYA_, { surum: 0, hata: String(e && e.message || e).slice(0, 300), zaman: new Date().toISOString() }); }
+    if (o && o.imza === ssImza_()) {
+      pr.deleteProperty('SS_PF_DENEME');
+      var hp = kmJsonOku_(RS_SONUC_, null);
+      if (hp) kmJsonYaz_(RS_HAFIF_, rsHafif_(hp));
+    } else if (deneme < 3) { pr.setProperty('SS_PF_DENEME', String(deneme)); ssPerformansBaslat_(2); }
+    else pr.deleteProperty('SS_PF_DENEME');
+  } finally { kilit.releaseLock(); }
+}
+
 function ssPerformansOnb_() { var o = kmJsonOku_(SS_PF_DOSYA_, null); return o ? o.ciftlik || {} : {}; }
