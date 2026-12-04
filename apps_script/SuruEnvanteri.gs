@@ -351,7 +351,15 @@ function seListe_(yeniden) {
   });
   var l = Object.keys(tekil).map(function (a) { var x = JSON.parse(JSON.stringify(tekil[a])); delete x.imza; return x; })
     .sort(function (a, b) { return a.ciftlik === b.ciftlik ? String(b.tarih).localeCompare(String(a.tarih)) : a.ciftlik.localeCompare(b.ciftlik); });
-  var sonuc = { ok: true, dokumler: l, olum: olum, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
+  // Veteriner kayıtlarındaki aylık doğan buzağı (SAP doğum kaydıyla karşılaştırma için; yalnızca sayı).
+  var vet = {};
+  try {
+    var pf = ssPerformansOnb_();
+    Object.keys(pf).forEach(function (cf) {
+      Object.keys(pf[cf]).forEach(function (a) { if (pf[cf][a].buzDogan) (vet[cf] = vet[cf] || {})[a] = pf[cf][a].buzDogan; });
+    });
+  } catch (e) {}
+  var sonuc = { ok: true, dokumler: l, olum: olum, vetDogum: vet, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(SE_SONUC_, sonuc);
   return sonuc;
