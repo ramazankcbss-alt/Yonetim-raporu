@@ -1,4 +1,5 @@
-// SuruEnvanteri.gs — SAP "Dinamik liste çıktısı" canlı hayvan envanterleri (… env / … ENV dosyaları)
+// SuruEnvanteri.gs — Sürü envanteri: YALNIZCA Drive'daki "11 - Sürü Envanteri – SAP dökümleri" klasörü (alt klasörler dahil):
+// SAP çiftlik geçmiş envanter raporları ve detaylı ölüm raporları; mutabakat için çiftlik günlük raporları (Hayvan_Detay).
 // Her dosyadan YALNIZCA toplu sayılar üretilir: küpe numarası, ana/baba küpe, kullanıcı (Yaratan), satıcı ve
 // müşteri sütunları burada okunmaz; hiçbir hayvan tek tek saklanmaz (KVKK ve veri en aza indirme). Hayvanın kendi küpe sütunu
 // yalnızca Rasyon.gs ytKupeEsle_ içinde, yem tüketimi grup listeleriyle eşleştirme için bellekte kullanılır (saklanmaz).
@@ -244,7 +245,7 @@ function seOzetle_(f) {
   return o;
 }
 
-/** 11 - Sürü Envanteri klasöründeki (alt klasörler dahil) bütün tablolar. Eski adla aranan dökümler ("… env") de eklenir. */
+/** 11 - Sürü Envanteri klasöründeki (alt klasörler dahil) bütün tablolar; klasör dışındaki dosyalar okunmaz. */
 function seDosyalar_() {
   var l = [], gorulen = {};
   function ekle(f) {
@@ -262,8 +263,6 @@ function seDosyalar_() {
     while (ki.hasNext()) { var k = ki.next(); if (!k.isTrashed()) gez(k, derinlik + 1); }
   }
   try { gez(DriveApp.getFolderById(SE_KLASOR_), 0); } catch (e) {}
-  var it = DriveApp.searchFiles("title contains 'env' and trashed = false");
-  while (it.hasNext()) { var f = it.next(); if (seEnvDosyasi_(f.getName()) && /(^|[\s_.-])env(\.[a-z]+)?$/i.test(f.getName())) ekle(f); }
   return l;
 }
 
