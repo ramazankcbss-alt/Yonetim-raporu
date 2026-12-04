@@ -121,6 +121,14 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
   List<Widget> _dokumGovde(SuruDokumu d, SuruDokumu? onceki) {
     final ort = d.ortalamaDeger;
     return [
+      if (d.tarihsizCikis > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: BilgiKutusu(
+              uyari: true,
+              yazi: 'SAP\'ta ${d.tarihsizCikis} hayvanın durumu kesim / ölüm / imha olarak girilmiş, ancak çıkış tarihi boş. '
+                  'Bu kayıtlar mevcuda katılmadı; SAP\'ta çıkış tarihinin tamamlanması gerekir.'),
+        ),
       GostergeIzgarasi(kartlar: [
         GostergeKarti(ikon: Icons.pets_outlined, baslik: 'Mevcut', deger: '${sayi(d.toplam.toDouble())} baş',
             alt: onceki == null ? null : 'önceki dökümden ${fark((d.toplam - onceki.toplam).toDouble())}'),

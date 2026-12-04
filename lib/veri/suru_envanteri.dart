@@ -36,6 +36,7 @@ class SuruDokumu {
     this.maliyet = const {},
     this.aylik = const {},
     this.gecmis = false,
+    this.tarihsizCikis = 0,
   });
 
   factory SuruDokumu.json(Map<String, dynamic> j) => SuruDokumu(
@@ -72,6 +73,7 @@ class SuruDokumu {
             for (final e in (j['aylik'] as Map).entries) '${e.key}': _sayilar(e.value),
         },
         gecmis: j['gecmis'] == true,
+        tarihsizCikis: (j['tarihsizCikis'] as num?)?.toInt() ?? 0,
       );
 
   final String ad, ciftlik;
@@ -94,6 +96,9 @@ class SuruDokumu {
 
   /// Rapor tarihi itibarıyla mevcut + bütün giriş / çıkış geçmişi (Çiftlik Geçmiş Envanter Raporu).
   final bool gecmis;
+
+  /// SAP'ta durumu kesim / ölüm / imha olup çıkış tarihi girilmemiş kayıt sayısı (mevcuda katılmaz).
+  final int tarihsizCikis;
 
   /// SAP sınıflamasına göre sayım. cinsiyet: 'D' / 'E', mensei: 'I' / 'Y' (boşsa hepsi).
   double say(List<String> cinsler, {String? cinsiyet, String? mensei}) {
