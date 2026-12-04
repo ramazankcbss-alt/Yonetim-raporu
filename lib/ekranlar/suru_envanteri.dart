@@ -334,18 +334,18 @@ class _SuruEnvanteriEkranState extends State<SuruEnvanteriEkran> {
     final gunAcilis = g[onceki]?['son'] ?? gm['ilk'];
     final kalemler = <(String, double?, double?, double?, double?)>[
       ('Ay başı mevcut', gunAcilis, sapMevcut(ayBasi.subtract(const Duration(days: 1))), null, null),
-      ('Doğum', gm['dogum'] ?? 0, sapG == null ? null : sm['dogum'] ?? 0, shK((k) => k == 'DOĞUM'), v.vetDogum[c]?[a]),
-      ('Giriş (alım, nakil)', (gm['giris'] ?? 0) + (gm['nakilGelen'] ?? 0), sapG == null ? null : sm['giris'] ?? 0,
+      ('Doğum', gm['dogum'] ?? 0.0, sapG == null ? null : sm['dogum'] ?? 0.0, shK((k) => k == 'DOĞUM'), v.vetDogum[c]?[a]),
+      ('Giriş (alım, nakil)', (gm['giris'] ?? 0.0) + (gm['nakilGelen'] ?? 0.0), sapG == null ? null : sm['giris'] ?? 0.0,
           shK((k) => k.contains('GELEN') || k.contains('ALINAN')), null),
-      ('Kesim', gm['kesim'] ?? 0, sapG == null ? null : sm['kesim'] ?? 0, shK((k) => k.contains('KESİM') || k.startsWith('KESİLEN')), null),
-      ('Ölüm, imha', gm['olum'] ?? 0, sapG == null ? null : (sm['olum'] ?? 0) + (sm['imha'] ?? 0), shK((k) => k.startsWith('ÖLEN')), null),
-      ('Çıkış (satış, nakil)', (gm['satis'] ?? 0) + (gm['nakilGiden'] ?? 0), sapG == null ? null : sm['cikis'] ?? 0,
+      ('Kesim', gm['kesim'] ?? 0.0, sapG == null ? null : sm['kesim'] ?? 0.0, shK((k) => k.contains('KESİM') || k.startsWith('KESİLEN')), null),
+      ('Ölüm, imha', gm['olum'] ?? 0.0, sapG == null ? null : (sm['olum'] ?? 0.0) + (sm['imha'] ?? 0.0), shK((k) => k.startsWith('ÖLEN')), null),
+      ('Çıkış (satış, nakil)', (gm['satis'] ?? 0.0) + (gm['nakilGiden'] ?? 0.0), sapG == null ? null : sm['cikis'] ?? 0.0,
           shK((k) => k.contains('GİDEN') || k.contains('SATILAN') || k.contains('GÖNDERİLEN')), null),
     ];
     double? hesap(int i) {
       final ac = i == 1 ? kalemler[0].$2 : kalemler[0].$3;
       if (ac == null) return null;
-      double f(int j) => (i == 1 ? kalemler[j].$2 : kalemler[j].$3) ?? 0;
+      double f(int j) => (i == 1 ? kalemler[j].$2 : kalemler[j].$3) ?? 0.0;
       return ac + f(1) + f(2) - f(3) - f(4) - f(5);
     }
 
