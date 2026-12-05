@@ -684,6 +684,9 @@ class _RasyonEkranState extends State<RasyonEkran> {
   }
 
   /// Sağlık kayıtlarındaki konumlar (A-5 SOL, A.A. 4 SOL 3 …) yerleşke bölmelerine işlenir.
+  /// Sağlık haritası hastalık seçimi (null = bütün tedaviler).
+  String? _haritaKat;
+
   List<Widget> _saglikHaritasi(RsAy a, YtSaglik? s) {
     final y = a.yerleske;
     if (s == null || y == null || y.kutular.isEmpty || (s.konum.isEmpty && s.yer.isEmpty)) return const [];
@@ -696,24 +699,84 @@ class _RasyonEkranState extends State<RasyonEkran> {
       }
       return -1;
     }
+
+    // Kategoriler: ay içinde konumu yazılı tedavilerden, vaka sayısına göre.
+    final katToplam = <String, double>{};
+    for (final m in s.konumKat.values) {
+      m.forEach((k, v) => katToplam[k] = (katToplam[k] ?? 0) + v);
+    }
+    final katlar = katToplam.keys.toList()..sort((p, q) => katToplam[q]!.compareTo(katToplam[p]!));
+    final kat = katlar.contains(_haritaKat) ? _haritaKat : null;
+    double sayiAl(String konum) => kat == null ? (s.konum[konum] ?? 0) : (s.konumKat[konum]?[kat] ?? 0);
+
     final vaka = <int, (double, double)>{}, eslenmeyen = <String, double>{};
-    for (final e in s.konum.entries) {
-      final i = bolme(e.key);
-      if (i < 0) { eslenmeyen[e.key] = (eslenmeyen[e.key] ?? 0) + e.value; continue; }
-      vaka[i] = ((vaka[i]?.$1 ?? 0) + e.value, vaka[i]?.$2 ?? 0);
+    for (final kn in {...s.konum.keys, ...s.konumKat.keys}) {
+      final n = sayiAl(kn);
+      if (n <= 0) continue;
+      final i = bolme(kn);
+      if (i < 0) { eslenmeyen[kn] = (eslenmeyen[kn] ?? 0) + n; continue; }
+      vaka[i] = ((vaka[i]?.$1 ?? 0) + n, vaka[i]?.$2 ?? 0);
     }
     for (final e in s.yer.entries) {
       final n = e.value.values.fold(0.0, (t, x) => t + x), i = bolme(e.key);
       if (i < 0) continue;
       vaka[i] = (vaka[i]?.$1 ?? 0, (vaka[i]?.$2 ?? 0) + n);
     }
+    // Bölmedeki hayvan: rasyon dosyasının dağıtım tablosundan (oran için).
+    final yuk = rsYerleskeYuku(a, rasyonMaliyeti(a, null));
+    final satirlar = [
+      for (final e in vaka.entries)
+        if (e.value.$1 > 0)
+          (
+            ad: y.bolmeler[e.key].ad,
+            grup: {for (final x in yuk.bolmeler[e.key] ?? const <RsBolmeYuku>[]) x.grup.ad}.join(', '),
+            hayvan: (yuk.bolmeler[e.key] ?? const <RsBolmeYuku>[]).fold(0.0, (t, x) => t + x.hayvan),
+            vaka: e.value.$1,
+          ),
+    ]..sort((p, q) {
+        final op = p.hayvan > 0 ? p.vaka / p.hayvan : 0.0, oq = q.hayvan > 0 ? q.vaka / q.hayvan : 0.0;
+        return oq != op ? oq.compareTo(op) : q.vaka.compareTo(p.vaka);
+      });
+    final ad = kat ?? 'Bütün tedaviler';
     return [
+      if (katlar.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Wrap(spacing: 6, runSpacing: 6, children: [
+            ChoiceChip(label: const Text('Tümü'), selected: kat == null, onSelected: (_) => setState(() => _haritaKat = null)),
+            for (final k in katlar)
+              ChoiceChip(
+                  label: Text('$k (${sayi(katToplam[k])})'), selected: kat == k, onSelected: (_) => setState(() => _haritaKat = k)),
+          ]),
+        ),
       ..._yerleske(a, saglik: vaka),
+      if (satirlar.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text('Bölmelere göre: $ad', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        const Text('Ay içinde tedavi gören hayvan (her hayvan bir kez) ve bölmedeki hayvana oranı; en yüksek orandan sıralı.',
+            style: TextStyle(fontSize: 12, color: Renk.soluk)),
+        const SizedBox(height: 6),
+        VeriTablosu(
+          basliklar: const ['Bölme', 'Rasyon grubu', 'Hayvan', 'Vaka', 'Oran'],
+          ilkSutunGenislik: 120,
+          satirlar: [
+            for (final r in satirlar)
+              [r.ad, r.grup.isEmpty ? '—' : r.grup, r.hayvan > 0 ? sayi(r.hayvan) : '—', sayi(r.vaka),
+                r.hayvan > 0 ? '%${sayi(r.vaka / r.hayvan * 100, ondalik: 1)}' : '—'],
+          ],
+        ),
+      ],
       if (eslenmeyen.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text('Şemada karşılığı bulunamayan tedavi konumları: ${eslenmeyen.entries.map((e) => '${e.key} (${sayi(e.value)})').join(', ')}',
               style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+        ),
+      if (katlar.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('Hastalık ayrımı için sunucu eşleştirmesinin yenilenmesi gerekiyor (↻).', style: TextStyle(fontSize: 12, color: Renk.soluk)),
         ),
     ];
   }

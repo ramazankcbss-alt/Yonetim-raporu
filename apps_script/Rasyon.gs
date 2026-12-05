@@ -741,7 +741,7 @@ function ytBloklar_(d, uyarilar) {
 // grupta olmayan SAP hayvanları SAYI olarak çıkar.
 // KVKK ve kurum kuralı: küpe numaraları yalnızca bu işlev çalışırken bellekte eşleştirme anahtarıdır; önbelleğe, uygulamaya,
 // Drive'a yazılmaz, ekranda gösterilmez. Yalnızca adında "küpe" geçen sayfa okunur (Sayfa4, Sayfa8 vb. okunmaz).
-var YT_KUPE_SURUM_ = 8;  // 8: geçmiş envanter raporu (ay sonu mevcudu giriş / çıkış tarihinden)  // 7: günlük sağlık olayları (yeni vaka, doğum, tohumlama, gebelik, ölüm)  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
+var YT_KUPE_SURUM_ = 9;  // 9: bölme × hastalık (sağlık haritası filtresi)  //  // 8: geçmiş envanter raporu (ay sonu mevcudu giriş / çıkış tarihinden)  // 7: günlük sağlık olayları (yeni vaka, doğum, tohumlama, gebelik, ölüm)  // 3: başlık yan sütunda da aranır, kısa listeler ve not konumları alınmaz, SAP tekil küpe sayısı
 
 /** Küpe numarasının ortak biçimi. Aynı küpe dosyalarda farklı yazılır: grup listesi "TR420005901904", veteriner dosyaları
  *  "TR425901904" (il kodu 42 + sıra no, baştaki sıfırlar yok). TR küpelerinde il kodundan sonraki sıfırlar atılır. */
