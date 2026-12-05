@@ -64,6 +64,15 @@ class SuruHareketleri {
     return t;
   }
 
+  /// Ölen hayvanlar (buzağı, dana, düve, inek, tosun); ölü doğum ve abort hariç.
+  double olen(String ciftlik, int yil, int ay) {
+    var t = 0.0;
+    for (final k in kalemler(ciftlik, yil)) {
+      if (k.startsWith('ÖLEN')) t += deger(ciftlik, yil, ay, k) ?? 0;
+    }
+    return t;
+  }
+
   /// Kesim: inek, düve ve dana kesimleri toplamı.
   double kesim(String ciftlik, int yil, int ay) {
     var t = 0.0;

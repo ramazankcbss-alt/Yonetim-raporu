@@ -66,4 +66,27 @@ void main() {
     final verim = k.gostergeler.firstWhere((g) => g.ad == 'Süt verimi');
     expect(verim.deger, closeTo(1000 / 40 / 31, 1e-9));
   });
+
+  test('karne: doğum ve ölüm oranı yıl başından, Değerlendirme Raporu tanımlarıyla', () {
+    final s2 = SuruHareketleri.json({
+      'sayfalar': {
+        '2040': [
+          ['ŞEKERSÜT'],
+          ['TÜM SÜRÜ', '100', '300'],
+          ['SAĞMAL', '40', '60'],
+          ['KURU', '10', '10'],
+          ['DOĞUM', '3', '3'],
+          ['ÖLEN BUZAĞI', '1', '1'],
+          ['ÖLEN İNEK ', '0', '2'],
+          ['ÖLÜ DOĞUM', '5', '5'],
+        ],
+      },
+    });
+    final k = verimlilikKarnesi(muhasebe: r, suru: s2, yil: 2040, ay: 2).first;
+    final d = k.gostergeler.firstWhere((g) => g.ad.startsWith('Doğum oranı'));
+    expect(d.deger, closeTo(6 / 60 * 100, 1e-9));
+    final o = k.gostergeler.firstWhere((g) => g.ad.startsWith('Ölüm oranı'));
+    expect(o.deger, closeTo(4 / 200 * 100, 1e-9));
+    expect(o.gecenYil, isNull);
+  });
 }
