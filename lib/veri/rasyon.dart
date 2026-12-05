@@ -984,6 +984,7 @@ class YtSaglik {
         yer = _ikiDuzey(j['yer']),
         tedaviGun = _sayilar(j['tedaviGun']),
         konum = _sayilar(j['konum']),
+        konumKat = _ikiDuzey(j['konumKat']),
         dogum = _sayilar(j['dogum']),
         toh = _sayilar(j['toh']),
         listeDisi = _sayilar(j['listeDisi']),
@@ -1001,6 +1002,9 @@ class YtSaglik {
   /// Kategori → grup → hasta hayvan · ölüm kategorisi → grup → baş · konum → dönem → baş (son bilinen yer).
   final Map<String, Map<String, double>> vaka, olum, yer;
   final Map<String, double> tedaviGun, konum, dogum, toh, listeDisi;
+
+  /// Veteriner konumu → hastalık kategorisi → ay içinde o bölmede o kategoride tedavi gören hayvan.
+  final Map<String, Map<String, double>> konumKat;
 
   /// Grup → (gebe, boş) muayene sonucu.
   final Map<String, (double, double)> geb;

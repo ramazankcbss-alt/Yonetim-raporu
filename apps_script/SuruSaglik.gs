@@ -313,7 +313,7 @@ function ssAnaliz_(gruplar, yil, ay) {
     g.kupeler.forEach(function (k) { if (!grupOf[k]) grupOf[k] = g.ad; });
   });
   var o = { tarih: Utilities.formatDate(new Date(D), 'Europe/Istanbul', 'yyyy-MM-dd'), gebelikSuresi: ix.gebelikSuresi,
-    gebelikOrnek: ix.gebelikOrnek, kayitli: 0, kayitsiz: 0, donem: [], vaka: {}, tedaviGun: {}, konum: {}, yer: {}, dogum: {}, toh: {}, geb: {},
+    gebelikOrnek: ix.gebelikOrnek, kayitli: 0, kayitsiz: 0, donem: [], vaka: {}, tedaviGun: {}, konum: {}, konumKat: {}, yer: {}, dogum: {}, toh: {}, geb: {},
     olum: {}, listeDisi: { vaka: 0, dogum: 0, toh: 0 }, cozulmeyenTasma: ix.cozulmeyen, dosyalar: ix.dosyalar, indeksSure: ix.sure };
   if (ix.sureDoldu) return { sureDoldu: true };
   var donem = {};
@@ -381,13 +381,15 @@ function ssAnaliz_(gruplar, yil, ay) {
   Object.keys(ix.hayvan).forEach(function (k) {
     var h = ix.hayvan[k], g = grupOf[k], ici = function (e) { return e.t >= ayBas && e.t <= D; };
     // Revir listeleri günlüktür (aynı hayvan her gün yazılır): hayvan × kategori ve hayvan × konum bir kez sayılır.
-    var katlar = {}, konumlar = {}, gunler = {};
+    var katlar = {}, konumlar = {}, gunler = {}, konumKat = {};
     h.ted.filter(ici).forEach(function (e) {
       katlar[e.kat] = true;
-      if (e.konum) konumlar[e.konum] = true;
+      if (e.konum) { konumlar[e.konum] = true; konumKat[e.konum + '\u0001' + e.kat] = true; }
       gunler[Math.floor(e.t / gun)] = true;
     });
     Object.keys(konumlar).forEach(function (kn) { say(o.konum, kn); });
+    // Bölme × hastalık: ay içinde o bölmede o kategoride tedavi gören hayvan (hayvan başına bir kez).
+    Object.keys(konumKat).forEach(function (x) { var p = x.split('\u0001'); o.konumKat[p[0]] = o.konumKat[p[0]] || {}; say(o.konumKat[p[0]], p[1]); });
     if (Object.keys(katlar).length) {
       if (!g) o.listeDisi.vaka++;
       else {
