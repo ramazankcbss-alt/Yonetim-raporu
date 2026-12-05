@@ -396,6 +396,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
             ['Toplam', sayi(g.basKg, ondalik: 2), '', sayi(g.gunlukKg)],
           ],
         ),
+        ..._besinBolumu(r, g),
         const BolumBasligi('Vardiyalar', ikon: Icons.local_shipping_outlined, aciklama: 'Vardiyaya dokunarak yükleme listesi, ahırlar ve haritaya inin'),
         for (final (v, vg) in vler)
           _duzeyKarti('${v.no}. vardiya', 'mikser ${sayi(vg.toplamKg)} kg · ${vg.ahirlar.length} ahıra dağıtım${v.tarih.isNotEmpty ? ' · ${v.tarih}' : ''}',
@@ -439,6 +440,59 @@ class _RasyonEkranState extends State<RasyonEkran> {
         ),
       ],
       ..._yerleske(a, yalniz: g),
+    ];
+  }
+
+  String _miktar((double, String) x) => '${sayi(x.$1, ondalik: x.$1 < 10 ? 2 : x.$1 < 100 ? 1 : 0)} ${x.$2}';
+
+  /// Şartnamesi olan katkılardan hayvan başına günlük asgari vitamin / mineral alımı.
+  List<Widget> _besinBolumu(Rasyonlar r, RsGrup g) {
+    if (r.sartnameler.isEmpty) return const [];
+    final b = RsBesinAlimi(r.sartnameler, g);
+    if (b.urunler.isEmpty && b.sartnamesiz.isEmpty) return const [];
+    return [
+      const BolumBasligi('Vitamin ve mineral · şartname değeri', ikon: Icons.science_outlined,
+          aciklama: 'Hayvan başına günlük = rasyondaki miktar × satın alma şartnamesindeki 1 kg içerik (asgari değer; ürün analizi değildir)'),
+      if (b.urunler.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('Bu grubun rasyonunda şartnamesi bulunan katkı yok.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+        ),
+      for (final u in b.urunler) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 4),
+          child: Text('${u.kalem.ad} · ${sayi(u.kalem.miktar * 1000)} g/baş/gün',
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        ),
+        VeriTablosu(
+          basliklar: const ['Madde', 'Şartname (1 kg)', 'Baş/gün'],
+          ilkSutunGenislik: 170,
+          satirlar: [for (final x in u.satirlar) [x.ad, '${sayi(x.deger)} ${x.birim}', _miktar(x.gunluk)]],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Kaynak: ${u.sartname.ad}${u.sartname.guncelleme.isNotEmpty ? ' (güncelleme ${u.sartname.guncelleme})' : ''}',
+              style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        ),
+      ],
+      if (b.toplam.isNotEmpty) ...[
+        const Padding(
+          padding: EdgeInsets.only(top: 4, bottom: 4),
+          child: Text('Birden çok katkıdan gelen maddeler (toplam)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        ),
+        VeriTablosu(
+          basliklar: const ['Madde', 'Baş/gün', 'Katkılar'],
+          metinSutunlari: const {0, 2},
+          ilkSutunGenislik: 170,
+          satirlar: [for (final x in b.toplam) [x.ad, _miktar(x.gunluk), x.urunler.join(', ')]],
+        ),
+      ],
+      if (b.sartnamesiz.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          child: Text('Şartnamesi bulunmayan katkılar (hesaba katılmadı): ${b.sartnamesiz.join(', ')}',
+              style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+        ),
     ];
   }
 
@@ -687,7 +741,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
   /// Sağlık haritası hastalık seçimi (null = bütün tedaviler).
   String? _haritaKat;
 
-  List<Widget> _saglikHaritasi(RsAy a, YtSaglik? s) {
+  List<Widget> _saglikHaritasi(RsAy a, YtSaglik? s, {List<RsSartname> sartnameler = const []}) {
     final y = a.yerleske;
     if (s == null || y == null || y.kutular.isEmpty || (s.konum.isEmpty && s.yer.isEmpty)) return const [];
     int bolme(String konum) {
@@ -732,12 +786,27 @@ class _RasyonEkranState extends State<RasyonEkran> {
             grup: {for (final x in yuk.bolmeler[e.key] ?? const <RsBolmeYuku>[]) x.grup.ad}.join(', '),
             hayvan: (yuk.bolmeler[e.key] ?? const <RsBolmeYuku>[]).fold(0.0, (t, x) => t + x.hayvan),
             vaka: e.value.$1,
+            gruplar: [for (final x in yuk.bolmeler[e.key] ?? const <RsBolmeYuku>[]) x.grup],
           ),
     ]..sort((p, q) {
         final op = p.hayvan > 0 ? p.vaka / p.hayvan : 0.0, oq = q.hayvan > 0 ? q.vaka / q.hayvan : 0.0;
         return oq != op ? oq.compareTo(op) : q.vaka.compareTo(p.vaka);
       });
     final ad = kat ?? 'Bütün tedaviler';
+    // Seçilen hastalıkla ilişkili besin maddeleri: rasyon grubunun şartname değerinden hayvan başına günlük alım (yorum veteriner hekim ve beslemecide).
+    final kk = (kat ?? '').toLowerCase();
+    final besin = sartnameler.isEmpty
+        ? const <(String, RegExp)>[]
+        : kk.contains('mastit')
+            ? [('E vit.', RegExp(r'vitamin[i]?\s*e\b', caseSensitive: false)), ('Sodyum selenit', RegExp(r'selen', caseSensitive: false))]
+            : kk.contains('topal') || kk.contains('ayak')
+                ? [('Biotin', RegExp(r'biotin', caseSensitive: false)), ('Çinko bileşikleri', RegExp(r'çinko|Çinko|ÇİNKO', caseSensitive: false))]
+                : const <(String, RegExp)>[];
+    String besinDeger(List<RsGrup> gl, RegExp d) {
+      final l = {for (final g in gl) if (RsBesinAlimi(sartnameler, g).madde(d) case final v?) _miktar(v)};
+      return l.isEmpty ? '—' : l.join(' / ');
+    }
+
     return [
       if (katlar.isNotEmpty)
         Padding(
@@ -758,14 +827,22 @@ class _RasyonEkranState extends State<RasyonEkran> {
             style: TextStyle(fontSize: 12, color: Renk.soluk)),
         const SizedBox(height: 6),
         VeriTablosu(
-          basliklar: const ['Bölme', 'Rasyon grubu', 'Hayvan', 'Vaka', 'Oran'],
+          basliklar: ['Bölme', 'Rasyon grubu', 'Hayvan', 'Vaka', 'Oran', for (final x in besin) '${x.$1} baş/gün'],
           ilkSutunGenislik: 120,
           satirlar: [
             for (final r in satirlar)
               [r.ad, r.grup.isEmpty ? '—' : r.grup, r.hayvan > 0 ? sayi(r.hayvan) : '—', sayi(r.vaka),
-                r.hayvan > 0 ? '%${sayi(r.vaka / r.hayvan * 100, ondalik: 1)}' : '—'],
+                r.hayvan > 0 ? '%${sayi(r.vaka / r.hayvan * 100, ondalik: 1)}' : '—',
+                for (final x in besin) besinDeger(r.gruplar, x.$2)],
           ],
         ),
+        if (besin.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Besin sütunları: rasyondaki katkı miktarı × satın alma şartnamesindeki asgari içerik (ölçülmüş değer değildir). '
+                'İhtiyaçla karşılaştırma ve yorum veteriner hekim ve beslemecidedir.',
+                style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+          ),
       ],
       if (eslenmeyen.isNotEmpty)
         Padding(
@@ -844,7 +921,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
                   future: _detay(rasyonAyi),
                   builder: (c2, s2) => s2.data == null
                       ? const SizedBox.shrink()
-                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _saglikHaritasi(s2.data!, y.kupe?.saglik)),
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _saglikHaritasi(s2.data!, y.kupe?.saglik, sartnameler: r.sartnameler)),
                 ),
             ]);
           },

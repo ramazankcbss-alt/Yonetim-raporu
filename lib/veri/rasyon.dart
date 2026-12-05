@@ -252,7 +252,7 @@ class RsOzet {
 }
 
 class Rasyonlar {
-  Rasyonlar({required this.aylar, this.tuketimler = const [], this.metabolik = const [], this.performans = const {}, required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
+  Rasyonlar({required this.aylar, this.tuketimler = const [], this.metabolik = const [], this.performans = const {}, this.sartnameler = const [], required this.hatalar, this.atlanan = const [], required this.eksik, required this.dosyaSayisi, this.zaman = '', this.hazirlaniyor = false});
   factory Rasyonlar.json(Map<String, dynamic> j) => Rasyonlar(
         zaman: '${j['zaman'] ?? ''}',
         hazirlaniyor: j['hazirlaniyor'] == true,
@@ -270,6 +270,7 @@ class Rasyonlar {
           if (j['performans'] is Map)
             for (final e in (j['performans'] as Map).entries) '${e.key}': _ikiDuzey(e.value),
         },
+        sartnameler: [for (final x in (j['sartname'] as List? ?? const [])) if (x is Map<String, dynamic> && x['hata'] == null) RsSartname.json(x)],
         atlanan: [for (final x in (j['atlanan'] as List? ?? const [])) if (x is Map) ('${x['ad']}'.trim(), '${x['neden'] ?? ''}')],
         eksik: _n(j['eksik']).toInt(),
         dosyaSayisi: _n(j['dosyaSayisi']).toInt(),
@@ -284,6 +285,12 @@ class Rasyonlar {
 
   /// Sürü performansı: çiftlik → "yyyy-MM" → gösterge toplamları (döl verimi, geçiş dönemi, buzağı; ortalamalar _t / _n).
   final Map<String, Map<String, Map<String, double>>> performans;
+
+  /// Satın alma şartnameleri (RASYON / ŞARTNAMELER): ürünün 1 kg'ında istenen asgari içerik.
+  final List<RsSartname> sartnameler;
+
+  /// Rasyondaki hammadde anahtarına karşılık gelen şartname (yoksa null).
+  RsSartname? sartname(String anahtar) => sartnameler.where((s) => s.anahtar == anahtar).firstOrNull;
   final List<String> hatalar;
 
   /// Özetin hazırlandığı zaman (gg.aa.yyyy ss:dd).
@@ -1295,4 +1302,110 @@ class MpRapor {
   final int numune;
   final List<MpParametre> referans;
   final List<MpGrup> gruplar;
+}
+
+
+/// Satın alma şartnamesi: ürünün 1 kg'ında bulunması gereken asgari içerik (tablodaki değer; sapma payı hesaba katılmaz).
+class RsSartname {
+  RsSartname.json(Map<String, dynamic> j)
+      : ad = '${j['ad'] ?? ''}'.trim(),
+        anahtar = '${j['anahtar'] ?? ''}',
+        guncelleme = '${j['guncelleme'] ?? ''}',
+        kalemler = [
+          for (final t in (j['tablolar'] as List? ?? const []))
+            if (t is Map)
+              for (final k in (t['kalemler'] as List? ?? const []))
+                if (k is Map)
+                  (
+                    tablo: '${t['baslik'] ?? ''}'.trim(),
+                    ad: '${k['ad'] ?? ''}'.trim(),
+                    birim: '${k['birim'] ?? ''}'.trim(),
+                    deger: '${k['deger'] ?? ''}'.trim(),
+                    sayi: k['sayi'] is num ? (k['sayi'] as num).toDouble() : null,
+                  ),
+        ];
+  final String ad, anahtar, guncelleme;
+  final List<({String tablo, String ad, String birim, String deger, double? sayi})> kalemler;
+
+  /// Hayvan başına günlük alım hesaplanabilen kalemler: birimi "…/kg" olan ve değeri sayı olanlar (ilk tablo; ek şartnameler hariç).
+  List<({String ad, String birim, double sayi})> get kgBasina => [
+        for (final k in kalemler)
+          if (k.sayi != null && k.tablo == kalemler.first.tablo && RegExp(r'^\s*(IU|mg|g)\s*/\s*kg\s*$', caseSensitive: false).hasMatch(k.birim))
+            (ad: k.ad, birim: k.birim.split('/').first.trim(), sayi: k.sayi!),
+      ];
+}
+
+/// Rasyondaki miktar (kg/baş/gün) × şartname değeri (birim/kg): hayvan başına günlük alım, okunur birimle.
+(double, String) sartnameGunluk(double kgBas, double deger, String birim) {
+  var v = kgBas * deger, b = birim;
+  if (b.toLowerCase() == 'mg' && v >= 1000) {
+    v /= 1000;
+    b = 'g';
+  }
+  if (b.toLowerCase() == 'g' && v >= 1000) {
+    v /= 1000;
+    b = 'kg';
+  }
+  return (v, b);
+}
+
+/// Bir rasyon grubunun şartnamesi olan katkılarından hayvan başına günlük asgari vitamin / mineral alımı.
+/// Hesap: rasyondaki miktar (kg/baş/gün) × şartnamedeki 1 kg içerik. Ölçülmüş değer değildir; şartnamenin taahhüt ettiği asgari değerdir.
+class RsBesinAlimi {
+  RsBesinAlimi(List<RsSartname> sartnameler, RsGrup g) {
+    final toplam = <String, (String, double, String, Set<String>)>{};
+    for (final k in g.kalemler) {
+      final s = sartnameler.where((x) => x.anahtar == _esAnahtar(k.anahtar)).firstOrNull;
+      if (s == null) {
+        if (k.miktar > 0 && k.miktar < 0.5) sartnamesiz.add(k.ad);
+        continue;
+      }
+      final kb = s.kgBasina;
+      if (kb.isEmpty) continue;
+      urunler.add((
+        kalem: k,
+        sartname: s,
+        satirlar: [
+          for (final x in kb) (ad: x.ad, deger: x.sayi, birim: x.birim, gunluk: sartnameGunluk(k.miktar, x.sayi, x.birim)),
+        ],
+      ));
+      for (final x in kb) {
+        // Toplama için ortak birim: IU ya da mg.
+        final mg = x.birim.toLowerCase() == 'g' ? 1000.0 : 1.0, b = x.birim.toUpperCase() == 'IU' ? 'IU' : 'mg';
+        final ad = x.ad.replaceAll(RegExp(r'Vitamini\b', caseSensitive: false), 'Vitamin').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final a = _anahtar(ad) + b, o = toplam[a];
+        toplam[a] = (o?.$1 ?? ad, (o?.$2 ?? 0) + k.miktar * x.sayi * mg, b, {...?o?.$4, k.ad});
+      }
+    }
+    this.toplam = [
+      for (final e in toplam.values)
+        if (e.$4.length > 1) (ad: e.$1, gunluk: sartnameGunluk(1, e.$2, e.$3), urunler: e.$4.toList()),
+    ];
+  }
+  final urunler = <({RsKalem kalem, RsSartname sartname, List<({String ad, double deger, String birim, (double, String) gunluk})> satirlar})>[];
+
+  /// Birden çok katkıda bulunan madde: toplam günlük alım ve katkılar.
+  late final List<({String ad, (double, String) gunluk, List<String> urunler})> toplam;
+
+  /// Rasyondaki küçük miktarlı (< 0,5 kg/baş) kalemlerden şartnamesi bulunmayanlar.
+  final sartnamesiz = <String>[];
+
+  /// Adı desene uyan maddelerin bütün katkılardan toplam günlük alımı (yoksa null).
+  (double, String)? madde(RegExp desen) {
+    double t = 0;
+    String? b;
+    for (final u in urunler) {
+      for (final x in u.satirlar) {
+        if (!desen.hasMatch(x.ad)) continue;
+        final iu = x.birim.toUpperCase() == 'IU';
+        if (b != null && (b == 'IU') != iu) continue;
+        b = iu ? 'IU' : 'mg';
+        t += u.kalem.miktar * x.deger * (x.birim.toLowerCase() == 'g' ? 1000 : 1);
+      }
+    }
+    return b == null ? null : sartnameGunluk(1, t, b);
+  }
+
+  static String _esAnahtar(String a) => a == 'rumrn düzenleyici' ? 'rumen düzenleyici' : a;
+  static String _anahtar(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase().replaceAll(RegExp(r'[^a-zçğıöşü0-9%]'), '');
 }

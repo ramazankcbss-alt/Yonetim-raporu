@@ -412,4 +412,67 @@ void main() {
     expect(r.tuketimler.single.sagmalKg['misir'], 1000);
     expect(r.tuketimler.single.sagmalBas, 50);
   });
+
+  test('şartname: rasyon miktarı × 1 kg içerik = baş başı günlük asgari alım', () {
+    final r = Rasyonlar.json({
+      'aylar': [],
+      'hatalar': [],
+      'eksik': 0,
+      'dosyaSayisi': 0,
+      'sartname': [
+        {
+          'ad': 'Örnek premiks şartnamesi',
+          'anahtar': 'süt premiksi',
+          'tablolar': [
+            {
+              'baslik': 'Örnek premiks',
+              'kalemler': [
+                {'ad': 'Vitamini E', 'birim': 'IU/kg', 'deger': '1000', 'sayi': 1000},
+                {'ad': 'Selenit', 'birim': 'mg/kg', 'deger': '20', 'sayi': 20},
+                {'ad': 'Kalsit', 'birim': 'g/kg', 'deger': 'qps', 'sayi': null},
+              ],
+            },
+            {
+              'baslik': '',
+              'kalemler': [
+                {'ad': 'Ek ürün nem', 'birim': '', 'deger': 'maksimum %1', 'sayi': null},
+              ],
+            },
+          ],
+        },
+        {
+          'ad': 'Örnek katkı şartnamesi',
+          'anahtar': 'toksin bağlayıcı',
+          'tablolar': [
+            {
+              'baslik': '',
+              'kalemler': [
+                {'ad': 'Vitamin E', 'birim': 'IU/kg', 'deger': '500', 'sayi': 500},
+                {'ad': 'Metiyonin', 'birim': 'g/kg', 'deger': '200', 'sayi': 200},
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(r.sartnameler.length, 2);
+    expect(r.sartname('süt premiksi')!.kgBasina.length, 2);
+    final g = RsGrup.json({
+      'ad': 'Sağmal',
+      'kalemler': [
+        {'ad': 'PREMİKS', 'anahtar': 'süt premiksi', 'miktar': 0.1},
+        {'ad': 'TOKSİN', 'anahtar': 'toksin bağlayıcı', 'miktar': 0.05},
+        {'ad': 'TUZ', 'anahtar': 'tuz', 'miktar': 0.05},
+        {'ad': 'SİLAJ', 'anahtar': 'mısır silajı', 'miktar': 20},
+      ],
+    });
+    final b = RsBesinAlimi(r.sartnameler, g);
+    expect(b.urunler.length, 2);
+    expect(b.urunler.first.satirlar.first.gunluk, (100.0, 'IU'));
+    expect(b.urunler.first.satirlar[1].gunluk, (2.0, 'mg'));
+    expect(b.urunler[1].satirlar[1].gunluk, (10.0, 'g'));
+    expect(b.toplam.single.gunluk, (125.0, 'IU'));
+    expect(b.madde(RegExp(r'vitamin[i]?\s*e\b', caseSensitive: false)), (125.0, 'IU'));
+    expect(b.sartnamesiz, ['TUZ']);
+  });
 }

@@ -397,6 +397,8 @@ function rsListe_(yeniden) {
   var sonuc = { ok: true, surum: RS_SURUM_, aylar: aylar, hatalar: hatalar, atlanan: atlanan, eksik: eksik, dosyaSayisi: dosyalar.length,
     ortakDrive: rsDriveAra_.tani || null,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
+  // Satın alma şartnameleri (ürünün 1 kg'ındaki asgari içerik): değişmeyen belge yeniden okunmaz.
+  try { srListe_(); } catch (e) {}
   rsSonucYaz_(sonuc);
   return sonuc;
 }
@@ -413,7 +415,7 @@ function rsSonucYaz_(h) {
 /** Ekran listesi için hafif özet: ay toplamları ve hammadde birim fiyatları (çiftlikler arası fiyat karşılaştırması için). */
 function rsHafif_(x) {
   return {
-    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], metabolik: ssMetabolikOnb_(), performans: ssPerformansOnb_(), atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
+    ok: true, zaman: x.zaman || '', hatalar: x.hatalar || [], metabolik: ssMetabolikOnb_(), performans: ssPerformansOnb_(), sartname: srOnb_(), atlanan: x.atlanan || [], eksik: x.eksik || 0, dosyaSayisi: x.dosyaSayisi || 0,
     aylar: (x.aylar || []).map(function (a) {
       if (a.tur === 'tuketim') {
         var t = { tur: 'tuketim', ad: a.ad, ciftlik: a.ciftlik, yil: a.yil, ay: a.ay, uyariSayisi: (a.uyarilar || []).length,
