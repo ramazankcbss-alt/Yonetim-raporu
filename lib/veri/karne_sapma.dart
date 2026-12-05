@@ -169,6 +169,37 @@ List<KarneBolumu> verimlilikKarnesi({
       return d == 0 ? null : a / d * 100;
     }
 
+    // Değerlendirme Raporu (31.12.2025) tanımlarıyla, yıl başından seçilen aya kadar:
+    //  doğum oranı = DOĞUM toplamı / ortalama inek (SAĞMAL + KURU); ölüm oranı = ölen hayvan toplamı / ortalama TÜM SÜRÜ.
+    double? ortalama(int y, double? Function(int) f) {
+      var t = 0.0, n = 0;
+      for (var m = 1; m <= ay; m++) {
+        final v = f(m);
+        if (v != null) {
+          t += v;
+          n++;
+        }
+      }
+      return n == 0 ? null : t / n;
+    }
+
+    double? dogumOrani(int y) {
+      if (suru.sonAy(c, y) < ay) return null;
+      final d = _ytd(suru, c, y, ay, (m) => suru.deger(c, y, m, 'DOĞUM') ?? 0);
+      final i = ortalama(y, (m) {
+        final s = suru.deger(c, y, m, 'SAĞMAL'), k = suru.deger(c, y, m, 'KURU');
+        return s == null && k == null ? null : (s ?? 0) + (k ?? 0);
+      });
+      return i == null || i == 0 ? null : d / i * 100;
+    }
+
+    double? olumOrani(int y) {
+      if (suru.sonAy(c, y) < ay) return null;
+      final o = _ytd(suru, c, y, ay, (m) => suru.olen(c, y, m));
+      final t = ortalama(y, (m) => suru.deger(c, y, m, 'TÜM SÜRÜ'));
+      return t == null || t == 0 ? null : o / t * 100;
+    }
+
     final marj = lm(b) == null || fiyat(b) == null ? null : fiyat(b)! - lm(b)!;
     final marj0 = lm(b0) == null || fiyat(b0) == null ? null : fiyat(b0)! - lm(b0)!;
     out.add(KarneBolumu(Kol.hayvancilik, c, donem, [
@@ -181,12 +212,10 @@ List<KarneBolumu> verimlilikKarnesi({
       KarneGostergesi('Kayıp (yıl başından)', 'baş', kayip(yil), gecenYil: kayip(yil - 1), yuksekIyi: false, ondalik: 0),
       KarneGostergesi('Abort / doğum (yıl başından)', '%', abort(yil), gecenYil: abort(yil - 1), yuksekIyi: false,
           gecmis: gecmisSeri(gecmis, c, RegExp('abort', caseSensitive: false), RegExp('abort.*oran|oran.*abort', caseSensitive: false), birim: ' %')),
-      if (gecmisSeri(gecmis, c, RegExp('^Doğum oranları', caseSensitive: false), RegExp('Doğum Oranı', caseSensitive: false)) != null)
-        KarneGostergesi('Doğum oranı (inek + düve)', '%', null, ondalik: 1,
-            gecmis: gecmisSeri(gecmis, c, RegExp('^Doğum oranları', caseSensitive: false), RegExp('Doğum Oranı', caseSensitive: false), birim: ' %')),
-      if (gecmisSeri(gecmis, c, RegExp('^Ölüm oranları', caseSensitive: false), RegExp('oran', caseSensitive: false)) != null)
-        KarneGostergesi('Ölüm oranı', '%', null,
-            gecmis: gecmisSeri(gecmis, c, RegExp('^Ölüm oranları', caseSensitive: false), RegExp('oran', caseSensitive: false), birim: ' %')),
+      KarneGostergesi('Doğum oranı (yıl başından)', '%', dogumOrani(yil), gecenYil: dogumOrani(yil - 1), ondalik: 1,
+          gecmis: gecmisSeri(gecmis, c, RegExp('^Doğum oranları', caseSensitive: false), RegExp('Doğum Oranı', caseSensitive: false), birim: ' % (tam yıl)')),
+      KarneGostergesi('Ölüm oranı (yıl başından)', '%', olumOrani(yil), gecenYil: olumOrani(yil - 1), yuksekIyi: false, ondalik: 1,
+          gecmis: gecmisSeri(gecmis, c, RegExp('^Ölüm oranları', caseSensitive: false), RegExp('oran', caseSensitive: false), birim: ' % (tam yıl)')),
     ]));
   }
   // Aslım (besi): gider ve kayıp
