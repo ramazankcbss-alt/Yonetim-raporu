@@ -382,9 +382,23 @@ function ssAnaliz_(gruplar, yil, ay) {
     var h = ix.hayvan[k], g = grupOf[k], ici = function (e) { return e.t >= ayBas && e.t <= D; };
     // Revir listeleri günlüktür (aynı hayvan her gün yazılır): hayvan × kategori ve hayvan × konum bir kez sayılır.
     var katlar = {}, konumlar = {}, gunler = {}, konumKat = {};
+    // Teşhisli kayıtta konum, konumlu kayıtta teşhis yazmayabilir (revir listesi bölme başlığıyla, tedavi listesi teşhisle tutulur):
+    // aynı hayvanın ±7 gün içindeki diğer kaydından tamamlanır.
+    var yakin = function (e, alan, gecerli) {
+      var en = null, fark = 7 * gun + 1;
+      h.ted.concat(h.geb, h.senk).forEach(function (x) {
+        if (x === e || !gecerli(x[alan])) return;
+        var f = Math.abs(x.t - e.t);
+        if (f < fark) { fark = f; en = x[alan]; }
+      });
+      return en;
+    };
     h.ted.filter(ici).forEach(function (e) {
       katlar[e.kat] = true;
-      if (e.konum) { konumlar[e.konum] = true; konumKat[e.konum + '\u0001' + e.kat] = true; }
+      var kn = e.konum || yakin(e, 'konum', function (v) { return !!v; });
+      var kt = e.kat && e.kat !== 'Belirtilmemiş' ? e.kat : yakin(e, 'kat', function (v) { return v && v !== 'Belirtilmemiş'; }) || e.kat;
+      if (kn) konumKat[kn + '\u0001' + kt] = true;
+      if (e.konum) konumlar[e.konum] = true;
       gunler[Math.floor(e.t / gun)] = true;
     });
     Object.keys(konumlar).forEach(function (kn) { say(o.konum, kn); });
