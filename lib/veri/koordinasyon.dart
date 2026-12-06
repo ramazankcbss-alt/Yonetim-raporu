@@ -585,6 +585,8 @@ KoordineliAnaliz saglikBeslenmeAnalizi(OrtakVeriMerkezi m, String c, OrtakAy d) 
   if (dVaka != null && dVaka.abs() > 0.2) {
     b.add('100 hayvanda vaka ${ayAdi(p)} ayına göre ${_y(dVaka)} (${sayi(vaka100P! * 100, ondalik: 1)} → ${sayi(vaka100! * 100, ondalik: 1)}).');
   }
+  final dOlum = deg(olum100, _bol(olumP?.deger, hayvanP?.deger));
+  if (dOlum != null && dOlum > 0.3) b.add('100 hayvanda ölüm ${ayAdi(p)} ayına göre ${_y(dOlum)}.');
   if (dYem != null && dYem.abs() > 0.05) b.add('Hayvan başı günlük yem ${ayAdi(p)} ayına göre ${_y(dYem)}.');
   if (dSut != null && dSut.abs() > 0.05) b.add('Sağmal başı günlük süt ${ayAdi(p)} ayına göre ${_y(dSut)}.');
   if (dVaka != null && dVaka > 0.2 && dYem != null && dYem < -0.05) {
