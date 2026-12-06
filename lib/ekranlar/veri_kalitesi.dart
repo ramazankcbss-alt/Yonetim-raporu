@@ -14,6 +14,7 @@ import '../veri/model.dart';
 import '../veri/urun_karlilik.dart';
 import 'bilesenler.dart';
 import 'gonder.dart';
+import 'koordinasyon.dart' show CeliskiPaneli;
 import 'net_sonuc.dart' show mtKgMaliyetleri;
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
@@ -418,6 +419,8 @@ class _Icerik extends StatelessWidget {
                       ),
                   ]),
           ),
+          // Ortak Veri Merkezi: bölümler arası çelişkiler (resmi kaynak ile kontrol kaynakları).
+          const CeliskiPaneli(),
           const Padding(
             padding: EdgeInsets.only(top: 4),
             child: Text(

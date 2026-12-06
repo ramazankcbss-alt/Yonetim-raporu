@@ -23,6 +23,7 @@ import 'gelisim.dart';
 import 'gunce.dart';
 import 'kaynak_merkezi.dart';
 import 'kilit.dart';
+import 'koordinasyon.dart';
 import 'mali.dart';
 import 'rasyon.dart';
 import 'sureme.dart';
@@ -60,6 +61,8 @@ class AsistanEkran extends StatelessWidget {
                 rozet: () => BildirimServisi.ben.okunmamis > 0 ? '${BildirimServisi.ben.okunmamis}' : null),
           if (sahip)
             MenuIkonu('Kaynak Merkezi', Icons.folder_special_outlined, const Color(0xFF0C447C), () => ac(const KaynakMerkeziEkran())),
+          if (sahip)
+            MenuIkonu('Koordinasyon Merkezi', Icons.hub_outlined, const Color(0xFF2C7469), () => ac(const KoordinasyonEkran())),
           MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
           if (sahip)
             MenuIkonu('Veri Kalitesi', Icons.fact_check_outlined, const Color(0xFFA8622B), () => ac(VeriKalitesiEkran(veri: veri)),

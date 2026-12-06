@@ -9,6 +9,7 @@ import '../veri/karne_sapma.dart' show sutAyi;
 import '../veri/rasyon.dart' as rs;
 import '../veri/sureme.dart';
 import 'gonder.dart';
+import 'koordinasyon.dart';
 import 'rasyon.dart' show RasyonEkran;
 
 /// Sürü Sağlığı ve Üreme: doğum, tohumlama, gebelik muayenesi, senkronizasyon, sürü durumu,
@@ -636,6 +637,7 @@ class _SaglikBeslenmeState extends State<SaglikBeslenmeEkran> {
 
   static const _sekmeler = [
     'Döl Verimi', 'Geçiş Dönemi', 'Buzağı', 'Süt ve Yem', 'Hastalık', 'Doğum ve Üreme', 'Ölüm', 'Dönem Uyumu', 'Grup ve SAP', 'Metabolik Profil',
+    'Bölümler Arası',
   ];
 
   @override
@@ -709,7 +711,11 @@ class _SaglikBeslenmeState extends State<SaglikBeslenmeEkran> {
         6 => _SbOlum(l: _suz(v.olay)),
         7 => _SbDonem(l: _suz(v.donem)),
         8 => _SbGrup(l: _suz(v.grup)),
-        _ => _SbMetabolik(l: _suz(v.metabolik), raporlar: v.mpRapor),
+        9 => _SbMetabolik(l: _suz(v.metabolik), raporlar: v.mpRapor),
+        // Sağlık ve Veteriner, Rasyon ve Yem ve Sürü Envanteri'nin ortak değerlendirmesi (Ortak Veri Merkezi).
+        _ => ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
+            KoordineliPanel(key: ValueKey(_ciftlik), tur: KoordineliTur.saglik, ciftlik: _ciftlik, acik: true),
+          ]),
       };
 
   Widget _filtreler(_SbVeri v) {
