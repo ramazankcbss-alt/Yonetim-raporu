@@ -1,0 +1,30 @@
+name: Kontrol (dal)
+
+# main dışındaki dallarda yalnızca analiz ve testleri çalıştırır; APK derlenmez, sürüm yayınlanmaz.
+on:
+  push:
+    branches-ignore: [main, web-yayin]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Flutter kur
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Paketler
+        run: flutter pub get
+
+      - name: Analiz
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Testler
+        run: flutter test

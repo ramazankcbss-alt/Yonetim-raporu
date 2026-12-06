@@ -9,6 +9,7 @@ import '../veri/ciftlik_rapor_tam.dart';
 import '../veri/rasyon.dart';
 import '../veri/suru_envanteri.dart';
 import 'bilesenler.dart';
+import 'koordinasyon.dart';
 import 'esk.dart' show tl;
 import 'sureme.dart' show SaglikBeslenmeEkran;
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
@@ -132,6 +133,7 @@ class _RasyonEkranState extends State<RasyonEkran> {
                 }),
               ),
               const SizedBox(height: 10),
+              const KoordineliPanel(tur: KoordineliTur.rasyon),
               if (r.hazirlaniyor)
                 const Padding(
                     padding: EdgeInsets.only(bottom: 8),

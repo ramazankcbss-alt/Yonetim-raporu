@@ -10,6 +10,7 @@ import 'ciftlik_rapor.dart';
 import 'ciftlik_soru.dart';
 import 'faaliyet_ozet.dart' show kurumsalFaaliyet;
 import 'hastalik.dart';
+import 'koordinasyon.dart';
 import 'model.dart';
 import 'sureme.dart';
 import 'tarla.dart' show ParselIcerik;
@@ -252,7 +253,12 @@ bool _ciftlikEslesir(Set<String> secili, String kayit) {
 
 /// Soruyu uygulamadaki verilerle cevaplar.
 GenelYanit genelCevapla(RaporVerisi v, String soru,
-    {CiftlikRaporu? rapor, List<HastalikKaydi> hastalik = const [], SuremeArsiv? sureme, DateTime? bugun, SoruBaglami? onceki}) {
+    {CiftlikRaporu? rapor,
+    List<HastalikKaydi> hastalik = const [],
+    SuremeArsiv? sureme,
+    DateTime? bugun,
+    SoruBaglami? onceki,
+    OrtakVeriMerkezi? merkez}) {
   final q = _Soru(soru, bugun ?? DateTime.now(), onceki);
   final b = <CevapBolumu>[];
   var bulgular = <Bulgu>[];
@@ -295,6 +301,8 @@ GenelYanit genelCevapla(RaporVerisi v, String soru,
       bulgular = y.bulgular;
     }
   }
+  // Koordinatör: soru birden çok bölümü ilgilendiriyorsa bölümlerin verisi Ortak Veri Merkezi'nde birlikte değerlendirilir.
+  if (merkez != null) _koordineli(merkez, q, b);
   if (b.isEmpty) _metinArama(v, q, b);
   final baglam = SoruBaglami(
     ciftlikler: {...q.ciftlikler},
@@ -939,3 +947,48 @@ const genelOrnekSorular = [
   'Bu ay kaç tohumlama yapıldı?',
   '2026 gelir gider farkı',
 ];
+
+
+/// Koordinatör: soruyu ilgili bölümlere dağıtır ve Ortak Veri Merkezi'ndeki bölümler arası analizleri cevaba ekler.
+/// Yalnızca soru birden çok bölümü ilgilendirdiğinde (ör. süt maliyeti + neden, hastalık + yem) ya da açıkça
+/// bölümler arası değerlendirme istendiğinde çalışır.
+void _koordineli(OrtakVeriMerkezi m, _Soru q, List<CevapBolumu> b) {
+  final neden = RegExp(r'neden|niye|sebep|ilişki|ilişkisi|bağlantı|etkisi|etkiledi|koordineli|bölümler arası|birlikte').hasMatch(q.s);
+  final yem = RegExp(r' yem|rasyon|silaj|beslenme').hasMatch(q.s);
+  final sutMaliyet = q.var_('finans') && (q.var_('sut') || q.s.contains('süt'));
+  final saglik = q.var_('hastalik') || q.var_('sureme') || q.var_('vet') || RegExp(r'sağlık|ölüm|kayıp').hasMatch(q.s);
+  final konuSayisi = [sutMaliyet, saglik, yem, q.var_('bakim')].where((x) => x).length;
+  if (!(neden && konuSayisi >= 1) && konuSayisi < 2) return;
+
+  var cs = [for (final c in q.ciftlikler) if (ortakCiftlikler.contains(c)) c];
+  if (cs.isEmpty) cs = sutMaliyet ? ['Şekersüt', 'Pan-Gev'] : m.ciftlikler.take(2).toList();
+  final analizler = <(KoordineliAnaliz Function(OrtakVeriMerkezi, String, OrtakAy), Set<String>, bool)>[
+    if (sutMaliyet || q.var_('bakim')) (sutMaliyetAnalizi, sutGostergeleri, true),
+    if (saglik) (saglikBeslenmeAnalizi, saglikGostergeleri, false),
+    if (yem || (saglik && neden)) (rasyonEnvanterAnalizi, rasyonGostergeleri, false),
+  ];
+  for (final c in cs.take(2)) {
+    for (final (f, gs, yalnizSut) in analizler) {
+      if (yalnizSut && c != 'Şekersüt' && c != 'Pan-Gev') continue;
+      OrtakAy? d;
+      if (q.donem.acik) {
+        final a = (yil: q.donem.son.year, ay: q.donem.son.month);
+        if (gs.any((g) => m.deger(g, c, a.yil, a.ay) != null)) d = a;
+      }
+      d ??= varsayilanAy(m, c, gs);
+      if (d == null) continue;
+      final a = f(m, c, d);
+      if (a.bos) continue;
+      b.add(CevapBolumu(
+        'Bölümler arası değerlendirme – ${a.baslik.split(' ← ').first} (${a.ciftlik}, ${ayAdi(d)})',
+        [
+          for (final s in a.satirlar) if (s.vurgu) '${s.etiket.trim()}: ${s.deger}',
+          ...a.bulgular,
+          ...a.eksikler,
+        ],
+        'Ortak Veri Merkezi: ${a.bolumler.map((x) => x.ad).join(', ')}',
+        ozet: a.bulgular.firstOrNull,
+      ));
+    }
+  }
+}

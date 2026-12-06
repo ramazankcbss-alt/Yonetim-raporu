@@ -12,6 +12,7 @@ import '../veri/senaryo.dart';
 import 'bilesenler.dart';
 import 'ciftlik_rapor_tam.dart';
 import 'gonder.dart';
+import 'koordinasyon.dart';
 
 /// Çiftlik Sonuçları: her yıl ayrı bir bölümdür (Tarla Haritası sezonları gibi).
 class CiftlikRaporEkran extends StatelessWidget {
@@ -57,6 +58,8 @@ class CiftlikRaporEkran extends StatelessWidget {
                 ikon: Icons.event_note,
                 dokun: () => ac(const _Yil2027()),
               ),
+              const SizedBox(height: 4),
+              const KoordineliPanel(tur: KoordineliTur.sut),
             ]),
           );
         },
