@@ -227,6 +227,19 @@ class _Celiskiler extends StatelessWidget {
               : '${l.length} farklılık bulundu. Resmi kaynak esas alınır; farklar ilgili dosyanın sorumlusuyla kontrol edilmelidir. '
                   'Hiçbir bölüm farkı kendi başına düzeltmez.',
           uyari: l.isNotEmpty),
+      if (l.isNotEmpty) ...[
+        const BolumBasligi('Özet', ikon: Icons.summarize_outlined),
+        for (final o in celiskiOzeti(l))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+                '• ${o.gosterge.ad} – ${o.bolum.ad}: ${o.adet} ay/çiftlik, resmi kaynaktan ortalama '
+                '${o.ortalamaOran >= 0 ? '+' : '−'}%${sayi(o.ortalamaOran.abs() * 100, ondalik: 1)}',
+                style: const TextStyle(fontSize: 13)),
+          ),
+        const SizedBox(height: 8),
+        const BolumBasligi('Ayrıntı', ikon: Icons.list_alt_outlined),
+      ],
       CeliskiListesi(celiskiler: l),
     ]);
   }
