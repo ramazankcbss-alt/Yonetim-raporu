@@ -443,7 +443,7 @@ class CeliskiPaneli extends StatelessWidget {
           }
           final l = s.data!.celiskiler();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            BolumBasligi('Bölümler arası çelişkiler',
+            const BolumBasligi('Bölümler arası çelişkiler',
                 ikon: Icons.hub_outlined,
                 aciklama: 'Ortak Veri Merkezi: aynı gösterge için resmi kaynak ile diğer bölümlerin değerleri arasındaki farklar.'),
             if (l.isEmpty)
