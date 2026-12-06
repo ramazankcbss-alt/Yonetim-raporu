@@ -200,6 +200,30 @@ void main() {
     expect(varsayilanAy(_merkez(), 'Şekersüt', rasyonGostergeleri), (yil: 2030, ay: 9));
   });
 
+  test('açık ayda veri olsa da varsayılan ay son kapanmış aydır', () {
+    final m = OrtakVeriMerkezi.kur(
+      suru: _suru(),
+      rasyon: Rasyonlar(
+        aylar: [
+          RsOzet.json({'tur': 'rasyon', 'ciftlik': 'Şekersüt', 'yil': 2030, 'ay': 10, 'hayvan': 1200}),
+        ],
+        tuketimler: const [],
+        hatalar: const [],
+        eksik: 0,
+        dosyaSayisi: 1,
+      ),
+      hastalik: const [
+        HastalikKaydi(2030, 10, 'Şekersüt', 'İnek', 'Mastitis', 'Tedavi (kalım)', 5),
+        HastalikKaydi(2030, 9, 'Şekersüt', 'İnek', 'Mastitis', 'Tedavi (kalım)', 5),
+      ],
+      bugun: DateTime(2030, 10, 6),
+    );
+    expect(m.kapali((yil: 2030, ay: 9)), isTrue);
+    expect(m.kapali((yil: 2030, ay: 10)), isFalse);
+    expect(varsayilanAy(m, 'Şekersüt', {...sutGostergeleri, ...saglikGostergeleri}), (yil: 2030, ay: 9));
+    expect(varsayilanAy(m, 'Şekersüt', rasyonGostergeleri), (yil: 2030, ay: 9));
+  });
+
   test('çelişki özeti gösterge ve kaynağa göre gruplar', () {
     final o = celiskiOzeti(_merkez().celiskiler());
     expect(o.first.gosterge.anahtar, G.hayvan);
