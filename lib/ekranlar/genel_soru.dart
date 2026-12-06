@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../servis/koordinasyon_servisi.dart';
+import '../veri/koordinasyon.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
 import '../veri/ciftlik_soru.dart';
@@ -30,6 +32,7 @@ class _GenelSoruEkranState extends State<GenelSoruEkran> {
   final _sorular = <String>[];
   CiftlikRaporu? _rapor;
   List<HastalikKaydi> _hastalik = const [];
+  OrtakVeriMerkezi? _merkez;
 
   @override
   void initState() {
@@ -43,6 +46,9 @@ class _GenelSoruEkranState extends State<GenelSoruEkran> {
     }).catchError((_) {});
     hastalikYukle(widget.veri.gecmis).then((l) {
       if (mounted) setState(() => _hastalik = l);
+    }).catchError((_) {});
+    KoordinasyonServisi.hazirla().then((m) {
+      if (mounted) setState(() => _merkez = m);
     }).catchError((_) {});
   }
 
@@ -85,7 +91,7 @@ class _GenelSoruEkranState extends State<GenelSoruEkran> {
     SoruBaglami? b;
     final sureme = SuremeArsiv.yukle();
     for (final q in _sorular) {
-      final y = genelCevapla(widget.veri, q, rapor: _rapor, hastalik: _hastalik, sureme: sureme, onceki: b);
+      final y = genelCevapla(widget.veri, q, rapor: _rapor, hastalik: _hastalik, sureme: sureme, onceki: b, merkez: _merkez);
       l.add(y);
       b = y.baglam;
     }
