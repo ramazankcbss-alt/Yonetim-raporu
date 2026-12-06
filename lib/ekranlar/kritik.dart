@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../servis/kritik_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
@@ -7,7 +8,6 @@ import '../veri/hastalik.dart';
 import '../veri/kritik.dart';
 import '../veri/model.dart';
 import '../veri/sureme.dart';
-import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
 /// Kritik Göstergeler: teknik göstergelerin ayrı ayrı takibi, kayıtların çapraz kontrolü ve
 /// süreç düzeltmeleri. Yalnızca uygulama sahibine özeldir; paylaşılmaz ve gönderilmez.
@@ -20,12 +20,6 @@ class KritikEkran extends StatefulWidget {
 }
 
 class _KritikEkranState extends State<KritikEkran> {
-  late final Future<(CiftlikRaporu?, List<HastalikKaydi>)> _yuk = () async {
-    final r = await CiftlikRaporu.yukle().then<CiftlikRaporu?>((x) => x).catchError((Object _) => null);
-    final h = await hastalikYukle(widget.veri.gecmis).catchError((Object _) => <HastalikKaydi>[]);
-    return (r, h);
-  }();
-
   @override
   Widget build(BuildContext context) => DefaultTabController(
         length: 3,
@@ -36,23 +30,13 @@ class _KritikEkranState extends State<KritikEkran> {
           ),
           body: ListenableBuilder(
             listenable: VeriDeposu.ben,
-            builder: (context, _) => FutureBuilder<(CiftlikRaporu?, List<HastalikKaydi>)>(
-              future: _yuk,
+            builder: (context, _) => FutureBuilder<({KritikSonuc sonuc, DateTime zaman})>(
+              // Yönetici Gelişimi ile aynı hesap: ikisi her zaman aynı sonucu gösterir.
+              future: KritikServisi.hazirla(widget.veri),
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-                final v = VeriDeposu.ben.veri ?? widget.veri;
-                final (r, h) = snap.data ?? (null, const <HastalikKaydi>[]);
-                final sonuc = kritikHesapla(
-                  gunluk: v.gunluk,
-                  sureme: SuremeArsiv.yukle(),
-                  hastalik: h,
-                  suru: v.suruHareketleri,
-                  sayimlar: v.stokSayimlari.isNotEmpty ? v.stokSayimlari : [if (!v.stokSayimi.bos) v.stokSayimi],
-                  girisler: v.takipGirisi,
-                  bugun: DateTime.now(),
-                  muhasebe: r,
-                  mt: maliyetTakipVerisi(),
-                );
+                if (snap.data == null) return const Center(child: Text('Göstergeler hesaplanamadı.'));
+                final sonuc = snap.data!.sonuc;
                 return TabBarView(children: [
                   _Gostergeler(sonuc.gostergeler),
                   _Kontroller(sonuc.kontroller),

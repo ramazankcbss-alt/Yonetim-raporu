@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../servis/kritik_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
@@ -12,7 +13,6 @@ import '../veri/ozel.dart';
 import '../veri/sureme.dart';
 import '../veri/tarla.dart';
 import 'bilesenler.dart';
-import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
 /// Yönetici Gelişimi: kişisel liderlik boyutları (Durum), teknik konuların takibi (Yönlendirme), gruplara göre
 /// öz eleştiri ve kayıtlar. Yalnızca sahibine özeldir; PIN arkasındadır, paylaşılmaz ve gönderilmez.
@@ -57,20 +57,8 @@ class _GelisimEkranState extends State<GelisimEkran> {
     _saha = await _sahaYukle(VeriDeposu.ben.veri ?? widget.veri);
     KritikSonuc? k;
     try {
-      final v = VeriDeposu.ben.veri ?? widget.veri;
-      final r = await CiftlikRaporu.yukle().then<CiftlikRaporu?>((x) => x).catchError((Object _) => null);
-      final h = await hastalikYukle(v.gecmis).catchError((Object _) => <HastalikKaydi>[]);
-      k = kritikHesapla(
-        gunluk: v.gunluk,
-        sureme: SuremeArsiv.yukle(),
-        hastalik: h,
-        suru: v.suruHareketleri,
-        sayimlar: v.stokSayimlari.isNotEmpty ? v.stokSayimlari : [if (!v.stokSayimi.bos) v.stokSayimi],
-        girisler: v.takipGirisi,
-        bugun: DateTime.now(),
-        muhasebe: r,
-        mt: maliyetTakipVerisi(),
-      );
+      // Kritik Göstergeler ile aynı hesap (ortak sonuç): iki ekran farklı rakam göstermez.
+      k = (await KritikServisi.hazirla(VeriDeposu.ben.veri ?? widget.veri)).sonuc;
     } catch (_) {}
     _gostergeler = [for (final g in k?.gostergeler ?? const <KGosterge>[]) g.ad];
     return (ozel, k);
