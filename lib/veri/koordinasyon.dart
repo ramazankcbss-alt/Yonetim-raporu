@@ -170,9 +170,11 @@ class BolumDurumu {
 
 /// Bölümlerin ortak veri merkezi.
 class OrtakVeriMerkezi {
-  OrtakVeriMerkezi(Iterable<Olgu> olgular, {Map<Bolum, String> hatalar = const {}, Map<String, BirimAy> sutAylari = const {}})
+  OrtakVeriMerkezi(Iterable<Olgu> olgular,
+      {Map<Bolum, String> hatalar = const {}, Map<String, BirimAy> sutAylari = const {}, DateTime? bugun})
       : olgular = List.unmodifiable(olgular),
-        _sut = sutAylari {
+        _sut = sutAylari,
+        acikAyNo = _ayNo(bugun ?? DateTime.now()) {
     for (final o in this.olgular) {
       (_dizin['${o.gosterge}|${o.ciftlik}|${o.yil}|${o.ay}'] ??= []).add(o);
     }
@@ -186,6 +188,13 @@ class OrtakVeriMerkezi {
   }
 
   final List<Olgu> olgular;
+
+  /// İçinde bulunulan (henüz kapanmamış) ay. Açık ayın verisi eksik olduğundan çelişki aranmaz ve varsayılan
+  /// analiz ayı olarak seçilmez.
+  final int acikAyNo;
+  static int _ayNo(DateTime t) => t.year * 12 + t.month;
+  bool kapali(OrtakAy a) => a.yil * 12 + a.ay < acikAyNo;
+
   final _dizin = <String, List<Olgu>>{};
   final durum = <Bolum, BolumDurumu>{};
 
@@ -239,6 +248,7 @@ class OrtakVeriMerkezi {
     for (final e in _dizin.values) {
       final ilk = e.first;
       if (ciftlik != null && ilk.ciftlik != ciftlik) continue;
+      if (ilk.ayNo >= acikAyNo) continue; // açık ay: veri eksik
       final g = gostergeTanimi(ilk.gosterge);
       final r = e.where((o) => o.bolum == g.resmi).firstOrNull;
       if (r == null || r.deger == 0) continue;
@@ -269,6 +279,7 @@ class OrtakVeriMerkezi {
     List<HastalikKaydi>? hastalik,
     BakimOnarimOzeti? bakim,
     Map<Bolum, String> hatalar = const {},
+    DateTime? bugun,
   }) {
     final l = <Olgu>[];
     final sut = <String, BirimAy>{};
@@ -290,18 +301,20 @@ class OrtakVeriMerkezi {
     l.addAll(gunlukOlgulari(gunluk));
     if (hastalik != null) l.addAll(hastalikOlgulari(hastalik));
     if (bakim != null) l.addAll(bakimOlgulari(bakim));
-    return OrtakVeriMerkezi(l, hatalar: hatalar, sutAylari: sut);
+    return OrtakVeriMerkezi(l, hatalar: hatalar, sutAylari: sut, bugun: bugun);
   }
 }
 
 /// Sürü Envanteri: SAP ay sonu hayvan varlığı ve ölüm; şube günlük raporlarının ay sonu mevcudu ve ölümü (kontrol).
 List<Olgu> suruOlgulari(SuruEnvanteri s) {
   final l = <Olgu>[];
-  // Aynı ay için birden çok döküm varsa ayın en son tarihli dökümü alınır.
+  // Yalnızca ay sonu tarihli dökümler ay sonu varlığı sayılır (04.12.2026 kararı: aylık geçmiş envanter raporu ayın
+  // son günü için alınır). Ay içindeki ara dökümler (ör. 04.12) o ayın kapanış sayısı değildir.
   final son = <String, SuruDokumu>{};
   for (final d in s.dokumler) {
     final t = d.tarih, c = koordinasyonCiftligi(d.ciftlik);
     if (t == null || c == null || d.toplam <= 0) continue;
+    if (t.day != DateTime(t.year, t.month + 1, 0).day) continue;
     final k = '$c|${t.year}|${t.month}';
     final o = son[k];
     if (o == null || o.tarih!.isBefore(t)) son[k] = d;
@@ -682,8 +695,11 @@ List<KoordineliAnaliz> tumAnalizler(OrtakVeriMerkezi m, String c, OrtakAy d) => 
 
 /// Analiz için varsayılan ay: ilgili göstergelerin birlikte bulunduğu en yeni ay.
 OrtakAy? varsayilanAy(OrtakVeriMerkezi m, String c, Set<String> gostergeler) {
-  final l = m.aylar(c, gostergeler: gostergeler);
-  if (l.isEmpty) return null;
+  final tum = m.aylar(c, gostergeler: gostergeler);
+  if (tum.isEmpty) return null;
+  // Kapanmış aylar tercih edilir; yalnızca açık ayın verisi varsa o ay gösterilir.
+  final kapali = [for (final a in tum) if (m.kapali(a)) a];
+  final l = kapali.isEmpty ? tum : kapali;
   // Birden çok göstergesi olan en yeni ay tercih edilir.
   for (final a in l) {
     final n = gostergeler.where((g) => m.deger(g, c, a.yil, a.ay) != null).length;
@@ -695,3 +711,22 @@ OrtakAy? varsayilanAy(OrtakVeriMerkezi m, String c, Set<String> gostergeler) {
 const rasyonGostergeleri = {G.hayvan, G.yemKg, G.yemTl};
 const saglikGostergeleri = {G.vaka, G.hayvan, G.yemKg};
 const sutGostergeleri = {G.sutMaliyet, G.sutLitre};
+
+
+/// Çelişkilerin gösterge ve kontrol kaynağına göre özeti (en çok tekrar eden önce).
+List<({Gosterge gosterge, Bolum bolum, int adet, double ortalamaOran})> celiskiOzeti(List<Celiski> l) {
+  final m = <String, List<Celiski>>{};
+  for (final c in l) {
+    (m['${c.gosterge.anahtar}|${c.diger.bolum.name}'] ??= []).add(c);
+  }
+  final r = [
+    for (final e in m.values)
+      (
+        gosterge: e.first.gosterge,
+        bolum: e.first.diger.bolum,
+        adet: e.length,
+        ortalamaOran: e.fold(0.0, (t, c) => t + c.oran) / e.length,
+      ),
+  ]..sort((a, b) => b.adet.compareTo(a.adet));
+  return r;
+}
