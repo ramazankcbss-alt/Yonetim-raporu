@@ -15,6 +15,8 @@ SuruEnvanteri _suru() => SuruEnvanteri(
         SuruDokumu.json({'ad': 'env ağustos', 'ciftlik': 'Şekersüt', 'tarih': '2030-08-31', 'toplam': 1000}),
         // Aynı ayın daha eski dökümü kullanılmaz.
         SuruDokumu.json({'ad': 'env eylül ara', 'ciftlik': 'Şekersüt', 'tarih': '2030-09-15', 'toplam': 900}),
+        // Ay içi ara döküm ay sonu sayılmaz.
+        SuruDokumu.json({'ad': 'env ekim ara', 'ciftlik': 'Şekersüt', 'tarih': '2030-10-04', 'toplam': 1500}),
       ],
       olum: {
         'Şekersüt': {'2030-09': OlumAyi.json({'n': 6, 'olum': 6})},
@@ -103,6 +105,7 @@ OrtakVeriMerkezi _merkez({List<HastalikKaydi>? hastalik}) => OrtakVeriMerkezi.ku
             HastalikKaydi(2030, 8, 'Şekersüt', 'İnek', 'Mastitis', 'Tedavi (kalım)', 20),
             HastalikKaydi(2030, 9, 'Fethiye', 'İnek', 'Mastitis', 'Tedavi (kalım)', 40),
           ],
+      bugun: DateTime(2030, 10, 5),
     );
 
 void main() {
@@ -186,6 +189,21 @@ void main() {
     expect(m.durum[Bolum.rasyonYem]!.hata, 'Sunucu cevap vermedi');
     final a = rasyonEnvanterAnalizi(m, 'Şekersüt', (yil: 2030, ay: 9));
     expect(a.eksikler.join(' '), contains('yem tüketim kaydı yok'));
+  });
+
+  test('ara döküm ay sonu sayılmaz, açık ayda çelişki aranmaz', () {
+    final m = _merkez();
+    expect(m.resmi(G.hayvan, 'Şekersüt', 2030, 10), isNull);
+    expect(m.resmi(G.hayvan, 'Şekersüt', 2030, 9)!.deger, 1000);
+    final m2 = OrtakVeriMerkezi.kur(suru: _suru(), rasyon: _rasyon(), bugun: DateTime(2030, 9, 10));
+    expect(m2.celiskiler(), isEmpty); // Eylül henüz açık
+    expect(varsayilanAy(_merkez(), 'Şekersüt', rasyonGostergeleri), (yil: 2030, ay: 9));
+  });
+
+  test('çelişki özeti gösterge ve kaynağa göre gruplar', () {
+    final o = celiskiOzeti(_merkez().celiskiler());
+    expect(o.first.gosterge.anahtar, G.hayvan);
+    expect(o.map((x) => x.bolum), contains(Bolum.rasyonYem));
   });
 
   test('Soru Sor koordinatörü bölümler arası değerlendirmeyi ekler', () {
