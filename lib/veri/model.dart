@@ -1216,7 +1216,7 @@ class RaporVerisi {
   /// Onaylanan yıl açılış devri satırları: Yıl, Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum, Onay tarihi.
   final List<List<Object?>> acilisDevri;
 
-  /// Sağlık Kayıtları <yıl> (veteriner şablonu): [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet].
+  /// Yıl veteriner dosyalarından (2027 ŞEKERSÜT VETERİNER HEKİM UYGULAMALARI …) sayılar: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet].
   final List<List<Object?>> saglikKayit;
 
   /// Aylık kilit satırları: Yıl, Ay, Çiftlik, Gösterge, Değer, Kaynak, Kapanış tarihi.

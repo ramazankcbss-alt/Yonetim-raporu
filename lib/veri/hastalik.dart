@@ -51,7 +51,7 @@ HastalikKaydi? gecmistenHastalik(GecmisVeri x) {
   return HastalikKaydi(x.yilNo, ay, x.alan, p[0], p[1], p[2], (x.sayi ?? 0).round());
 }
 
-/// Sağlık Kayıtları <yıl> şablonundan gelen satırlar: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet].
+/// Yıl veteriner dosyalarından (2027 ŞEKERSÜT VETERİNER HEKİM UYGULAMALARI …) gelen satırlar: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet].
 List<HastalikKaydi> saglikKayitlari(List<List<Object?>> l) => [
       for (final r in l)
         if (r.length >= 8 && r[0] is num && r[1] is num && r[7] is num)
@@ -73,7 +73,7 @@ Future<List<HastalikKaydi>> hastalikYukle(List<GecmisVeri> gecmis, {List<List<Ob
 }
 
 /// Bir (yıl, ay, çiftlik) dilimini öncelik sırasıyla tek kaynaktan alır; kayıtlar iki kez sayılmaz:
-/// Bilgi Bankası "Hastalık kaydı" satırları > Sağlık Kayıtları <yıl> şablonu > hastalık arşivi.
+/// Bilgi Bankası "Hastalık kaydı" satırları > yıl veteriner dosyaları > hastalık arşivi.
 /// Adedi 0 olan satırlar (düzeltmede kaldırılan gösterge) gösterilmez.
 List<HastalikKaydi> hastalikBirlestir(List<HastalikKaydi> arsiv, List<GecmisVeri> gecmis,
     {List<HastalikKaydi> saglik = const []}) {

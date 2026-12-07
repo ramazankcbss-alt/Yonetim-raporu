@@ -3,7 +3,7 @@
  *   "SÜRÜ HAREKETLERİ <yıl>"        → sürü hareketleri (o yılın sayfası)
  *   "Bakım Onarım Kayıtları <yıl>"  → bakım onarım kayıtları
  *   "Fatura Listesi <yıl>"          → Mali Raporlar (gider ve gelir faturaları)
- *   "Sağlık Kayıtları <yıl>"        → hastalık ve ölüm sayıları
+ *   "<yıl> <ÇİFTLİK> VETERİNER HEKİM UYGULAMALARI" → hastalık, ölüm ve kesim sayıları
  *   "ÇİFTLİKLER : MALİYET TAKİP <yıl>" sade düzeni → maliyetTakipSadeCekirdek_
  * Yeni yıl için kod değişikliği gerekmez. Yıl dosyası varsa o yılın verisi yalnızca yıl dosyasından alınır
  * (eski ortak dosyadaki aynı yılın satırları sayılmaz); böylece iki dosyaya yazılan kayıt iki kez sayılmaz.
@@ -65,51 +65,98 @@ function ysTarih_(x) {
 }
 
 // ---------------------------------------------------------------------------
-// SAĞLIK KAYITLARI: "Hastalık ve Tedavi" ve "Ölüm" sayfaları → hastalık arşiviyle aynı biçimde sayılar.
-// Çıktı satırı: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet]. Bölme ve Not sütunları okunmaz.
-var YS_SONUC_ = { 'TEDAVİ SÜRÜYOR': 'Tedavi (kalım)', 'İYİLEŞTİ': 'Tedavi (kalım)', 'KURUYA ÇIKARILDI': 'Kuru', 'KESİME AYRILDI': 'Kesim', 'İMHA': 'İmha' };
-var YS_OLUM_NEDENI_ = { 'DOĞUM GÜÇLÜĞÜ': 'Güç doğum', 'KAZA / YARALANMA': 'Kırık/travma', 'ZEHİRLENME': 'Diğer', 'HASTALIK': 'Belirtilmemiş', 'BİLİNMİYOR': 'Belirtilmemiş' };
+// VETERİNER HEKİM UYGULAMALARI (çiftlik başına bir dosya: "2027 ŞEKERSÜT VETERİNER HEKİM UYGULAMALARI" …) → hastalık arşiviyle
+// aynı biçimde sayılar. Çıktı satırı: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet].
+// Okunan sütunlar: tarih, hayvan grubu, teşhis (teşhis boşsa ölüm sebebi / kesim nedeni), tedavi sonucu, kesim tipi.
+// Küpe, tasma, işletme numarası, kişi adları (uygulama yapan, sorumlu, eksper), ilaç ve açıklama sütunları okunmaz.
+// Ölüm yalnızca ÖLÜM, kesim yalnızca KESİM sayfasından sayılır (TEDAVİ'deki "Kesime ayrıldı" satırları ikinci kez sayılmaz).
+var YS_VET_CIFTLIK_ = [['ŞEKERSÜT', 'Şekersüt'], ['PAN-GEV', 'Pan-Gev'], ['ASLIM', 'Aslım'], ['TAŞAĞIL', 'Taşağıl']];
+var YS_HASTALIK_ = ['Mastit', 'Topallık/ayak', 'Solunum/pnömoni', 'İshal', 'Metrit', 'Son atılmaması (retensiyo)', 'Süt humması/hipokalsemi', 'Ketoz',
+  'Abomasum deplasmanı', 'Blat (şişkinlik)', 'Enterit/enterotoksemi', 'Septisemi', 'Göbek iltihabı', 'Günsüz/zayıf doğum', 'Güç doğum', 'Ölü doğum', 'Abort',
+  'İnfertilite', 'TB şüphesi', 'Kan paraziti', 'Yara/pişik', 'Kırık/travma', 'Yatma/kalkamama', 'Leptospirozis', 'Şap', 'Felç', 'Göz', 'Apse', 'Eklem/artrit',
+  'Doğum travması/yırtık', 'Prolapsus (sarkma)', 'Anafilaktik şok (aşı sonrası)', 'Karaciğer yetmezliği/dejenerasyon', 'Sindirim bozukluğu', 'İndigesyon',
+  'Mide/bağırsak', 'İdrar yolu/taş', 'Durgunluk/iştahsızlık', 'Peritonit', 'Verim düşüklüğü', 'Ani ölüm', 'Diğer'];
+// Listeden seçilmemiş (elle yazılmış) teşhis için genel hastalık adı.
+var YS_TESHIS_ESLE_ = [[/MASTİT/, 'Mastit'], [/METRİT/, 'Metrit'], [/RETENS|SON ATIL/, 'Son atılmaması (retensiyo)'], [/TOPAL|AYAK|TIRNAK/, 'Topallık/ayak'],
+  [/SOLUNUM|PN[ÖE]|PNEU|HIRILTI/, 'Solunum/pnömoni'], [/ENTEROTOKS|ENTERİT/, 'Enterit/enterotoksemi'], [/İSHAL/, 'İshal'], [/TİMPANİ|ŞİŞKİN/, 'Blat (şişkinlik)'],
+  [/GÖZ/, 'Göz'], [/APSE/, 'Apse'], [/OMFAL|GÖBEK/, 'Göbek iltihabı'], [/HUMMA|HİPOKALS/, 'Süt humması/hipokalsemi'], [/KETO/, 'Ketoz'],
+  [/DEPLAS/, 'Abomasum deplasmanı'], [/SEPTİS/, 'Septisemi'], [/LEPTOS/, 'Leptospirozis'], [/DURGUN|İŞTAH/, 'Durgunluk/iştahsızlık'],
+  [/SİNDİRİM/, 'Sindirim bozukluğu'], [/ABORT/, 'Abort']];
+function ysTeshis_(x) {
+  var s = String(x || '').trim();
+  if (!s) return '';
+  if (YS_HASTALIK_.indexOf(s) >= 0) return s;
+  var u = s.toLocaleUpperCase('tr');
+  for (var i = 0; i < YS_TESHIS_ESLE_.length; i++) if (YS_TESHIS_ESLE_[i][0].test(u)) return YS_TESHIS_ESLE_[i][1];
+  return 'Diğer';
+}
+var YS_GRUP_ = ['İnek', 'Düve', 'Dişi dana', 'Besi danası', 'Buzağı'];
+function ysGrup_(x, varsayilan) {
+  var s = String(x || '').trim();
+  if (YS_GRUP_.indexOf(s) >= 0) return s;
+  var u = s.toLocaleUpperCase('tr');
+  if (/BUZAĞI/.test(u)) return 'Buzağı';
+  if (/DÜVE/.test(u)) return 'Düve';
+  if (/DİŞİ DANA/.test(u)) return 'Dişi dana';
+  if (/DANA|BESİ|TOSUN/.test(u)) return 'Besi danası';
+  if (/İNEK|SAĞMAL|KURU/.test(u)) return 'İnek';
+  return varsayilan;
+}
 
 function saglikKayitOku_() {
-  return onbellekli_('saglikKayit_v1', 1800, function () {
-    var m = {};
-    function ekle(t, cf, cins, hastalik, sonuc, adet) {
-      if (!t || !cf || !cins || !adet || adet < 0) return;
+  return onbellekli_('saglikKayit_v2', 1800, function () {
+    var m = {}, son = new Date().getFullYear() + 1;
+    function ekle(t, cf, cins, hastalik, sonuc) {
       var k = [t[0], t[1], t[2], cf, cins, hastalik || 'Belirtilmemiş', sonuc].join('|');
-      m[k] = (m[k] || 0) + Math.round(adet);
+      m[k] = (m[k] || 0) + 1;
     }
-    yilSablonlari_('Sağlık Kayıtları ').forEach(function (d) {
-      var ss;
-      try { ss = SpreadsheetApp.openById(d.id); } catch (e) { return; }
-      var h = ysTablo_(ss, 'Hastalık ve Tedavi');
-      if (h) {
-        var i = function (ad) { return h.bas.indexOf(ad); };
-        var iT = i('TARİH'), iC = i('ÇİFTLİK'), iG = i('HAYVAN GRUBU'), iH = i('HASTALIK'), iS = i('SONUÇ'), iA = i('HAYVAN SAYISI');
-        h.satir.forEach(function (r) {
-          var t = ysTarih_(r[iT]);
-          if (!t || t[0] !== d.yil) return;
-          var s = YS_SONUC_[ysBaslik_(r[iS])] || 'Tedavi (kalım)';
-          var a = iA >= 0 ? ysSayi_(r[iA]) : null;
-          ekle(t, String(r[iC] || '').trim(), String(r[iG] || '').trim(), String(r[iH] || '').trim(), s, a === null ? 1 : a);
-        });
-      }
-      var o = ysTablo_(ss, 'Ölüm');
-      if (o) {
-        var j = function (ad) { return o.bas.indexOf(ad); };
-        var jT = j('TARİH'), jC = j('ÇİFTLİK'), jG = j('HAYVAN GRUBU'), jN = j('NEDEN'), jH = j('HASTALIK (VARSA)'), jA = j('HAYVAN SAYISI');
-        o.satir.forEach(function (r) {
-          var t = ysTarih_(r[jT]);
-          if (!t || t[0] !== d.yil) return;
-          var hs = String(r[jH] || '').trim() || YS_OLUM_NEDENI_[ysBaslik_(r[jN])] || 'Belirtilmemiş';
-          var a = jA >= 0 ? ysSayi_(r[jA]) : null;
-          ekle(t, String(r[jC] || '').trim(), String(r[jG] || '').trim(), hs, 'Ölüm', a === null ? 1 : a);
-        });
-      }
-    });
+    for (var yil = 2027; yil <= son; yil++) ysVetDosyasiSay_(yil, ekle);
     return Object.keys(m).sort().map(function (k) {
       var p = k.split('|');
       return [+p[0], +p[1], +p[2], p[3], p[4], p[5], p[6], m[k]];
     });
+  });
+}
+
+function ysVetDosyasiSay_(yil, ekle) {
+  YS_VET_CIFTLIK_.forEach(function (c) {
+    var id = yilSablonId_(yil + ' ' + c[0] + ' VETERİNER HEKİM UYGULAMALARI');
+    if (!id) return;
+    var ss;
+    try { ss = SpreadsheetApp.openById(id); } catch (e) { return; }
+    ysVetSay_(function (ad) { return ysTablo_(ss, ad); }, yil, c[1], ekle);
+  });
+}
+
+/** Bir çiftlik dosyasının sayfalarını sayar. tablo(ad) → {bas, satir} ya da null. */
+function ysVetSay_(tablo, yil, cf, ekle) {
+  function sayfa(ad, isle) {
+    var t = tablo(ad);
+    if (!t) return;
+    var i = function (b) { return t.bas.indexOf(b); };
+    t.satir.forEach(function (r) {
+      var tr = ysTarih_(r[0]);
+      if (tr && tr[0] === yil) isle(r, i, tr);
+    });
+  }
+  function tedavi(r, i, tr, cins) {
+    var s = ysBaslik_(r[i('SONUÇ')]);
+    if (s === 'KESİME AYRILDI') return;  // KESİM sayfasından sayılır
+    var sonuc = s === 'KURUYA ÇIKARILDI' ? 'Kuru' : s === 'İMHA' ? 'İmha' : 'Tedavi (kalım)';
+    ekle(tr, cf, cins, ysTeshis_(r[i('TEŞHİS')]) || ysTeshis_(r[i('TEŞHİS DETAYI')]), sonuc);
+  }
+  var besi = cf === 'Aslım' || cf === 'Taşağıl';
+  sayfa('TEDAVİ', function (r, i, tr) { tedavi(r, i, tr, ysGrup_(r[i('HAYVAN GRUBU')], besi ? 'Besi danası' : 'İnek')); });
+  sayfa('BUZAĞILIK TEDAVİ', function (r, i, tr) { tedavi(r, i, tr, 'Buzağı'); });
+  sayfa('ÖLÜM', function (r, i, tr) {
+    ekle(tr, cf, ysGrup_(r[i('HAYVAN GRUBU')], besi ? 'Besi danası' : 'İnek'),
+      ysTeshis_(r[i('TEŞHİS')]) || ysTeshis_(r[i('ÖLÜM SEBEBİ / OTOPSİ SONUCU')]), 'Ölüm');
+  });
+  sayfa('KESİM', function (r, i, tr) {
+    var tip = ysBaslik_(r[i('KESİM TİPİ')]);
+    if (!tip || tip === 'NORMAL KESİM') return;  // hastalık dışı (besi sonu, ayıklama) kesim sayılmaz
+    ekle(tr, cf, ysGrup_(r[i('HAYVAN GRUBU')], besi ? 'Besi danası' : 'İnek'),
+      ysTeshis_(r[i('TEŞHİS')]) || ysTeshis_(r[i('KESİM NEDENİ')]), 'Kesim');
   });
 }
 

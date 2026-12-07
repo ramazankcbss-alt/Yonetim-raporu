@@ -338,7 +338,7 @@ function veriTopla_(gun) {
     tarimsalUretim: (function () { try { return tarimsalUretimOku_(); } catch (err) { return null; } })(),
     // Tarım günlük icmali › aylık işlem özeti: Ay, Çiftlik, Ürün, Sınıf (hasat/ekim/bakım), İşlem sayısı (kişi bilgisi yok)
     tarimIslem: (function () { try { return tarimIslemOku_(); } catch (err) { return []; } })(),
-    // Sağlık Kayıtları <yıl> (veteriner şablonu): [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet]; küpe ve not yok
+    // <yıl> <ÇİFTLİK> VETERİNER HEKİM UYGULAMALARI: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet]; küpe, tasma ve kişi adı yok
     saglikKayit: (function () { try { return saglikKayitOku_(); } catch (err) { return []; } })(),
     sezonParselSiniri: 400,
     // Tarla Haritası'nda "Yeni sezon ekle" ile açılan sezonlar (ör. 2027-2028)
