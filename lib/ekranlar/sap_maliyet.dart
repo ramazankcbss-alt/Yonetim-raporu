@@ -90,11 +90,11 @@ class _SapMaliyetSekmesiState extends State<SapMaliyetSekmesi> {
           padding: EdgeInsets.only(top: 6),
           child: BilgiKutusu(yazi: 'Önceki ayın dökümü olmadığı için bu ay için yalnızca birikimli tutarlar gösteriliyor.'),
         ),
-      for (final yer in yerler) ..._yer(v, a, yer, o != null),
+      for (final yer in yerler) ..._yer(v, a, yer),
     ];
   }
 
-  List<Widget> _yer(SapMaliyet v, SmAy a, String yer, bool ayIciVar) {
+  List<Widget> _yer(SapMaliyet v, SmAy a, String yer) {
     final b = a.toplam(yer), d = v.ayIci(a, yer);
     String deger(String k, bool tutar, Map<String, double>? m) => m == null ? '—' : (tutar ? tl(m[k]) : sayi(m[k]));
     final litre = d == null || (d['sutMik'] ?? 0) <= 0 ? null : d['gider']! / d['sutMik']!;
@@ -111,25 +111,89 @@ class _SapMaliyetSekmesiState extends State<SapMaliyetSekmesi> {
           if (litre != null) ['Ay içi gider ÷ süt miktarı', '${sayi(litre, ondalik: 2)} TL', '—'],
         ],
       ),
-      if (ayIciVar && tipler.length > 1) ...[
-        const Padding(
-          padding: EdgeInsets.only(top: 8, bottom: 4),
-          child: Text('Maliyet tipine göre ay içi gider', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-        ),
-        VeriTablosu(
-          basliklar: const ['Maliyet tipi', 'Hayvan', 'Ay içi gider'],
-          ilkSutunGenislik: 170,
-          satirlar: [
-            for (final t in tipler)
-              [
-                '${smMaliyetTipi[t] ?? (t.isEmpty ? 'Belirtilmemiş' : t)} ($t)',
-                sayi(a.gruplar.where((g) => g.yer == yer && g.mlyt == t && g.aktif).fold(0, (s, g) => s + g.n).toDouble()),
-                tl(v.ayIci(a, yer, suz: (g) => g.mlyt == t)?['gider']),
-              ],
-          ],
-        ),
-      ],
+      ..._cikanlar(v, a, yer, tipler),
+      ..._varlik(v, a, yer, tipler),
       const SizedBox(height: 6),
+    ];
+  }
+
+  String _tip(String t) => '${smMaliyetTipi[t] ?? (t.isEmpty ? 'Belirtilmemiş' : t)} ($t)';
+  String _ort(double? x, {int ondalik = 0}) => x == null ? '—' : sayi(x, ondalik: ondalik);
+
+  static const _alt = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600);
+  static const _not = TextStyle(fontSize: 11.5, color: Renk.soluk);
+
+  /// 1 ve 4: ay içinde kesilen hayvanların baş başına maliyeti, geliri, kârı, kg ve kalış ayı başına maliyeti; ölenlerin kaybı.
+  List<Widget> _cikanlar(SapMaliyet v, SmAy a, String yer, List<String> tipler) {
+    final ks = v.cikan(a, yer, 'KS'), ol = v.cikan(a, yer, 'OL');
+    if (ks == null) return const [];
+    final satirlar = <List<String>>[];
+    for (final t in [...tipler, null]) {
+      final x = t == null ? ks : v.cikan(a, yer, 'KS', mlyt: t)!;
+      if (x.n <= 0 || (t == null && satirlar.length < 2)) continue;
+      satirlar.add([
+        t == null ? 'Toplam' : _tip(t),
+        sayi(x.n.toDouble()),
+        tl(x.basina('gider')),
+        tl(x.basina('gelir')),
+        tl(x.basina('kar')),
+        _ort(x.basina('kg')),
+        x.bolu('gider', 'kg') == null ? '—' : '${sayi(x.bolu('gider', 'kg'), ondalik: 2)} TL',
+        _ort(x.basina('sure'), ondalik: 1),
+        x.bolu('gider', 'sure') == null ? '—' : tl(x.bolu('gider', 'sure')),
+      ]);
+    }
+    return [
+      const Padding(padding: EdgeInsets.only(top: 10, bottom: 4), child: Text('Ay içinde kesilen hayvanlar (baş başına)', style: _alt)),
+      if (satirlar.isEmpty)
+        const Text('Bu ay kesime giden hayvan yok.', style: TextStyle(fontSize: 12.5, color: Renk.soluk))
+      else ...[
+        VeriTablosu(
+          basliklar: const ['Maliyet tipi', 'Baş', 'Maliyet', 'Gelir', 'Kâr / zarar', 'Kesim kg', 'Kg başına maliyet', 'Kalış (ay)', 'Ay başına maliyet'],
+          ilkSutunGenislik: 140,
+          vurguluSonSatir: satirlar.length > 1 && satirlar.last.first == 'Toplam',
+          satirlar: satirlar,
+        ),
+        const Text('Maliyet: hayvanın girişinden kesimine kadar SAP\'ta biriken tutar. Gelir: kesimhane alım tutarı ve yavru değeri.', style: _not),
+      ],
+      if (ol != null && ol.n > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Ay içinde ölen: ${sayi(ol.n.toDouble())} baş · birikmiş maliyeti ${tl(ol.t['gider'])} '
+              '(baş başına ${tl(ol.basina('gider'))})${(ol.t['gelir'] ?? 0) != 0 ? ' · geliri ${tl(ol.t['gelir'])}' : ''}.',
+              style: const TextStyle(fontSize: 12.5)),
+        ),
+    ];
+  }
+
+  /// 2 ve 3: ay sonunda çiftlikte bulunan hayvanların maliyet tipine göre birikmiş maliyeti (hayvan varlığının değeri).
+  List<Widget> _varlik(SapMaliyet v, SmAy a, String yer, List<String> tipler) {
+    final satirlar = <List<String>>[];
+    List<String> satir(String ad, SmOzet x) => [
+          ad,
+          sayi(x.n.toDouble()),
+          tl(x.t['gider']),
+          tl(x.basina('gider')),
+          _ort(x.basina('sure'), ondalik: 1),
+          x.bolu('gider', 'sure') == null ? '—' : tl(x.bolu('gider', 'sure')),
+        ];
+    for (final t in tipler) {
+      final x = v.aktif(a, yer, mlyt: t);
+      if (x.n > 0) satirlar.add(satir(_tip(t), x));
+    }
+    final toplam = v.aktif(a, yer);
+    if (toplam.n <= 0) return const [];
+    if (satirlar.length > 1) satirlar.add(satir('Toplam', toplam));
+    return [
+      const Padding(padding: EdgeInsets.only(top: 10, bottom: 4), child: Text('Çiftlikteki hayvanlar: birikmiş maliyet (varlık değeri)', style: _alt)),
+      VeriTablosu(
+        basliklar: const ['Maliyet tipi', 'Baş', 'Birikmiş maliyet', 'Baş başına', 'Ort. kalış (ay)', 'Ay başına maliyet'],
+        ilkSutunGenislik: 140,
+        vurguluSonSatir: satirlar.length > 1,
+        satirlar: satirlar,
+      ),
+      Text('Ay sonunda çiftlikte bulunan (kesim, ölüm ve imha dışındaki) hayvanların SAP\'taki birikmiş maliyeti; '
+          'canlı hayvan varlığının kayıtlı değerine karşılık gelir. ${a.tarih}', style: _not),
     ];
   }
 }

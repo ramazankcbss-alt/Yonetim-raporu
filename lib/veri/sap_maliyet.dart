@@ -86,6 +86,41 @@ class SapMaliyet {
   }
 }
 
+/// Bir grup kümesinin özeti: hayvan sayısı ve toplamlar (birikimli).
+class SmOzet {
+  SmOzet(Iterable<SmGrup> l) {
+    for (final g in l) {
+      n += g.n;
+      for (final k in smAlanlar) {
+        t[k] = (t[k] ?? 0) + g.t[k]!;
+      }
+    }
+  }
+  SmOzet._fark(SmOzet a, SmOzet b)
+      : n = a.n - b.n,
+        t = {for (final k in smAlanlar) k: (a.t[k] ?? 0) - (b.t[k] ?? 0)};
+  int n = 0;
+  Map<String, double> t = {};
+
+  double? basina(String k) => n > 0 ? (t[k] ?? 0) / n : null;
+  double? bolu(String k, String payda) => (t[payda] ?? 0) > 0 ? (t[k] ?? 0) / t[payda]! : null;
+}
+
+extension SmAnaliz on SapMaliyet {
+  /// Ay içinde çıkan hayvanlar (durum: KS kesim, OL ölüm): bu ay sonu ile önceki ay sonu arasındaki fark.
+  /// Çıkmış hayvanın tutarları donduğu için fark, ay içinde bu duruma geçen hayvanların toplamıdır.
+  SmOzet? cikan(SmAy a, String yer, String durum, {String? mlyt}) {
+    final o = onceki(a);
+    if (o == null) return null;
+    bool f(SmGrup g) => g.yer == yer && g.durum == durum && (mlyt == null || g.mlyt == mlyt);
+    return SmOzet._fark(SmOzet(a.gruplar.where(f)), SmOzet(o.gruplar.where(f)));
+  }
+
+  /// Ay sonunda çiftlikte bulunan hayvanlar (isteğe bağlı maliyet tipiyle).
+  SmOzet aktif(SmAy a, String yer, {String? mlyt}) =>
+      SmOzet(a.gruplar.where((g) => g.yer == yer && g.aktif && (mlyt == null || g.mlyt == mlyt)));
+}
+
 /// Toplanan alanlar (sunucudaki SM_TOPLA_ ile aynı).
 const smAlanlar = [
   'gelir', 'gider', 'kar', 'sas', 'kyr', 'rasyonMik', 'rasyonTut', 'munferit', 'sutMik', 'sutTut', 'kesimhane', 'kg',
