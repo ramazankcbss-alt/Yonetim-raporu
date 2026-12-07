@@ -21,6 +21,8 @@ var VM_SAYFA_LISTE_ = {
 };
 /** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
 var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO/;
+/** Yalnızca bu başlıklar sayı kutusu olur; diğerlerine (uygulama yapan, konum, ahır …) yazı yazılır. */
+var VM_SAYI_ = /SAYISI|^ADET$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Veteriner İşlemleri')
@@ -51,9 +53,10 @@ function vmAlanlar_(sh, listeler) {
   for (var c = 0; c < sut; c++) {
     var b = String(bas[c]).trim();
     if (!b || form[c]) continue;
-    var tur = /dd|yyyy/.test(bicim[c]) || /TARİH/.test(b) ? 'tarih' : VM_KIMLIK_.test(b) ? 'kimlik' : /[#0]/.test(bicim[c]) ? 'sayi' : 'metin';
     var ln = ozel[b];
     if (!ln) for (var i = 0; i < VM_LISTE_.length; i++) if (VM_LISTE_[i][0].test(b)) { ln = VM_LISTE_[i][1]; break; }
+    var tur = /TARİH/.test(b) || /dd|yyyy/.test(bicim[c]) ? 'tarih' : VM_KIMLIK_.test(b) ? 'kimlik' :
+      !ln && VM_SAYI_.test(b) && !/DOZ/.test(b) ? 'sayi' : 'metin';
     alan.push({ b: b, c: c + 1, tur: tur, liste: ln && listeler[ln] ? listeler[ln] : null });
   }
   return alan;
