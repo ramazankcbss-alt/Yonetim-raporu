@@ -23,6 +23,7 @@ import 'hastalik.dart';
 import 'maliyet_takip.dart';
 import 'model.dart' show GunlukSatir, Suru;
 import 'rasyon.dart';
+import 'stok_suru.dart' show SuruHareketleri;
 import 'suru_envanteri.dart';
 
 /// Merkeze veri bildiren bölümler (kaynak dosyalarıyla).
@@ -34,7 +35,8 @@ enum Bolum {
   muhasebe('Muhasebe gider ve yem kayıtları', '2026 Yılı Çiftlik Raporları – gider raporu ve yem tüketim detayı'),
   gunlukRapor('Günlük raporlar', 'Canlı Hayvan Güncel Özet ve şube günlük raporları'),
   saglikVeteriner('Sağlık ve Veteriner', 'SAĞLIK RAPORLARI hastalık arşivi'),
-  makineBakim('Makine ve Bakım', 'Bakım Onarım Kayıtları (onaylı)');
+  makineBakim('Makine ve Bakım', 'Bakım Onarım Kayıtları (onaylı)'),
+  suruHareketleri('Sürü Hareketleri', 'SÜRÜ HAREKETLERİ tablosu (aylık doğum, kesim, ölüm)');
 
   const Bolum(this.ad, this.kaynak);
   final String ad, kaynak;
@@ -67,6 +69,8 @@ abstract final class G {
   static const bakimKayit = 'bakim_kayit';
   static const enerjiTl = 'enerji_tl';
   static const ilacTl = 'ilac_tl';
+  static const dogum = 'dogum';
+  static const kesim = 'kesim';
 }
 
 /// Merkezdeki göstergeler ve resmi kaynakları.
@@ -91,6 +95,10 @@ const ortakGostergeler = <Gosterge>[
   Gosterge(G.bakimKayit, 'Bakım onarım kaydı', 'kayıt', Bolum.makineBakim, esas: 'Bakım onarım formeninin onayladığı kayıtlar.'),
   Gosterge(G.enerjiTl, 'Enerji, su ve işletme yakıtı gideri', '₺', Bolum.muhasebe, esas: 'Muhasebe gider raporu.'),
   Gosterge(G.ilacTl, 'Hayvan sağlığı (veteriner ilacı) gideri', '₺', Bolum.muhasebe, esas: 'Muhasebe gider raporu.'),
+  Gosterge(G.dogum, 'Doğum (aylık)', 'baş', Bolum.suruEnvanteri,
+      tolerans: 0, esas: 'SAP geçmiş envanter raporundaki doğum tarihleri; şube günlük raporları, Sürü Hareketleri ve veteriner doğum kayıtları kontrol.'),
+  Gosterge(G.kesim, 'Kesim (aylık)', 'baş', Bolum.suruEnvanteri,
+      tolerans: 0, esas: 'SAP geçmiş envanter raporundaki çıkış tarihleri; şube günlük raporları ve Sürü Hareketleri kontrol.'),
 ];
 
 Gosterge gostergeTanimi(String anahtar) => ortakGostergeler.firstWhere((g) => g.anahtar == anahtar);
@@ -278,6 +286,7 @@ class OrtakVeriMerkezi {
     List<GunlukSatir> gunluk = const [],
     List<HastalikKaydi>? hastalik,
     BakimOnarimOzeti? bakim,
+    SuruHareketleri? suruHareketleri,
     Map<Bolum, String> hatalar = const {},
     DateTime? bugun,
   }) {
@@ -301,6 +310,7 @@ class OrtakVeriMerkezi {
     l.addAll(gunlukOlgulari(gunluk));
     if (hastalik != null) l.addAll(hastalikOlgulari(hastalik));
     if (bakim != null) l.addAll(bakimOlgulari(bakim));
+    if (suruHareketleri != null) l.addAll(suruHareketleriOlgulari(suruHareketleri));
     return OrtakVeriMerkezi(l, hatalar: hatalar, sutAylari: sut, bugun: bugun);
   }
 }
@@ -346,6 +356,64 @@ List<Olgu> suruOlgulari(SuruEnvanteri s) {
       if (ay(a.key) case (final y, final m)?) {
         if ((d['son'] ?? 0) > 0) l.add(Olgu(G.hayvan, c, y, m, d['son']!, Bolum.gunlukRapor, not: 'Şube günlük raporu ay sonu mevcudu'));
         if (d.containsKey('olum')) l.add(Olgu(G.olum, c, y, m, d['olum']!, Bolum.gunlukRapor, not: 'Şube günlük raporları'));
+        if (d.containsKey('dogum')) l.add(Olgu(G.dogum, c, y, m, d['dogum']!, Bolum.gunlukRapor, not: 'Şube günlük raporları'));
+        if (d.containsKey('kesim')) l.add(Olgu(G.kesim, c, y, m, d['kesim']!, Bolum.gunlukRapor, not: 'Şube günlük raporları'));
+      }
+    }
+  }
+  // SAP: en güncel geçmiş envanter raporunun aylık doğum ve kesim sayıları (tarihsiz çıkışlar sayılmaz).
+  final sapG = <String, SuruDokumu>{};
+  for (final d in s.dokumler) {
+    final c = koordinasyonCiftligi(d.ciftlik);
+    if (c == null || !d.gecmis || d.aylik.isEmpty || d.tarih == null) continue;
+    final o = sapG[c];
+    if (o == null || o.tarih!.isBefore(d.tarih!)) sapG[c] = d;
+  }
+  for (final e in sapG.entries) {
+    for (final a in e.value.aylik.entries) {
+      if (ay(a.key) case (final y, final m)?) {
+        final not = 'SAP geçmiş envanter raporu ${tarihKisa(e.value.tarih!)}';
+        l.add(Olgu(G.dogum, e.key, y, m, a.value['dogum'] ?? 0, Bolum.suruEnvanteri, not: not));
+        l.add(Olgu(G.kesim, e.key, y, m, a.value['kesim'] ?? 0, Bolum.suruEnvanteri, not: not));
+      }
+    }
+  }
+  for (final cf in s.vetDogum.entries) {
+    final c = koordinasyonCiftligi(cf.key);
+    if (c == null) continue;
+    for (final a in cf.value.entries) {
+      if (ay(a.key) case (final y, final m)?) l.add(Olgu(G.dogum, c, y, m, a.value, Bolum.saglikVeteriner, not: 'Veteriner doğum kayıtları'));
+    }
+  }
+  return l;
+}
+
+/// Sürü Hareketleri (aylık tablo): doğum, kesim ve ölüm sayıları. Hayvan sayıları ay ortalaması olduğundan alınmaz.
+List<Olgu> suruHareketleriOlgulari(SuruHareketleri sh) {
+  final l = <Olgu>[];
+  for (final ck in sh.veri.keys) {
+    final c = koordinasyonCiftligi(ck);
+    if (c == null) continue;
+    for (final y in sh.veri[ck]!.keys) {
+      final kalemler = sh.kalemler(ck, y);
+      for (var m = 1; m <= 12; m++) {
+        double? topla(bool Function(String) f) {
+          double? t;
+          for (final k in kalemler) {
+            if (!f(k)) continue;
+            final x = sh.deger(ck, y, m, k);
+            if (x != null) t = (t ?? 0) + x;
+          }
+          return t;
+        }
+
+        if (sh.deger(ck, y, m, 'TÜM SÜRÜ') == null) continue;
+        const not = 'SÜRÜ HAREKETLERİ tablosu';
+        if (topla((k) => k == 'DOĞUM') case final v?) l.add(Olgu(G.dogum, c, y, m, v, Bolum.suruHareketleri, not: not));
+        if (topla((k) => k.contains('KESİM') || k.startsWith('KESİLEN')) case final v?) {
+          l.add(Olgu(G.kesim, c, y, m, v, Bolum.suruHareketleri, not: not));
+        }
+        if (topla((k) => k.startsWith('ÖLEN')) case final v?) l.add(Olgu(G.olum, c, y, m, v, Bolum.suruHareketleri, not: not));
       }
     }
   }

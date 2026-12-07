@@ -63,6 +63,7 @@ class KoordinasyonServisi {
       hatalar[Bolum.gunlukRapor] = 'Rapor verisi henüz alınmadı.';
       hatalar[Bolum.muhasebe] = 'Rapor verisi henüz alınmadı.';
       hatalar[Bolum.makineBakim] = 'Rapor verisi henüz alınmadı.';
+      hatalar[Bolum.suruHareketleri] = 'Rapor verisi henüz alınmadı.';
     }
     return OrtakVeriMerkezi.kur(
       suru: suru,
@@ -73,6 +74,7 @@ class KoordinasyonServisi {
       gunluk: v?.gunluk ?? const [],
       hastalik: hastalik,
       bakim: v?.bakimOnarim,
+      suruHareketleri: v?.suruHareketleri,
       hatalar: hatalar,
     );
   }
