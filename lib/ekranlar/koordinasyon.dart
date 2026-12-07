@@ -7,6 +7,7 @@ import '../servis/koordinasyon_servisi.dart';
 import '../tema.dart';
 import '../veri/koordinasyon.dart';
 import 'bilesenler.dart';
+import 'kapanis.dart';
 import 'mutabakat.dart';
 
 /// Gömülü panelde gösterilecek analiz.
@@ -49,7 +50,7 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 4,
+        length: 5,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Koordinasyon Merkezi'),
@@ -57,6 +58,7 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
             bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
               Tab(text: 'Çapraz Analiz'),
               Tab(text: 'Mutabakat'),
+              Tab(text: 'Yıl Sonu Kapanış'),
               Tab(text: 'Bölümler'),
               Tab(text: 'Kaynak Kuralları'),
             ]),
@@ -80,6 +82,7 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
               return TabBarView(children: [
                 _CaprazAnaliz(m: m, ciftlik: widget.ciftlik, donem: widget.donem),
                 MutabakatSekmesi(m: m),
+                KapanisSekmesi(m: m),
                 _Bolumler(m: m),
                 const _Kurallar(),
               ]);
