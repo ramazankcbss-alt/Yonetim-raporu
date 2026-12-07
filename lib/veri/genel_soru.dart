@@ -108,7 +108,6 @@ const _konular = <String, List<String>>{
   'urun': ['teslimat', 'teslim', 'satış', 'sattık', 'satılan', 'kantar', 'sefer', 'net kazanç', 'kazanç', 'gelir', 'fiyat', 'ürün takibi'],
   'esk': [' esk ', " esk'", ' esk’', ' esk-', 'et ve süt', 'besi hizmeti', 'bakım geliri', 'taşağıl'],
   'hastalik': ['hastalık', 'hasta', 'mastitis', 'ishal', 'pnömoni', 'tedavi', 'şap', 'topallık'],
-  'arac': ['araç', 'traktör', 'kamyon', 'manitou', 'arıza', 'makine'],
   'bakim': ['bakım', 'onarım', 'tamir', 'servis', 'yedek parça'],
   'mali': ['fatura', 'ödeme', 'bakiye', 'borç', 'alacak', 'harcama', 'gider', 'vade'],
   'gecmis': ['geçmiş', 'önceki yıl', 'geçen yıl', 'bilgi bankası', 'ders', 'tecrübe'],
@@ -283,7 +282,6 @@ GenelYanit genelCevapla(RaporVerisi v, String soru,
   if (q.var_('esk') || ciftlikOzeti && q.ciftlikler.contains('Taşağıl')) _esk(v, q, b);
   if (q.var_('besi')) _besi(v, q, b);
   if (q.var_('hastalik')) _hastalik(hastalik, q, b);
-  if (q.var_('arac')) _arac(v, q, b);
   if (q.var_('bakim')) _bakim(v, q, b);
   if (q.var_('mali')) _mali(v, q, b);
   if (q.var_('gelirgider') || q.var_('finans') || q.var_('mali')) _gelirGider(v, q, b);
@@ -653,18 +651,6 @@ void _hastalik(List<HastalikKaydi> h, _Soru q, List<CevapBolumu> b) {
 bool _hastalikAdiMi(List<HastalikKaydi> h, String k) => h.any((x) => trKucuk(x.hastalik).contains(k));
 
 // ----------------------------------------------------------------- araç, bakım, mali, veteriner
-
-void _arac(RaporVerisi v, _Soru q, List<CevapBolumu> b) {
-  final a = v.arac;
-  if (a.bos) return;
-  final acik = [for (final x in a.ariza) if (!x.kapali && _ciftlikEslesir(q.ciftlikler, x.ciftlik)) x];
-  final par = <String>[
-    '${a.araclar.length} kayıtlı araç/makine, ${a.aktif.length} devam eden kullanım, ${acik.length} açık arıza.',
-    for (final x in acik.take(10))
-      '${x.arac} (${x.ciftlik}): ${x.aciklama}${x.gun == null ? '' : ' — ${x.gun} gündür açık'}; durum: ${x.durum}.',
-  ];
-  b.add(CevapBolumu('Araç ve makineler', par, 'Araç Takip tablosu'));
-}
 
 void _bakim(RaporVerisi v, _Soru q, List<CevapBolumu> b) {
   final o = v.bakimOnarim;

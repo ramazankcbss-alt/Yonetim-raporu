@@ -55,8 +55,6 @@ var CANLI_HAYVAN_VARSAYILAN_ID = '17XVTYfpnwZi98-yGVWpFyHscyEdh1TcjSMvP2UYmvHY';
 // Özel bölümler ("Özel Notlar – Sadece Ramazan Kocabaş" dosyası). Bu dosya
 // paylaşılmadığı için yalnızca sahibi (siz) okuyup yazabilir; Apps Script
 // sizin adınıza çalıştığından erişebilir.
-// Araç Takip uygulamasının tablosu (salt okunur).
-var ARAC_TABLO_ID = '1Pw9GSj3_d6T5epCgBLDwzRnrWiHYsLRp3Ifdx3rCybs';
 // "Bakım Onarım Kayıtları" tablosu (Günlük Tarım Bildirimi formundan aktarılır,
 // bakım onarım formeni onaylar). Salt okunur; kişisel veri içermez.
 var BAKIM_TABLO_ID = '1S-2ziLyY2UdjOk6SM7A8Da2D_nPEhCa5R8yFMs5daaI';
@@ -305,14 +303,6 @@ function veriTopla_(gun) {
     gecmis: basitOku_('Veriler', 9, tz, BILGI_BANKASI_ID),
     // Yıl, Alan, Konu, Ne oldu, Sonuç/ders, Kaynak
     dersler: basitOku_('Dersler', 6, tz, BILGI_BANKASI_ID),
-    // Araç Takip (ayrı tablo, salt okunur)
-    aracListe: aracOku_('Araçlar', tz),
-    aracKullanim: aracOku_('Kullanım', tz),
-    aracPlan: aracOku_('Bakım_Plan', tz),
-    aracBakim: aracOku_('Bakım_Kayıt', tz),
-    aracAriza: aracOku_('Arıza', tz),
-    aracMutabakat: [], // KVKK: Mutabakat kontrolü uygulamadan kaldırıldı
-    aracIsEmri: aracOku_('İş_Emirleri', tz),
     // Bakım Onarım Kayıtları: No, Bildirim zamanı, Çiftlik, Bildiren (görev),
     // Makine/ekipman, İşlem türü, Çalışma saati/km, Yapılan iş, Malzeme/parça,
     // Tedarik durumu, Servis, Durum, Onay (Evet/boş), Onay zamanı
@@ -404,27 +394,6 @@ function basitOku_(ad, sutun, tz, tabloId) {
         if (v instanceof Date) return Utilities.formatDate(v, tz, 'dd.MM.yyyy');
         if (v === null || v === undefined) return '';
         return v;
-      });
-    });
-}
-
-/** Araç Takip tablosu (salt okunur). KVKK: kişi, telefon, plaka / şase, belge no, firma, fotoğraf ve
- *  kayıt yapan / onaylayan sütunları boş gönderilir (sütun sırası korunur). Sütun sayısı başlık satırından alınır. */
-var ARAC_KVKK_ = /personel|telefon|plaka|şase|ekleyen|giren|veren|bildiren|güncelleyen|onaylayan|formen|firma|atölye|belge no|fotoğraf|not$/i;
-function aracOku_(ad, tz) {
-  var ss;
-  try { ss = SpreadsheetApp.openById(ARAC_TABLO_ID); } catch (e) { return []; }
-  var sh = ss.getSheetByName(ad);
-  if (!sh || sh.getLastRow() < 2) return [];
-  var gen = sh.getLastColumn(), bas = sh.getRange(1, 1, 1, gen).getDisplayValues()[0];
-  var gizli = bas.map(function (h) { return ARAC_KVKK_.test(String(h).trim()) || KVKK_SUTUN_.test(String(h).trim()); });
-  return sh.getRange(2, 1, sh.getLastRow() - 1, gen).getValues()
-    .filter(function (r) { return String(r[0]).trim() !== ''; })
-    .map(function (r) {
-      return r.map(function (v, i) {
-        if (gizli[i]) return '';
-        if (v instanceof Date) return Utilities.formatDate(v, tz, 'dd.MM.yyyy');
-        return v === null || v === undefined ? '' : v;
       });
     });
 }

@@ -5,7 +5,6 @@ import 'bilesenler.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/model.dart';
-import 'araclar.dart';
 import 'arac_masraf.dart';
 import 'bakim_onarim.dart';
 import 'ciftlik_rapor.dart';
@@ -219,21 +218,17 @@ class _SaglikVeteriner extends StatelessWidget {
       );
 }
 
-/// Makine ve Bakım: Araçlar, Bakım Onarım ve Araç Masrafları.
+/// Makine ve Bakım: Bakım Onarım ve Araç Masrafları.
 class _MakineBakim extends StatelessWidget {
   const _MakineBakim({required this.veri});
   final RaporVerisi veri;
 
   @override
   Widget build(BuildContext context) {
-    final ariza = veri.arac.ariza.where((x) => !x.kapali).length;
     return Scaffold(
       appBar: AppBar(title: const Text('Makine ve Bakım')),
       body: ListView(padding: const EdgeInsets.all(14), children: [
         GrupKarti(baslik: 'Makine ve Bakım', ikon: Icons.handyman_outlined, palet: GrupPaleti.gri, ogeler: [
-          MenuIkonu('Araçlar', Icons.agriculture, const Color(0xFF0F6E56),
-              () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AraclarEkran(veri: veri))),
-              rozet: () => ariza > 0 ? '$ariza' : null),
           MenuIkonu('Bakım Onarım', Icons.build_outlined, const Color(0xFFA8622B),
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BakimOnarimEkran(veri: veri))),
               rozet: () => veri.bakimOnarim.onayBekleyen.isEmpty ? null : '${veri.bakimOnarim.onayBekleyen.length}'),

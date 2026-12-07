@@ -95,7 +95,6 @@ function kaynakKullanim_() {
     [/ARAÇ MASRAFLARI/, /^(GENEL LİSTE|DETAY)/, 'Araç Masrafları'],
     [/TarKop/, /./, 'Ürün teslimatı › pancar'],
     [/Stok Sayımları/, /^16\d\d$/, 'Stok ve Sürü › stok sayımı'],
-    [ARAC_TABLO_ID, /^(Araçlar|Kullanım|Bakım_Plan|Bakım_Kayıt|Arıza|İş_Emirleri)$/, 'Makine ve Bakım'],
     [BAKIM_TABLO_ID, /./, 'Makine ve Bakım › bakım onarım'],
     [BILGI_BANKASI_ID, /^(Veriler|Dersler)$/, 'Bilgi Bankası'],
     [FORM_TABLO_ID, /./, 'Günlük tarım bildirimi'],
@@ -124,7 +123,7 @@ function kaynakListesi_() {
   var l = VERI_KAYNAKLARI_.map(function (k) { return { ad: k.ad, kaynak: k.kaynak || [], ara: k.ara }; });
   [['Tarım günlük icmali', TARIM_ICMAL_ID], ['Ekim planı', EKIM_PLANI_ID], ['Patates fire listesi', PATATES_FIRE_ID],
    ['Günlük tarım bildirimi formu', FORM_TABLO_ID], ['Canlı hayvan tablosu', CANLI_HAYVAN_VARSAYILAN_ID],
-   ['Araç Takip tablosu', ARAC_TABLO_ID], ['Bakım Onarım Kayıtları', BAKIM_TABLO_ID], ['Bilgi Bankası', BILGI_BANKASI_ID],
+   ['Bakım Onarım Kayıtları', BAKIM_TABLO_ID], ['Bilgi Bankası', BILGI_BANKASI_ID],
    ['Mali Raporlar klasörü', MALI_KLASOR_ID], ['Günlük ve Haftalık raporlar klasörü', RAPOR_KLASOR_ID],
    ['Gelen Dosyalar klasörü', GELEN_DOSYALAR_KLASOR_ID]
   ].forEach(function (x) { l.push({ ad: x[0], kaynak: [x[1]] }); });

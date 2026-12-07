@@ -80,7 +80,7 @@ function bitisGunu_(sure) {
 }
 
 /** Paylaşımda görünen menüler. Eski paylaşımlarda (seçim yapılmamış) üç menü de açıktır. */
-var PAYLASIM_MENULERI_ = ['gunluk', 'haftalik', 'ziraat', 'hayvan', 'tarla', 'esk', 'mali', 'ciftlikRapor', 'urun', 'gecmis', 'hastalik', 'sureme', 'arac', 'bakim', 'stokSuru', 'aracMasraf'];
+var PAYLASIM_MENULERI_ = ['gunluk', 'haftalik', 'ziraat', 'hayvan', 'tarla', 'esk', 'mali', 'ciftlikRapor', 'urun', 'gecmis', 'hastalik', 'sureme', 'bakim', 'stokSuru', 'aracMasraf'];
 function paylasimMenuleri_(p) {
   return Array.isArray(p.menuler) ? p.menuler.filter(function (m) { return PAYLASIM_MENULERI_.indexOf(m) >= 0; }) : ['ziraat', 'hayvan', 'tarla'];
 }
@@ -390,14 +390,6 @@ function tarlaVeri_(pay) {
   if (acik('mali')) o.mali = paylasimMali_(v.mali, pay.maliDetay === true);
   // Ürün Takibi › Ürün Kârlılığı fatura gelirlerini (çiftlik × ürün toplamları, tedarikçi yok) kullanır.
   else if (acik('urun') && v.mali) o.mali = { gelirGider: v.mali.gelirGider };
-  if (acik('arac')) {
-    al(['aracListe', 'aracPlan']);
-    function sil(l, sut) { return (l || []).map(function (r) { r = r.slice(); sut.forEach(function (i) { if (i < r.length) r[i] = ''; }); return r; }); }
-    o.aracKullanim = sil(v.aracKullanim, [3, 4, 18]);   // personel, (sicil), onaylayan
-    o.aracBakim = sil(v.aracBakim, [11]);               // kaydı giren
-    o.aracAriza = sil(v.aracAriza, [3, 4, 9, 14]);      // bildiren, (sicil), güncelleyen, birlikte çalışan
-    o.aracIsEmri = sil(v.aracIsEmri, [3, 4, 5]);        // personel, (sicil), formen
-  }
   var dos = [];
   if (acik('tarla')) dos = dos.concat(TARLA_DOSYALARI_);
   // Net Sonuç (Mali) ve Ürün Kârlılığı muhasebe ve maliyet toplamlarına dayanır.

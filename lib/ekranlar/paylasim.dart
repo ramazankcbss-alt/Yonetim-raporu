@@ -6,7 +6,6 @@ import '../servis/guncelleme.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/model.dart';
-import 'araclar.dart';
 import 'arac_masraf.dart';
 import 'stok_suru.dart';
 import 'bakim_onarim.dart';
@@ -302,7 +301,7 @@ const paylasimMenuGruplari = <(String, List<String>)>[
   ('Mali', ['mali']),
   ('Ziraat', ['ziraat', 'urun', 'tarla']),
   ('Hayvancılık', ['hayvan', 'ciftlikRapor', 'stokSuru', 'sureme', 'hastalik', 'esk']),
-  ('Ortak – Makine ve Bakım', ['arac', 'bakim', 'aracMasraf']),
+  ('Ortak – Makine ve Bakım', ['bakim', 'aracMasraf']),
   ('Arşiv', ['gecmis']),
 ];
 
@@ -319,7 +318,6 @@ const paylasimMenuAdlari = {
   'sureme': 'Sürü Sağlığı ve Üreme',
   'hastalik': 'Hastalık Dağılımı',
   'esk': 'ESK – Et ve Süt Kurumu',
-  'arac': 'Araçlar',
   'bakim': 'Bakım Onarım',
   'aracMasraf': 'Araç Masrafları',
   'gecmis': 'Geçmiş Yıllar',
@@ -339,7 +337,6 @@ const _menuBilgi = <String, (String, IconData)>{
   'sureme': ('Doğum, tohumlama, gebelik, aşı, satış ve süt analizi', Icons.child_friendly_outlined),
   'hastalik': ('Aylara göre hastalıklar ve önleme tedbirleri', Icons.vaccines_outlined),
   'esk': ('ESK–Taşağıl besi: hafta, ay ve yıl sonuçları, kaynak tablolar', Icons.agriculture_outlined),
-  'arac': ('Araç kullanımı, bakım ve arıza', Icons.agriculture),
   'bakim': ('Bakım onarım kayıtları', Icons.build_outlined),
   'aracMasraf': ('Araç bazında muhasebe giderleri (tamir, akaryakıt, kira)', Icons.local_gas_station_outlined),
   'gecmis': ('Geçmiş yılların kayıtları ve çıkarılan dersler', Icons.history_edu_outlined),
@@ -531,7 +528,6 @@ class _PaylasimAna extends StatelessWidget {
       'gecmis' => GecmisEkran(veri: v),
       'hastalik' => HastalikEkran(veri: v),
       'sureme' => const SuremeEkran(),
-      'arac' => AraclarEkran(veri: v),
       'bakim' => BakimOnarimEkran(veri: v),
       'stokSuru' => StokSuruEkran(veri: v),
       'aracMasraf' => AracMasrafEkran(veri: v),

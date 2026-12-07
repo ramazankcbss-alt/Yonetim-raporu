@@ -2,7 +2,6 @@
 // aktarılır; bakım onarım formeni onaylar). Kod.gs salt okunur aktarır.
 // KVKK: kişi adı yoktur, "Bildiren" görevdir (formen, bakım onarım personeli…).
 
-import 'arac.dart' show zamanOku;
 
 String _m(Object? v) => (v ?? '').toString().trim();
 Object? _h(List<Object?> r, int i) => i < r.length ? r[i] : null;
@@ -108,4 +107,11 @@ class BakimOnarimOzeti {
     }
     return m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }
+}
+
+/// "gg.aa.yyyy[ ss:dd]" biçimindeki zaman metni.
+DateTime? zamanOku(String s) {
+  final m = RegExp(r'^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?').firstMatch(s.trim());
+  if (m == null) return null;
+  return DateTime(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!), int.parse(m[4] ?? '0'), int.parse(m[5] ?? '0'));
 }

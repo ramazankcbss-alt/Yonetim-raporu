@@ -12,7 +12,6 @@
 import 'kaynak_envanteri.dart';
 import 'esk_rapor.dart';
 import 'mali.dart';
-import 'arac.dart';
 import 'bakim_onarim.dart';
 import 'uretim_karlilik.dart';
 import 'urun_takip.dart';
@@ -25,7 +24,6 @@ import 'ciftlik_rapor_tam.dart';
 import 'kritik.dart';
 import 'uretim_yili.dart' show TarimIslemAy;
 
-export 'arac.dart';
 export 'bakim_onarim.dart';
 export 'mali.dart';
 
@@ -1159,7 +1157,6 @@ class RaporVerisi {
     this.eskBilgi = const [],
     this.gecmis = const [],
     this.dersler = const [],
-    this.arac = const AracVerisi(),
     List<BakimOnarimKaydi> bakimOnarim = const [],
     this.detay = const [],
     this.bulgular = const [],
@@ -1240,7 +1237,6 @@ class RaporVerisi {
   final List<EskBilgi> eskBilgi;
   final List<GecmisVeri> gecmis;
   final List<Ders> dersler;
-  final AracVerisi arac;
   final BakimOnarimOzeti bakimOnarim;
 
   /// İşletme günlük raporlarının tüm göstergeleri (Hayvan_Detay).
@@ -1380,7 +1376,6 @@ class RaporVerisi {
       eskBilgi: oku('eskBilgi', EskBilgi.oku),
       gecmis: oku('gecmis', GecmisVeri.oku),
       dersler: oku('dersler', Ders.oku),
-      arac: AracVerisi.json(j),
       bakimOnarim: oku('bakimOnarim', BakimOnarimKaydi.oku),
       olusturma: DateTime.tryParse(_metin(j['olusturma'])),
     );
