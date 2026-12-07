@@ -113,6 +113,8 @@ void main() {
     await t.tap(find.text('Asistan'));
     await t.pumpAndSettle();
     expect(find.text('Yönetim Özeti'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Paylaşım'), 300, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Paylaşım'), findsOneWidget);
     await t.scrollUntilVisible(find.text('ESK'), 300, scrollable: find.byType(Scrollable).last);
     expect(find.text('ESK'), findsOneWidget);
     expect(find.text('Sekreterlik'), findsNothing);
