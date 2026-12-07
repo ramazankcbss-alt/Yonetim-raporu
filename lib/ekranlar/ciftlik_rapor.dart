@@ -57,7 +57,7 @@ class CiftlikRaporEkran extends StatelessWidget {
             child: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
               BilgiKutusu(
                   yazi: 'Her yıl ayrı bir bölümdür; içinde kâr / zarar, süt, maliyet takip ve piyasa senaryosu sekmeleri yer alır. '
-                      'Kaynak: “${r.kaynak}” (muhasebe gelir tabloları) ve “ÇİFTLİKLER : MALİYET TAKİP” (2025 ve 2026 dosyaları).'),
+                      'Kaynak: “${r.kaynak}” (muhasebe gelir tabloları) ve “ÇİFTLİKLER : MALİYET TAKİP 2026”.'),
               const SizedBox(height: 12),
               if (_yilGoster(2026))
               _YilKarti(
@@ -274,7 +274,6 @@ class _KarZararState extends State<_KarZarar> {
               baslik: '${k == net ? 'Dönem net sonucu' : k} · ${r.donem}',
               deger: f(r.d26(c, k)),
               renk: k == 'Net satışlar' ? Renk.yazi : _isaretRengi(r.d26(c, k)),
-              alt: '2025 aynı dönem: ${f(r.d25(c, k))}',
             ),
         ]),
         const SizedBox(height: 12),
@@ -288,7 +287,7 @@ class _KarZararState extends State<_KarZarar> {
           baslik: 'Çiftlik bazında kâr / zarar (${r.donem})',
           child: VeriTablosu(
             ilkSutunGenislik: 150,
-            basliklar: const ['Çiftlik', 'Net satış', 'Satış maliyeti', 'Brüt kâr', 'Faaliyet dışı (net)', 'Net 2026', 'Net 2025 (aynı dönem)', 'Net 2025 (yıl)'],
+            basliklar: const ['Çiftlik', 'Net satış', 'Satış maliyeti', 'Brüt kâr', 'Faaliyet dışı (net)', 'Net 2026'],
             satirlar: [
               for (final x in r.ciftlikler)
                 [
@@ -298,13 +297,11 @@ class _KarZararState extends State<_KarZarar> {
                   mn(r.d26(x, brut)),
                   mn(r.faaliyetDisi(x)),
                   mn(r.d26(x, net)),
-                  mn(r.d25(x, net)),
-                  mn(r.kalem(x, net)?.y2025Yil ?? 0),
                 ],
             ],
           ),
         ),
-        _Nedenler(karZararNedenleri(r), baslik: 'Kâr / zarardaki değişimin nedenleri'),
+        _Nedenler(karZararNedenleri(r), baslik: 'Kâr / zararın kaynakları'),
       ],
     );
   }
@@ -320,8 +317,7 @@ class _Ozet extends StatelessWidget {
     final net = r.d26(k, 'Dönem net kârı/zararı');
     final brut = r.d26(k, 'Brüt satış kârı/zararı');
     final fd = r.faaliyetDisi(k);
-    final yazi = '${r.donem} döneminde çiftlikler konsolide olarak ${kz(net)} elde etti '
-        '(2025 aynı dönem: ${kz(r.d25(k, 'Dönem net kârı/zararı'))}). '
+    final yazi = '${r.donem} döneminde çiftlikler konsolide olarak ${kz(net)} elde etti. '
         '${fd > brut ? 'Esas faaliyetten gelen brüt satış kârı ${mn(brut)} düzeyinde kalmış; sonucun büyük bölümü ${mn(fd)} net faaliyet dışı gelirden kaynaklanmaktadır.' : 'Sonucun ana kaynağı ${mn(brut)} brüt satış kârıdır.'}';
     return BilgiKutusu(yazi: yazi);
   }
@@ -518,15 +514,16 @@ class _FarkTablosu extends StatelessWidget {
   final String urun, birim;
   @override
   Widget build(BuildContext context) {
-    final a = r.donemOrt(urun, 2025), b = r.donemOrt(urun, 2026);
+    // Yalnızca çalışma yılı (2025 maliyet kıyası gösterilmez; 07.12.2026 kararı).
+    final b = r.donemOrt(urun, 2026);
     return VeriTablosu(
       ilkSutunGenislik: 140,
-      basliklar: ['Kalem ($birim)', a.donem, b.donem, 'Değişim'],
+      basliklar: ['Kalem ($birim)', b.donem],
       satirlar: [
-        for (final k in maliyetBilesenleri) [k, tl2(a.bilesen(k)), tl2(b.bilesen(k)), tl2f(b.bilesen(k) - a.bilesen(k))],
-        ['Birim maliyet', tl2(a.birimMaliyet), tl2(b.birimMaliyet), tl2f(b.birimMaliyet - a.birimMaliyet)],
-        ['Satış fiyatı', tl2(a.fiyat), tl2(b.fiyat), tl2f(a.fiyat == null || b.fiyat == null ? null : b.fiyat! - a.fiyat!)],
-        ['Birim kâr / zarar', tl2f(a.birimKar), tl2f(b.birimKar), tl2f(a.birimKar == null || b.birimKar == null ? null : b.birimKar! - a.birimKar!)],
+        for (final k in maliyetBilesenleri) [k, tl2(b.bilesen(k))],
+        ['Birim maliyet', tl2(b.birimMaliyet)],
+        ['Satış fiyatı', tl2(b.fiyat)],
+        ['Birim kâr / zarar', tl2f(b.birimKar)],
       ],
       vurguluSonSatir: true,
     );
@@ -542,7 +539,6 @@ class _Sut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = r.donemOrt(kSekersut, 2026), p = r.donemOrt(kPangev, 2026);
-    final s25 = r.donemOrt(kSekersut, 2025), p25 = r.donemOrt(kPangev, 2025);
     String sb(String k) => tl2(s.bilesen(k));
     String pb(String k) => tl2(p.bilesen(k));
     return ListView(
@@ -550,9 +546,9 @@ class _Sut extends StatelessWidget {
       children: [
         _Ust(r),
         GostergeIzgarasi(kartlar: [
-          _DegerKarti(baslik: 'Şekersüt litre maliyeti · ${s.donem}', deger: tl2(s.birimMaliyet), alt: '2025 (${s25.donem}): ${tl2(s25.birimMaliyet)}'),
+          _DegerKarti(baslik: 'Şekersüt litre maliyeti · ${s.donem}', deger: tl2(s.birimMaliyet)),
           _DegerKarti(baslik: 'Şekersüt litre başı sonuç', deger: tl2f(s.birimKar), renk: _isaretRengi(s.birimKar ?? 0), alt: 'Satış fiyatı ${tl2(s.fiyat)}'),
-          _DegerKarti(baslik: 'Pan-Gev litre maliyeti · ${p.donem}', deger: tl2(p.birimMaliyet), alt: '2025 (${p25.donem}): ${tl2(p25.birimMaliyet)}'),
+          _DegerKarti(baslik: 'Pan-Gev litre maliyeti · ${p.donem}', deger: tl2(p.birimMaliyet)),
           _DegerKarti(baslik: 'Pan-Gev litre başı sonuç', deger: tl2f(p.birimKar), renk: _isaretRengi(p.birimKar ?? 0), alt: 'Satış fiyatı ${tl2(p.fiyat)}'),
         ]),
         const SizedBox(height: 12),
@@ -583,7 +579,7 @@ class _Et extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = r.donemOrt(kEskHizmet, 2026), e25 = r.donemOrt(kEskHizmet, 2025);
+    final e = r.donemOrt(kEskHizmet, 2026);
     final tutarsiz = [for (final a in r.birimAylar(kEskHizmet)) if (a.tutarsiz) a.donem];
     final aylar = [for (final a in r.birimAylar(kEskHizmet)) if (!a.tutarsiz && a.yil == 2026) a];
     final enAz = aylar.isEmpty ? null : aylar.reduce((a, b) => a.birimMaliyet < b.birimMaliyet ? a : b);
@@ -597,13 +593,12 @@ class _Et extends StatelessWidget {
                 'Taşağıl’da verilen bakım hizmetinden oluşur ve “Çiftliklerimiz” toplamından ayrı gösterilir. Hizmet birimi '
                 'dosyada ADT olarak kayıtlıdır (hayvan başı günlük bakım).'),
         GostergeIzgarasi(kartlar: [
-          _DegerKarti(baslik: 'ESK hizmeti birim maliyet · ${e.donem}', deger: tl2(e.birimMaliyet), alt: '2025 (${e25.donem}): ${tl2(e25.birimMaliyet)}'),
+          _DegerKarti(baslik: 'ESK hizmeti birim maliyet · ${e.donem}', deger: tl2(e.birimMaliyet)),
           _DegerKarti(baslik: 'Birim başı sonuç', deger: tl2f(e.birimKar), renk: _isaretRengi(e.birimKar ?? 0), alt: 'Hizmet bedeli ${tl2(e.fiyat)}'),
           _DegerKarti(
               baslik: 'ESK-Taşağıl dönem net sonucu',
               deger: kz(r.d26(kEsk, 'Dönem net kârı/zararı')),
-              renk: _isaretRengi(r.d26(kEsk, 'Dönem net kârı/zararı')),
-              alt: '2025 aynı dönem: ${kz(r.d25(kEsk, 'Dönem net kârı/zararı'))}'),
+              renk: _isaretRengi(r.d26(kEsk, 'Dönem net kârı/zararı'))),
           _DegerKarti(
               baslik: 'Aslım dönem net sonucu',
               deger: kz(r.d26('Aslım', 'Dönem net kârı/zararı')),
@@ -653,37 +648,24 @@ class _Tarim extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final b26 = r.tarimUrun('Tarımsal Alan', 'Buğday', 2026), b25 = r.tarimUrun('Tarımsal Alan', 'Buğday', 2025);
-    final urunler = [...r.tarim]..sort((a, b) => a.yil != b.yil ? b.yil.compareTo(a.yil) : b.satisTl.compareTo(a.satisTl));
+    final b26 = r.tarimUrun('Tarımsal Alan', 'Buğday', 2026);
+    // Yalnızca çalışma yılı (geçmiş yıl maliyet kıyası gösterilmez).
+    final urunler = [for (final t in r.tarim) if (t.yil == 2026) t]..sort((a, b) => b.satisTl.compareTo(a.satisTl));
     final nedenler = <(String, String)>[];
-    // 2025 ve 2026'da birlikte bulunan ürünlerin değişimi
-    for (final t in urunler.where((t) => t.yil == 2026 && t.birimMaliyet != null)) {
-      final o = r.tarimUrun(t.ciftlik, t.urun, 2025);
-      if (o?.birimMaliyet == null || o?.fiyat == null || t.fiyat == null) {
-        nedenler.add((t.urun, 'kg maliyeti ${tl2(t.birimMaliyet)}, satış fiyatı ${tl2(t.fiyat)}; kg başı ${tl2f(t.birimKar)} (${sayi(t.satisKg)} kg satış).'));
-        continue;
-      }
-      final mf = (t.birimMaliyet! / o!.birimMaliyet! - 1) * 100, ff = (t.fiyat! / o.fiyat! - 1) * 100;
+    for (final t in urunler.where((t) => t.birimMaliyet != null)) {
       nedenler.add((
         t.urun,
-        'kg maliyeti ${tl2(o.birimMaliyet)}’den ${tl2(t.birimMaliyet)}’ye (${yuzde(mf)}), satış fiyatı ${tl2(o.fiyat)}’den ${tl2(t.fiyat)}’ye (${yuzde(ff)}). '
-            'Kg başı sonuç ${tl2f(o.birimKar)} → ${tl2f(t.birimKar)}. '
-            '${t.birimKar! < 0 ? 'Satış fiyatının maliyete göre yeniden belirlenmesi önerilir.' : ''}'
+        'kg maliyeti ${tl2(t.birimMaliyet)}, satış fiyatı ${tl2(t.fiyat)}; kg başı ${tl2f(t.birimKar)} (${sayi(t.satisKg)} kg satış).'
+            '${(t.birimKar ?? 0) < 0 ? ' Satış fiyatının maliyete göre yeniden belirlenmesi önerilir.' : ''}'
       ));
     }
     final pancar26 = r.tarimUrun('Tarımsal Alan', 'Şeker pancarı', 2026);
     if (pancar26 != null && pancar26.satisKg == 0) {
-      final p25 = r.tarimUrun('Tarımsal Alan', 'Şeker pancarı', 2025);
       nedenler.add((
         'Şeker pancarı',
         '2026 hasadı (Ekim–Kasım) dosyada henüz yer almıyor. 2026’da kayıtlı ${mn(pancar26.satisTl)} pancar geliri miktarsızdır; '
             'önceki sezona ait fiyat farkı/prim olduğu değerlendirilmektedir.'
-            '${p25 == null ? '' : ' 2025’te kg maliyeti ${tl2(p25.birimMaliyet)}, satış fiyatı ${tl2(p25.fiyat)} idi.'}'
       ));
-    }
-    final zararli = [for (final t in urunler) if (t.yil < 2026 && (t.birimKar ?? 0) < 0) '${t.yil} ${t.urun.toLowerCase()} (${tl2f(t.birimKar)}/kg)'];
-    if (zararli.isNotEmpty) {
-      nedenler.add(('Geçmiş yıllarda zararlı ürünler', '${zararli.join(', ')} maliyetin altında satılmıştır; ekim planında dikkate alınması önerilir.'));
     }
     nedenler.add((
       'Not',
@@ -698,15 +680,13 @@ class _Tarim extends StatelessWidget {
           _DegerKarti(
               baslik: 'Tarımsal Alan brüt kâr · ${r.donem}',
               deger: mn(r.d26('Tarımsal Alan', 'Brüt satış kârı/zararı')),
-              renk: _isaretRengi(r.d26('Tarımsal Alan', 'Brüt satış kârı/zararı')),
-              alt: '2025 aynı dönem: ${mn(r.d25('Tarımsal Alan', 'Brüt satış kârı/zararı'))}'),
+              renk: _isaretRengi(r.d26('Tarımsal Alan', 'Brüt satış kârı/zararı'))),
           _DegerKarti(
               baslik: 'Tarımsal Alan dönem net sonucu',
               deger: kz(r.d26('Tarımsal Alan', 'Dönem net kârı/zararı')),
-              renk: _isaretRengi(r.d26('Tarımsal Alan', 'Dönem net kârı/zararı')),
-              alt: '2025 yıl: ${kz(r.kalem('Tarımsal Alan', 'Dönem net kârı/zararı')?.y2025Yil ?? 0)}'),
+              renk: _isaretRengi(r.d26('Tarımsal Alan', 'Dönem net kârı/zararı'))),
           if (b26 != null)
-            _DegerKarti(baslik: 'Buğday kg maliyeti · 2026', deger: tl2(b26.birimMaliyet), alt: '2025: ${tl2(b25?.birimMaliyet)}'),
+            _DegerKarti(baslik: 'Buğday kg maliyeti · 2026', deger: tl2(b26.birimMaliyet)),
           if (b26 != null)
             _DegerKarti(baslik: 'Buğday kg başı sonuç', deger: tl2f(b26.birimKar), renk: _isaretRengi(b26.birimKar ?? 0), alt: 'Satış fiyatı ${tl2(b26.fiyat)}'),
         ]),
@@ -755,8 +735,7 @@ class _Kapsam extends StatelessWidget {
                   'baştan sona okunur (daha önce dosyanın metin dökümünün ilk ~1 MB\'ı kullanılıyordu). Özet sayfalar detay sayfalarından '
                   'hesaplandığı için ayrıca kullanılmaz.'
             ),
-            ('Dönem', '2026 verileri muhasebenin kapattığı son aya kadar olan dönemi kapsar (dönem başlıkta yazar); karşılaştırmalar 2025’in aynı aylarıyla yapılır.'),
-            ('Süt', 'Şekersüt ve Pan-Gev gelir tablosu dosyasında Ağustos 2025’ten itibaren yer aldığından süt birim maliyeti 2025 Ağustos–Aralık ortalamasıyla karşılaştırılmıştır. Daha eski aylar için Maliyet Takip sekmesine bakılabilir.'),
+            ('Dönem', '2026 verileri muhasebenin kapattığı son aya kadar olan dönemi kapsar (dönem başlıkta yazar). Geçmiş yıllarla maliyet karşılaştırması yapılmaz; 2025 verisi eksik ve parçalı olduğundan çalışma yılı değildir.'),
             ('Maliyet Takip', '“ÇİFTLİKLER : MALİYET TAKİP 2026” dosyası sunucuda otomatik okunur (dosya değiştiğinde yeniden): özet, süt, karkas, canlı maliyet, tarım ve yem sayfaları (yem sayfasında bütün malzemeler ve 12 ay); İLAÇ AŞI ve DİĞER MALZEMELER sayfaları malzeme bazında, tamamı okunur (İlaç ve Malzeme sekmesi). Sayfalardaki açıklama notları da gösterilir. Formül hatalı hücreler hesaba katılmaz ve Veri Kalitesi\'nde listelenir.'),
             ('İki senaryo', 'Çiftlik sayfaları (ör. “1605 - Aslım”) grup içi ürünlerin maliyet bedeliyle aktarıldığı fiili durumu; “2” uzantılı sayfalar (ör. “1605 - Aslım 2”) aynı ürünler dışarı satılsaydı piyasa satış fiyatıyla, dışarıdan alınsaydı piyasa alış fiyatıyla hesaplanan durumu gösterir. Kâr / Zarar, Süt, Et ve Tarım sekmeleri birinci senaryoya; Piyasa Senaryosu sekmesi ikisinin karşılaştırmasına dayanır. “Çiftlikler Konsolide (2)” sayfası Taşağıl’ı (ESK) içermez.'),
             ('Çiftliklerimiz (ESK hariç)', 'Konsolide toplamdan 1604 Taşağıl (ESK besi hizmeti) çıkarılarak hesaplanmıştır.'),
@@ -773,7 +752,7 @@ const _ornekSorular = [
   'Şekersüt süt maliyeti neden arttı?',
   'Mayıs ayında Pan-Gev yem maliyeti ne kadar?',
   'En çok zarar eden çiftlik hangisi?',
-  'Buğday fiyatı 2025’e göre ne kadar değişti?',
+  'Buğday kg maliyeti ne kadar?',
   'ESK besi hizmeti neden zarar ediyor?',
   'Konsolide net kâr neden arttı?',
   'Teşvikler ne kadar?',
@@ -945,7 +924,7 @@ class _BulguListesi extends StatelessWidget {
 
 /// "ÇİFTLİKLER : MALİYET TAKİP 2026" dosyasının analizi.
 class _MaliyetTakip extends StatelessWidget {
-  const _MaliyetTakip({required this.r, this.yil = 2026});
+  const _MaliyetTakip({required this.r}) : yil = 2026;
   final CiftlikRaporu r;
   final int yil;
 
@@ -1015,7 +994,8 @@ class _MaliyetTakip extends StatelessWidget {
         Panel(
           baslik: '1 litre süt maliyeti (₺)',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (final yil in this.yil == 2026 ? const [2026, 2025, 2024] : const [2025, 2024])
+            // Yalnızca çalışma yılı (2025 ve 2024 maliyetleri gösterilmez; 07.12.2026 kararı).
+            for (final yil in [this.yil])
               if (m.sut.any((x) => x.yil == yil)) ...[
                 _YilBasligi(yil),
                 VeriTablosu(

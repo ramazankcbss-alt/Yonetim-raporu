@@ -347,15 +347,10 @@ String yuzde(double v) => '${v >= 0 ? '+' : '−'}%${sayi(v.abs())}';
 List<(String, String)> karZararNedenleri(CiftlikRaporu r) {
   const k = kKonsolide;
   final l = <(String, String)>[];
-  final fin25 = r.d25(k, 'Finansman giderleri'), fin26 = r.d26(k, 'Finansman giderleri');
-  if (fin25 - fin26 > 500000) {
-    l.add(('Finansman yükü azaldı', 'Kısa vadeli borçlanma gideri 2025 aynı dönemde ${mn(fin25)} iken 2026’da ${mn(fin26)}.'));
-  }
-  final od25 = r.d25(k, 'Olağandışı giderler'), od26 = r.d26(k, 'Olağandışı giderler');
-  if (od25 - od26 > 500000) {
-    l.add(('Olağandışı giderler düştü',
-        '2025 aynı dönemde ${mn(od25)} (ağırlıklı olarak Taşağıl’ın çalışmayan kısım amortismanı) iken 2026’da ${mn(od26)}.'));
-  }
+  // 2025 ile maliyet kıyası yapılmaz (07.12.2026 kararı); yalnızca çalışma yılının kaynakları.
+  final fin26 = r.d26(k, 'Finansman giderleri'), od26 = r.d26(k, 'Olağandışı giderler');
+  if (fin26 > 0) l.add(('Finansman gideri', '2026 dönemi finansman gideri ${mn(fin26)}.'));
+  if (od26 > 0) l.add(('Olağandışı giderler', '2026 dönemi olağandışı giderler ${mn(od26)}.'));
   // faaliyet dışı gelirin en çok olduğu çiftlik
   final cs = [for (final c in r.ciftlikler) if (c != kKonsolide && c != kCiftliklerimiz) c]
     ..sort((a, b) => r.faaliyetDisi(b).compareTo(r.faaliyetDisi(a)));
@@ -367,8 +362,8 @@ List<(String, String)> karZararNedenleri(CiftlikRaporu r) {
         '${b < 0 ? '; bu nedenle brüt zarara (${mn(b)}) rağmen net sonuç ${kz(r.d26(c, 'Dönem net kârı/zararı'))}' : ''}. '
         'Bu gelirlerin içeriği dosyada ayrıştırılmamıştır; muhasebeden teyit edilmesi önerilir.'));
   }
-  final tb26 = r.d26('Tarımsal Alan', 'Brüt satış kârı/zararı'), tb25 = r.d25('Tarımsal Alan', 'Brüt satış kârı/zararı');
-  l.add(('Tarım', 'Tarımsal Alan brüt kârı ${mn(tb26)} (2025 aynı dönem ${mn(tb25)}); ayrıntı Tarım sekmesinde.'));
+  final tb26 = r.d26('Tarımsal Alan', 'Brüt satış kârı/zararı');
+  l.add(('Tarım', 'Tarımsal Alan brüt kârı ${mn(tb26)}; ayrıntı Tarım sekmesinde.'));
   final t = [
     for (final x in ['Tarımsal teşvik', 'Buzağı teşviki', 'Süt teşviki'])
       if (r.tesvikTutar(2026, x) > 0) '${x.toLowerCase()} ${mn(r.tesvikTutar(2026, x))}',
@@ -385,26 +380,16 @@ List<(String, String)> karZararNedenleri(CiftlikRaporu r) {
 
 /// Bir ürünün maliyet değişim nedenleri (artan ilk 3 kalem, fiyat etkisi, zirve ay).
 List<(String, String)> birimNedenleri(CiftlikRaporu r, String urun, String ad, String birim) {
-  final a = r.donemOrt(urun, 2025), b = r.donemOrt(urun, 2026);
-  if (a.bos || b.bos) return const [];
-  final fark = b.birimMaliyet - a.birimMaliyet;
-  final kalemler = r.kalemFarklari(urun);
-  final artan = [for (final k in kalemler) if (k.fark > 0.05) k].take(3).toList();
-  final azalan = [for (final k in kalemler.reversed) if (k.fark < -0.05) k].take(2).toList();
+  // Yalnızca çalışma yılı (2025 maliyet kıyası yapılmaz; 07.12.2026 kararı).
+  final b = r.donemOrt(urun, 2026);
+  if (b.bos) return const [];
   final l = <(String, String)>[];
-  l.add((
-    '$ad – birim maliyet ${fark >= 0 ? 'yükseldi' : 'düştü'}',
-    '${a.donem} ortalaması ${tl2(a.birimMaliyet)}/$birim iken ${b.donem} ortalaması ${tl2(b.birimMaliyet)}/$birim (${tl2f(fark)}). '
-        '${artan.isEmpty ? '' : 'Artışa en çok katkı veren kalemler: ${artan.map((k) => '${k.kalem.toLowerCase()} ${tl2f(k.fark)}').join(', ')}. '}'
-        '${azalan.isEmpty ? '' : 'Azalan kalemler: ${azalan.map((k) => '${k.kalem.toLowerCase()} ${tl2f(k.fark)}').join(', ')}.'}'
-  ));
-  if (a.fiyat != null && b.fiyat != null) {
+  if (b.fiyat != null) {
     final bk = b.birimKar!;
     l.add((
       '$ad – fiyat ve kârlılık',
-      'Satış fiyatı ${tl2(a.fiyat)}’den ${tl2(b.fiyat)}’ye (${tl2f(b.fiyat! - a.fiyat!)}) çıktı. '
-          '${bk >= 0 ? '$birim başına ${tl2(bk)} kâr elde ediliyor' : 'Fiyat maliyetin altında kaldığı için $birim başına ${tl2(-bk)} zarar ediliyor'} '
-          '(2025: ${tl2f(a.birimKar)}).'
+      '${b.donem} ortalama birim maliyet ${tl2(b.birimMaliyet)}/$birim, satış fiyatı ${tl2(b.fiyat)}/$birim. '
+          '${bk >= 0 ? '$birim başına ${tl2(bk)} kâr elde ediliyor.' : 'Fiyat maliyetin altında kaldığı için $birim başına ${tl2(-bk)} zarar ediliyor.'}'
     ));
   }
   final z = r.zirveAy(urun, 2026);
