@@ -300,7 +300,7 @@ class _AcilisState extends State<_Acilis> {
             (
               'Açık bakiyeler',
               'Muhasebe açık fatura listesi ($t itibarıyla). Karşılaştırılacak ikinci kaynak henüz bağlı değil.',
-              acik.isEmpty ? 'Açık bakiye listesi bekleniyor.' : 'Güncel liste: ${acik.length} kalem, ${tl(acik.fold(0.0, (a, x) => a + x.tutar))} ($t itibarıyla yeniden alınacak).',
+              acik.isEmpty ? 'Açık bakiye listesi bekleniyor.' : 'Güncel liste: ${acik.length} kalem, ${tl(acik.fold<double>(0, (a, x) => a + x.tutar))} ($t itibarıyla yeniden alınacak).',
               MDurum.bekleniyor,
             ),
             (
