@@ -422,17 +422,18 @@ class VeriDeposu extends ChangeNotifier {
 
   /// Rasyon ve Yem Tüketimi: aylık rasyon dosyalarının grup bazında özeti.
   /// [mod]: hizli (her sabah hazırlanan sonuç), tara (yeni / değişen dosyalar), yeniden (bütün dosyalar baştan).
-  Future<Map<String, dynamic>> rasyon({String mod = 'hizli'}) => _islem('rasyon', {'mod': mod});
+  /// [tum]: yıl ayıklaması uygulanmaz (yalnızca açılış devri ve mutabakat için).
+  Future<Map<String, dynamic>> rasyon({String mod = 'hizli', bool tum = false}) => _islem('rasyon', {'mod': mod}, tum: tum);
 
   /// Seçilen çiftlik ve ayın grup / hammadde ayrıntısı.
   Future<Map<String, dynamic>> rasyonAy(String ciftlik, int yil, int ay, {String tur = 'rasyon'}) =>
       _islem('rasyonAy', {'ciftlik': ciftlik, 'yil': '$yil', 'ay': '$ay', 'dosyaTuru': tur});
 
   /// Sürü Envanteri: SAP hayvan envanteri dökümlerinin toplu özeti (küpe ve kişi bilgisi gelmez).
-  Future<Map<String, dynamic>> suruEnvanteri({String mod = 'hizli'}) => _islem('suruEnvanteri', {'mod': mod});
+  Future<Map<String, dynamic>> suruEnvanteri({String mod = 'hizli', bool tum = false}) => _islem('suruEnvanteri', {'mod': mod}, tum: tum);
 
   /// Mali Raporlar › SAP maliyet: SAP Çiftlik Maliyet Raporu toplamları ('tara': yeniden okumayı başlatır).
-  Future<Map<String, dynamic>> sapMaliyet({String mod = 'hizli'}) => _islem('sapMaliyet', {'mod': mod});
+  Future<Map<String, dynamic>> sapMaliyet({String mod = 'hizli', bool tum = false}) => _islem('sapMaliyet', {'mod': mod}, tum: tum);
 
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
@@ -448,7 +449,7 @@ class VeriDeposu extends ChangeNotifier {
 
   /// Apps Script'e bir işlem gönderir; cevabı (ok: true) döndürür.
   Future<Map<String, dynamic>> _islem(
-      String tur, Map<String, String> alan) async {
+      String tur, Map<String, String> alan, {bool tum = false}) async {
     final l = link;
     if (l == null) throw VeriHatasi('Bağlantı linki yok.');
     final govde = jsonEncode({'tur': tur, ...alan});
@@ -475,7 +476,7 @@ class VeriDeposu extends ChangeNotifier {
       throw VeriHatasi((h ?? 'İşlem yapılamadı.').toString());
     }
     // Yıla bağlı bölüm verileri seçili çalışma yılına göre ayıklanır (yıllar birbirine karışmaz).
-    return _yillik.contains(tur) ? yilAyikla(j, Donem.secili.value) : j;
+    return _yillik.contains(tur) && !tum ? yilAyikla(j, Donem.secili.value) : j;
   }
 
   static const _yillik = {'rasyon', 'rasyonAy', 'suruEnvanteri', 'sapMaliyet'};

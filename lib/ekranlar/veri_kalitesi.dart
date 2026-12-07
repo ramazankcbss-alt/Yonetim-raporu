@@ -5,6 +5,7 @@ import 'kaynak_kapsami.dart';
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
@@ -205,7 +206,7 @@ class VeriKalitesi {
     // Kaynak tablolarından bağlanan kontroller
     for (final f in [
       ...suruOzetMutabakat(v.kaynakTablolari, v.suruHareketleri),
-      ...patatesFaturaMutabakat(v.kaynakTablolari, v.mali.gelirGider, DateTime.now().year),
+      ...patatesFaturaMutabakat(v.kaynakTablolari, v.mali.gelirGider, Donem.yil),
       ...ekimPlaniDegisimleri(v.kaynakTablolari),
     ]) {
       konular.add(AcikKonu(f.baslik, f.aciklama, f.sorumlu));

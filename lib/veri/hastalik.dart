@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dosyalar.dart';
 
 import 'model.dart';
+import '../servis/donem.dart';
 
 /// Hastalık dağılımı: ay × çiftlik × cins × hastalık × sonuç (adet).
 /// [gun]: vakanın kaynakta ilk görüldüğü gün; 0 = kaynakta tarih yok (tarihi belirsiz),
@@ -56,7 +57,10 @@ Future<List<HastalikKaydi>> hastalikYukle(List<GecmisVeri> gecmis) async {
     final m = UygulamaDosyalari.metin('hastalik');
     if (m != null) arsiv = hastalikJsonCoz(m);
   } catch (_) {}
-  return hastalikBirlestir(arsiv, gecmis);
+  final l = hastalikBirlestir(arsiv, gecmis);
+  // Seçili çalışma yılı: yalnızca o yılın kayıtları (yıllar karışmaz).
+  final y = Donem.secili.value;
+  return y == null ? l : [for (final k in l) if (k.yil == y) k];
 }
 
 /// Bilgi Bankası'ndaki "Hastalık kaydı" satırları bir (yıl, ay, çiftlik)

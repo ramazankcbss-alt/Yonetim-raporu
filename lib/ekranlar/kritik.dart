@@ -3,11 +3,8 @@ import 'package:flutter/material.dart';
 import '../servis/kritik_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
-import '../veri/ciftlik_rapor.dart';
-import '../veri/hastalik.dart';
 import '../veri/kritik.dart';
 import '../veri/model.dart';
-import '../veri/sureme.dart';
 
 /// Kritik Göstergeler: teknik göstergelerin ayrı ayrı takibi, kayıtların çapraz kontrolü ve
 /// süreç düzeltmeleri. Yalnızca uygulama sahibine özeldir; paylaşılmaz ve gönderilmez.

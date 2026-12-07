@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../servis/donem.dart';
 import '../bicim.dart';
 import '../tema.dart';
 import '../veri/model.dart';
@@ -445,6 +446,8 @@ class _KarsilastirmaState extends State<_Karsilastirma> {
               deger: _degisim(tutar(_ay(son)), tutar(_ay(onceki))),
               ikon: Icons.compare_arrows,
               alt: '${_ayAdi[onceki.$2 - 1]}: ${tl(tutar(_ay(onceki)))}'),
+          // Yıl seçiliyken başka yıl gösterilmez; yıllar arası karşılaştırma Yıllar ekranındadır.
+          if (Donem.secili.value == null)
           GostergeKarti(
               baslik: 'Geçen yıl aynı ay',
               deger: gecenYilVar ? _degisim(tutar(_ay(son)), tutar(_ay(gecenYil))) : 'Veri yok',

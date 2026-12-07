@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../bicim.dart';
 import '../servis/donem.dart';
+import '../servis/koordinasyon_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/koordinasyon.dart';
@@ -199,17 +200,20 @@ class _Acilis extends StatefulWidget {
 }
 
 class _AcilisState extends State<_Acilis> {
+  // Açılış devri önceki yılın kapanışıdır: yıl ayıklaması uygulanmamış veri kullanılır.
   late final Future<SapMaliyet?> _sap =
-      VeriDeposu.ben.sapMaliyet().then<SapMaliyet?>(SapMaliyet.json).catchError((Object _) => null);
+      VeriDeposu.ben.sapMaliyet(tum: true).then<SapMaliyet?>(SapMaliyet.json).catchError((Object _) => null);
+  late final Future<OrtakVeriMerkezi> _mTum = KoordinasyonServisi.hazirlaTum();
 
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<SapMaliyet?>(
-        future: _sap,
-        builder: (context, snap) {
-          final v = VeriDeposu.ben.veri;
+  Widget build(BuildContext context) => FutureBuilder<(SapMaliyet?, OrtakVeriMerkezi)>(
+        future: Future.wait([_sap, _mTum]).then((l) => (l[0] as SapMaliyet?, l[1] as OrtakVeriMerkezi)),
+        builder: (context, s2) {
+          final snap = AsyncSnapshot<SapMaliyet?>.withData(ConnectionState.done, s2.data?.$1);
+          final v = VeriDeposu.ben.tumVeri ?? VeriDeposu.ben.veri;
           final o = widget.yil - 1, t = '31.12.$o';
-          final hayvan = mutabakatHesapla(widget.m, (yil: o, ay: 12), gostergeler: const [G.hayvan]);
+          final hayvan = mutabakatHesapla(s2.data?.$2 ?? widget.m, (yil: o, ay: 12), gostergeler: const [G.hayvan]);
           final sap = snap.data?.aylar.where((a) => a.yil == o && a.ay == 12 && a.hata == null).firstOrNull;
           final stok = v?.stokSayimlari.where((s) => s.donemNo == o * 100 + 12).firstOrNull;
           final acik = v?.mali.acik ?? const [];

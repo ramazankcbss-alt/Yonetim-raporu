@@ -4,13 +4,10 @@ import 'package:flutter/services.dart';
 import '../servis/kritik_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
-import '../veri/ciftlik_rapor.dart';
 import '../veri/gelisim.dart';
-import '../veri/hastalik.dart';
 import '../veri/kritik.dart';
 import '../veri/model.dart';
 import '../veri/ozel.dart';
-import '../veri/sureme.dart';
 import '../veri/tarla.dart';
 import 'bilesenler.dart';
 

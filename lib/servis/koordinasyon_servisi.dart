@@ -8,13 +8,28 @@ import '../veri/maliyet_takip.dart';
 import '../veri/model.dart';
 import '../veri/rasyon.dart';
 import '../veri/suru_envanteri.dart';
+import 'donem.dart';
 import 'veri_servisi.dart';
 
 class KoordinasyonServisi {
   KoordinasyonServisi._();
 
-  static Future<OrtakVeriMerkezi>? _f;
-  static RaporVerisi? _v;
+  static Future<OrtakVeriMerkezi>? _f, _fTum;
+  static RaporVerisi? _v, _vTum;
+
+  /// Açılış devri (önceki yılın 31 Aralık'ı) için yıl ayıklaması uygulanmamış merkez.
+  static Future<OrtakVeriMerkezi> hazirlaTum() {
+    final v = VeriDeposu.ben.tumVeri ?? VeriDeposu.ben.veri;
+    if (_fTum != null && identical(v, _vTum)) return _fTum!;
+    _vTum = v;
+    final f = _kur(v, tum: true);
+    _fTum = f;
+    f.catchError((Object _) {
+      if (identical(_fTum, f)) _fTum = null;
+      return OrtakVeriMerkezi(const []);
+    });
+    return f;
+  }
 
   /// Merkez (aynı rapor verisi için önbellekten). [yenile] ile bölümler yeniden okunur.
   static Future<OrtakVeriMerkezi> hazirla({bool yenile = false}) {
@@ -31,7 +46,7 @@ class KoordinasyonServisi {
     return f;
   }
 
-  static Future<OrtakVeriMerkezi> _kur(RaporVerisi? v) async {
+  static Future<OrtakVeriMerkezi> _kur(RaporVerisi? v, {bool tum = false}) async {
     final hatalar = <Bolum, String>{};
     Future<T?> dene<T>(List<Bolum> b, Future<T> Function() f) async {
       try {
@@ -44,15 +59,15 @@ class KoordinasyonServisi {
       }
     }
 
-    final suruF = dene([Bolum.suruEnvanteri], () async => SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri()));
-    final rasyonF = dene([Bolum.rasyonYem], () async => Rasyonlar.json(await VeriDeposu.ben.rasyon()));
-    final raporF = dene([Bolum.ciftlikSonuclari], CiftlikRaporu.yukle);
+    final suruF = dene([Bolum.suruEnvanteri], () async => SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri(tum: tum)));
+    final rasyonF = dene([Bolum.rasyonYem], () async => Rasyonlar.json(await VeriDeposu.ben.rasyon(tum: tum)));
+    final raporF = dene([Bolum.ciftlikSonuclari], () => CiftlikRaporu.yukle(tum: tum));
     final hastalikF = dene([Bolum.saglikVeteriner], () => hastalikYukle(v?.gecmis ?? const []));
     final suru = await suruF, rasyon = await rasyonF, rapor = await raporF, hastalik = await hastalikF;
 
     MaliyetTakip? mt = rapor?.mt;
     if (mt == null) {
-      final m = UygulamaDosyalari.metin('maliyet_takip_2026');
+      final m = UygulamaDosyalari.metin('maliyet_takip_${tum ? 2026 : Donem.yil}');
       try {
         if (m != null) mt = MaliyetTakip.coz(m);
       } catch (e) {

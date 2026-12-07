@@ -6,6 +6,8 @@
 // alıcı, kişi adı ve küpe numarası yoktur.
 import 'dart:convert';
 
+import '../servis/donem.dart';
+
 import 'dosyalar.dart';
 
 import '../bicim.dart';
@@ -214,13 +216,42 @@ class CiftlikRaporu {
   static Future<CiftlikRaporu>? _son;
 
   /// Sunucudan gelen dosyadan okunur (aynı dosya için bir kez çözülür).
-  static Future<CiftlikRaporu> yukle() {
+  static Future<CiftlikRaporu> _tamYukle() {
     final m = UygulamaDosyalari.metin('ciftlik_rapor_2026');
     if (m == null) return Future.error(StateError('Çiftlik Sonuçları verisi henüz alınmadı.'));
     if (m == _sonMetin && _son != null) return _son!;
     _sonMetin = m;
     return _son = Future(() => coz(m, maliyetTakip: UygulamaDosyalari.metin('maliyet_takip_2026')));
   }
+
+  /// Seçili çalışma yılına göre (yıllar karışmaz; dosyada 2025 ve 2026 aylık kayıtları birlikte bulunur).
+  /// [tum]: ayıklamasız (yalnızca açılış devri ve mutabakat için).
+  static Future<CiftlikRaporu> yukle({bool tum = false}) {
+    final y = Donem.secili.value;
+    if (tum || y == null) return _tamYukle();
+    // Maliyet Takip dosyası da seçili yılınki (maliyet_takip_YYYY); yoksa boş.
+    final m = UygulamaDosyalari.metin('maliyet_takip_$y');
+    MaliyetTakip? mt;
+    try {
+      if (m != null) mt = MaliyetTakip.coz(m);
+    } catch (_) {}
+    return _tamYukle().then((r) => r.yilinda(y, mt: mt));
+  }
+
+  /// Yalnızca [yil] yılının aylık sonuçları, birim maliyetleri, tarım satışları ve teşvikleri.
+  /// Gelir kalemleri (dosyanın sütunları: 2026 dönem, 2025 dönem/yıl, 2024 yıl) ekranda yıla göre seçilir.
+  CiftlikRaporu yilinda(int yil, {MaliyetTakip? mt}) => CiftlikRaporu(
+        baslik: baslik,
+        kaynak: kaynak,
+        donem: donem,
+        gelir: gelir,
+        aylik: [for (final a in aylik) if (a.yil == yil) a],
+        birim: [for (final b in birim) if (b.yil == yil) b],
+        tarim: [for (final t in tarim) if (t.yil == yil) t],
+        tesvik: {for (final e in tesvik.entries) if (e.key.$1 == yil) e.key: e.value},
+        mt: mt,
+        senaryo: senaryo,
+      );
 
   /// Seçicide gösterilen çiftlikler (dosyadaki sırayla, toplamlar başta).
   List<String> get ciftlikler {
