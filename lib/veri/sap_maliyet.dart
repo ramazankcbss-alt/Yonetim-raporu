@@ -29,7 +29,10 @@ class SmAy {
         kaynak = '${j['kaynak'] ?? ''}',
         satir = _n(j['satir']).toInt(),
         hata = j['hata'] == null ? null : '${j['hata']}',
-        gruplar = [for (final g in (j['gruplar'] as List? ?? const [])) if (g is Map<String, dynamic>) SmGrup.json(g)];
+        gruplar = [
+          for (final g in (j['gruplar'] as List? ?? const []))
+            if (g is Map<String, dynamic> && smUretimYerleri.contains('${g['yer']}')) SmGrup.json(g)
+        ];
   final int yil, ay, satir;
   final String tarih, kaynak;
   final String? hata;
@@ -110,6 +113,9 @@ const smKalemler = <(String, String, bool)>[
   ('rasyonMik', 'Rasyon miktarı', false),
   ('sutMik', 'Süt miktarı', false),
 ];
+
+/// Kapsamdaki üretim yerleri (kullanıcı kararı, 07.12.2026): Taşağıl, Aslım, Tarım, Şekersüt, Pan-Gev. Diğer kodlar gösterilmez.
+const smUretimYerleri = {'1604', '1605', '1611', '1613', '1614'};
 
 /// SAP maliyet tipi kodları.
 const smMaliyetTipi = {'A': 'Duran varlık', 'B': 'Besi', 'D': 'Damızlık', 'Y': 'Yavru', 'X': 'Besi – YOY'};

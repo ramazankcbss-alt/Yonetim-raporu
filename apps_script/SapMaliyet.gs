@@ -119,7 +119,7 @@ function smOnb_() {
   var o = kmJsonOku_(SM_DOSYA_, null);
   if (!o) return { ok: true, aylar: [], bos: true };
   return { ok: true, zaman: o.zaman, kalan: o.kalan || 0, hatalar: o.hatalar || [], uretimYeri: MALI_URETIM_YERI_,
-    aylar: Object.keys(o.aylar || {}).sort().map(function (k) { var x = JSON.parse(JSON.stringify(o.aylar[k])); delete x.imza; return x; }) };
+    aylar: Object.keys(o.aylar || {}).sort().map(function (k) { var x = smSuz_(JSON.parse(JSON.stringify(o.aylar[k]))); delete x.imza; return x; }) };
 }
 
 function smBaslat_(dk) {
