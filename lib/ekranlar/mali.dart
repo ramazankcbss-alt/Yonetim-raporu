@@ -10,6 +10,7 @@ import 'gonder.dart';
 import 'esk.dart' show tl;
 import 'mali_gelir_gider.dart';
 import 'net_sonuc.dart';
+import 'sap_maliyet.dart';
 
 /// Mali Raporlar: çiftliklerin gelen faturaları günlük, haftalık, aylık ve
 /// yıllık; açık bakiyeler; dosyalar arası karşılaştırma ve tutarsızlıklar.
@@ -29,7 +30,7 @@ class MaliEkran extends StatelessWidget {
         final ggVar = !m.gelirGider.bos;
         if (ggVar) return _GelirGiderAna(m: m, v: VeriDeposu.ben.veri ?? veri);
         return DefaultTabController(
-          length: 5 + (acikVar ? 1 : 0) + (muhVar ? 1 : 0),
+          length: 6 + (acikVar ? 1 : 0) + (muhVar ? 1 : 0),
           child: Scaffold(
             appBar: AppBar(
               title: const Text('Mali Raporlar'),
@@ -48,6 +49,7 @@ class MaliEkran extends StatelessWidget {
                   if (muhVar) const Tab(text: 'Muhasebe'),
                   if (acikVar) const Tab(text: 'Açık bakiyeler'),
                   const Tab(text: 'Karşılaştırma'),
+                  const Tab(text: 'SAP maliyet'),
                 ],
               ),
             ),
@@ -66,6 +68,7 @@ class MaliEkran extends StatelessWidget {
                     if (muhVar) GonderAlani(konu: 'Mali Raporlar – Muhasebe', child: _Muhasebe(veri: m)),
                     if (acikVar) GonderAlani(konu: 'Mali Raporlar – Açık bakiyeler', child: _Acik(veri: m)),
                     GonderAlani(konu: 'Mali Raporlar – Karşılaştırma', child: _Karsilastirma(veri: m)),
+                    const SapMaliyetSekmesi(),
                   ]),
           ),
         );
@@ -108,7 +111,7 @@ class _GelirGiderAna extends StatelessWidget {
           body: _Karsilastirma(veri: m),
         );
     return DefaultTabController(
-      length: 4 + (acikVar ? 1 : 0),
+      length: 5 + (acikVar ? 1 : 0),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Mali Raporlar'),
@@ -125,6 +128,7 @@ class _GelirGiderAna extends StatelessWidget {
               const Tab(text: 'Gelir'),
               const Tab(text: 'Kâr / Zarar (fatura)'),
               if (acikVar) const Tab(text: 'Açık bakiyeler'),
+              const Tab(text: 'SAP maliyet'),
             ],
           ),
         ),
@@ -134,6 +138,7 @@ class _GelirGiderAna extends StatelessWidget {
           GelirGiderBolumu(veri: m.gelirGider, sekme: GgSekme.gelir),
           GelirGiderBolumu(veri: m.gelirGider, sekme: GgSekme.karZarar),
           if (acikVar) GonderAlani(konu: 'Mali Raporlar – Açık bakiyeler', child: _Acik(veri: m)),
+          const SapMaliyetSekmesi(),
         ]),
       ),
     );

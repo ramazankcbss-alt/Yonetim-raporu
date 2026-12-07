@@ -397,6 +397,9 @@ class VeriDeposu extends ChangeNotifier {
   /// Sürü Envanteri: SAP hayvan envanteri dökümlerinin toplu özeti (küpe ve kişi bilgisi gelmez).
   Future<Map<String, dynamic>> suruEnvanteri({String mod = 'hizli'}) => _islem('suruEnvanteri', {'mod': mod});
 
+  /// Mali Raporlar › SAP maliyet: SAP Çiftlik Maliyet Raporu toplamları ('tara': yeniden okumayı başlatır).
+  Future<Map<String, dynamic>> sapMaliyet({String mod = 'hizli'}) => _islem('sapMaliyet', {'mod': mod});
+
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
   Future<Map<String, dynamic>> kmTara({bool yeniden = false}) => _islem('kmTara', {'yeniden': yeniden ? '1' : '0'});
