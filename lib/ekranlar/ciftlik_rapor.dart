@@ -21,6 +21,25 @@ class CiftlikRaporEkran extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Çalışma yılı seçiliyse ara liste gösterilmez; doğrudan o yılın sekmeleri açılır.
+    if (Donem.secili.value != null) {
+      if (Donem.yil >= 2027) return const _Yil2027();
+      return FutureBuilder<CiftlikRaporu>(
+        future: CiftlikRaporu.yukle(),
+        builder: (context, s) {
+          final r = s.data;
+          if (r == null) {
+            return Scaffold(
+              appBar: AppBar(title: Text('Çiftlik Sonuçları ${Donem.yil}')),
+              body: s.hasError
+                  ? const Padding(padding: EdgeInsets.all(16), child: BilgiKutusu(uyari: true, yazi: 'Rapor verisi okunamadı.'))
+                  : const Center(child: CircularProgressIndicator()),
+            );
+          }
+          return Donem.yil == 2025 ? _Yil2025(r: r) : _Yil2026(r: r);
+        },
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Çiftlik Sonuçları')),
       body: FutureBuilder<CiftlikRaporu>(
@@ -38,7 +57,7 @@ class CiftlikRaporEkran extends StatelessWidget {
             child: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
               BilgiKutusu(
                   yazi: 'Her yıl ayrı bir bölümdür; içinde kâr / zarar, süt, maliyet takip ve piyasa senaryosu sekmeleri yer alır. '
-                      'Kaynak: “${r.kaynak}” (muhasebe gelir tabloları) ve “ÇİFTLİKLER : MALİYET TAKİP 2026”.'),
+                      'Kaynak: “${r.kaynak}” (muhasebe gelir tabloları) ve “ÇİFTLİKLER : MALİYET TAKİP” (2025 ve 2026 dosyaları).'),
               const SizedBox(height: 12),
               if (_yilGoster(2025))
               _YilKarti(
