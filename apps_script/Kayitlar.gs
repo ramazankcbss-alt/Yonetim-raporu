@@ -216,7 +216,7 @@ function bakimOnarimTablo_(id, tz) {
     var satir = sut.map(function (i, n) {
       if (i < 0) return '';
       var x = r[i];
-      if (n === 12) return x === true || String(x).toUpperCase() === 'TRUE' ? 'Evet' : '';
+      if (n === 12) return x === true || /^(TRUE|EVET)$/i.test(String(x).trim()) ? 'Evet' : '';  // onay kutusu ya da 2027 listesindeki "Evet"
       return metin(x, n === 1 || n === 13);
     });
     // Çiftlik: eski form sürümünde "Bakım Onarım" seçeneği de yazılıyordu

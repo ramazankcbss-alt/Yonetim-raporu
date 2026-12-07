@@ -4,7 +4,7 @@
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Başlık → Listeler sayfasındaki liste adı. */
 var VM_LISTE_ = [
@@ -22,7 +22,7 @@ var VM_SAYFA_LISTE_ = {
 /** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
 var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO|KARTELA|BİLET NO|KANTAR FİŞİ|PLAKA|İRSALİYE/;
 /** Yalnızca bu başlıklar sayı kutusu olur; diğerlerine (uygulama yapan, konum, ahır …) yazı yazılır. */
-var VM_SAYI_ = /SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
+var VM_SAYI_ = /Miktar$|^Tutar|[Ss]aati \/ km|Periyot|Model yılı|SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
 
 function onOpen() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -57,7 +57,7 @@ function vmAlanlar_(sh, listeler) {
     var ln = ozel[b];
     if (!ln && listeler[b]) ln = b;  // Listeler'de başlıkla aynı adlı liste
     if (!ln) for (var i = 0; i < VM_LISTE_.length; i++) if (VM_LISTE_[i][0].test(b)) { ln = VM_LISTE_[i][1]; break; }
-    var tur = /TARİH/.test(b) || /dd|yyyy/.test(bicim[c]) ? 'tarih' : VM_KIMLIK_.test(b) ? 'kimlik' :
+    var tur = /zaman(ı)?$/i.test(b) ? 'zaman' : /TARİH|[Tt]arih/.test(b) || /dd|yyyy/.test(bicim[c]) ? 'tarih' : c === 0 && /^(Kayıt|Talep|Bakım kayıt) no$/i.test(b) ? 'sira' : VM_KIMLIK_.test(b) ? 'kimlik' :
       !ln && VM_SAYI_.test(b) && !/DOZ/.test(b) ? 'sayi' : 'metin';
     alan.push({ b: b, c: c + 1, tur: tur, liste: ln && listeler[ln] ? listeler[ln] : null });
   }
@@ -73,6 +73,14 @@ function vmBosSatir_(sh) {
   var n = Math.max(sh.getLastRow(), 2), a = sh.getRange(2, 1, n - 1, 1).getValues();
   for (var i = a.length - 1; i >= 0; i--) if (a[i][0] !== '' && a[i][0] !== null) return i + 3;
   return 2;
+}
+
+/** Sütundaki YIL-NNNN biçimli en büyük numaradan sonraki numara (yıl, dosyadaki 4 haneli yıldan; yoksa bu yıl). */
+function vmSiraNo_(sh, c) {
+  var m = SpreadsheetApp.getActiveSpreadsheet().getName().match(/(20\d\d)/), yil = m ? m[1] : String(new Date().getFullYear());
+  var n = Math.max(sh.getLastRow(), 2), a = sh.getRange(2, c, n - 1, 1).getDisplayValues(), en = 0;
+  a.forEach(function (x) { var k = String(x[0]).match(/^(\d{4})-(\d+)$/); if (k && k[1] === yil) en = Math.max(en, +k[2]); });
+  return yil + '-' + ('000' + (en + 1)).slice(-4);
 }
 
 function vmTarih_(s) { var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -99,15 +107,16 @@ function vetFormuAc() {
     'function el(t){return document.createElement(t);}' +
     'function kur(){var s=document.getElementById("sayfa").value,k=document.getElementById("alanlar");k.innerHTML="";' +
     'V.t[s].forEach(function(a,i){var l=el("label");l.textContent=a.b;var x=el("input");x.id="a"+i;' +
-    'if(a.tur=="tarih")x.type="date";else if(a.tur=="sayi"){x.type="number";x.step="any";}' +
+    'if(a.tur=="tarih")x.type="date";else if(a.tur=="zaman")x.type="datetime-local";else if(a.tur=="sayi"){x.type="number";x.step="any";}' +
+    'if(a.tur=="sira")x.placeholder="Boş bırakılırsa sıradaki numara verilir";' +
     'if(a.liste){var d=el("datalist");d.id="l"+i;a.liste.forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});x.setAttribute("list","l"+i);k.appendChild(d);}' +
-    'if(seri[s]&&seri[s][a.b]!=null&&a.tur!="kimlik")x.value=seri[s][a.b];' +
+    'if(seri[s]&&seri[s][a.b]!=null&&a.tur!="kimlik"&&a.tur!="sira")x.value=seri[s][a.b];' +
     'var d2=el("div");d2.appendChild(l);d2.appendChild(x);k.appendChild(d2);});document.getElementById("sonuc").textContent="";}' +
     'function kaydet(){var s=document.getElementById("sayfa").value,d={sayfa:s,deger:{}};seri[s]={};' +
     'V.t[s].forEach(function(a,i){var v=document.getElementById("a"+i).value.trim();d.deger[a.c]=v;seri[s][a.b]=v;});' +
     'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
     'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;document.getElementById("btn").disabled=false;' +
-    'V.t[s].forEach(function(a,i){if(a.tur=="kimlik")document.getElementById("a"+i).value="";});' +
+    'V.t[s].forEach(function(a,i){if(a.tur=="kimlik"||a.tur=="sira")document.getElementById("a"+i).value="";});' +
     'var ilk=V.t[s].filter(function(a){return a.tur=="kimlik";})[0];if(ilk)document.getElementById("a"+V.t[s].indexOf(ilk)).focus();})' +
     '.withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;document.getElementById("btn").disabled=false;}).vetKaydet(d);}' +
     'var sel=document.getElementById("sayfa");V.a.forEach(function(n){var o=el("option");o.textContent=n;sel.appendChild(o);});sel.value=V.s;kur();' +
@@ -119,22 +128,27 @@ function vetKaydet(d) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(d.sayfa);
   if (!sh) throw new Error('Sayfa bulunamadı: ' + d.sayfa);
   var alan = vmAlanlar_(sh, {});
-  if (!alan.length || alan[0].c !== 1 || alan[0].tur !== 'tarih') throw new Error('Bu sayfanın ilk sütunu tarih değil; kayıt formdan girilemez.');
-  if (!d.deger[1]) throw new Error(alan[0].b + ' yazılmadı.');
-  if (!alan.some(function (a) { return a.c !== 1 && String(d.deger[a.c] || '') !== ''; })) throw new Error('Tarihten başka hiçbir bilgi yazılmadı.');
+  if (!alan.length) throw new Error('Bu sayfada yazılabilir sütun yok.');
+  var ilk = alan[0];
+  if (ilk.c === 1 && (ilk.tur === 'tarih' || ilk.tur === 'zaman') && !d.deger[1]) throw new Error(ilk.b + ' yazılmadı.');
+  if (!alan.some(function (a) { return a.tur !== 'sira' && a.tur !== 'tarih' && a.tur !== 'zaman' && String(d.deger[a.c] || '') !== ''; }))
+    throw new Error('Tarih ve numaradan başka hiçbir bilgi yazılmadı.');
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
-    var r = vmBosSatir_(sh);
+    var r = vmBosSatir_(sh), yeniNo = '';
     alan.forEach(function (a) {
       var v = String(d.deger[a.c] == null ? '' : d.deger[a.c]).trim();
+      if (v === '' && a.tur === 'sira') v = vmSiraNo_(sh, a.c);
       if (v === '') return;
       var cell = sh.getRange(r, a.c);
-      if (a.tur === 'tarih') cell.setValue(vmTarih_(v));
+      if (a.tur === 'sira') { cell.setNumberFormat('@').setValue(v); yeniNo = v; }
+      else if (a.tur === 'zaman') { var z = v.split('T'), t = vmTarih_(z[0]), hm = String(z[1] || '0:0').split(':'); t.setHours(+hm[0], +hm[1]); cell.setValue(t); }
+      else if (a.tur === 'tarih') cell.setValue(vmTarih_(v));
       else if (a.tur === 'kimlik') cell.setNumberFormat('@').setValue(v);
       else if (/^-?\d+([.,]\d+)?$/.test(v)) cell.setValue(Number(v.replace(',', '.')));
       else cell.setValue(v);
     });
-    return 'Kaydedildi (' + d.sayfa + ', satır ' + r + '). Aynı türden sonraki kayıt için yalnızca numaraları değiştirip yeniden Kaydet\'e basabilirsiniz.';
+    return 'Kaydedildi (' + d.sayfa + ', satır ' + r + (yeniNo ? ', no ' + yeniNo : '') + '). Aynı türden sonraki kayıt için yalnızca numaraları değiştirip yeniden Kaydet\'e basabilirsiniz.';
   } finally { lock.releaseLock(); }
 }
 
