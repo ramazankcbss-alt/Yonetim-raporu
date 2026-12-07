@@ -35,4 +35,22 @@ void main() {
     final s = _mt([const MtOrtak(2025, 8, 70, 10, 20)], const []);
     expect(sezonOrtakPayi(2026, {2026: s}).single.toplam, 100);
   });
+
+  test('icmal işlemlerinin hasat yılı', () {
+    expect(islemHasatYili(const TarimIslemAy('2026-11', 'A', 'BUĞDAY', 'ekim', 1)), 2027);
+    expect(islemHasatYili(const TarimIslemAy('2026-11', 'A', 'ŞEKER PANCARI', 'hasat', 1)), 2026);
+    expect(islemHasatYili(const TarimIslemAy('2026-11', 'A', '', 'bakim', 1)), 2027); // tarla hazırlığı
+    expect(islemHasatYili(const TarimIslemAy('2026-05', 'A', 'BUĞDAY', 'bakim', 1)), 2026);
+    expect(islemHasatYili(const TarimIslemAy('2026-09', 'A', 'MISIR SİLAJI', 'bakim', 1)), 2026);
+  });
+
+  test('genel gider icmal işlem sayısına göre bölünür', () {
+    final s = _mt([const MtOrtak(2026, 11, 1000, 0, 0)], const []);
+    final islem = islemAgirliklari(const [
+      TarimIslemAy('2026-11', 'A', 'ŞEKER PANCARI', 'hasat', 3),
+      TarimIslemAy('2026-11', 'A', 'BUĞDAY', 'ekim', 7),
+    ]);
+    expect(sezonOrtakPayi(2026, {2026: s}, islem: islem).single.toplam, 300);
+    expect(sezonOrtakPayi(2027, {2026: s}, islem: islem).single.toplam, 700);
+  });
 }

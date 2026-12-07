@@ -43,8 +43,9 @@ MaliyetTakip? maliyetTakipVerisi() {
       if (_mtDosyasi(y) case final mt?) y: mt,
   };
   final mt = sezonlar[Donem.yil];
-  if (mt == null || sezonlar.length < 2) return mt;
-  final ortak = sezonOrtakPayi(Donem.yil, sezonlar);
+  final islem = islemAgirliklari((VeriDeposu.ben.tumVeri ?? VeriDeposu.ben.veri)?.tarimIslem ?? const []);
+  if (mt == null || (sezonlar.length < 2 && islem.isEmpty)) return mt;
+  final ortak = sezonOrtakPayi(Donem.yil, sezonlar, islem: islem);
   final degisti = (ortak.fold(0.0, (a, o) => a + o.toplam) - mt.ortakToplam).abs() > 1;
   return MaliyetTakip(
     kaynak: mt.kaynak,
@@ -109,9 +110,19 @@ class _UrunKarlilikSekmesiState extends State<UrunKarlilikSekmesi> {
       return const Padding(
           padding: EdgeInsets.all(16), child: BilgiKutusu(yazi: 'Tarımsal Faaliyet verisi henüz gelmedi.'));
     }
+    final dosyaOrtak = _mtDosyasi(Donem.yil)?.ortakToplam;
+    final ortakFarki = dosyaOrtak == null ? 0.0 : dosyaOrtak - k.ortakToplam;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
       children: [
+        if (ortakFarki.abs() > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: BilgiKutusu(
+                yazi: 'Genel tarım giderleri (işçilik, amortisman, diğer) üretim yılına göre dağıtıldı: Maliyet Takip ${Donem.yil} '
+                    'dosyasındaki ${_mn(dosyaOrtak!)} tutarın ${_mn(k.ortakToplam)} kısmı ${Donem.yil} hasadına, ${_mn(ortakFarki)} kısmı '
+                    'diğer hasat yıllarına aittir (Tarım günlük icmalindeki işlemlere göre; ör. güz ekimi ve tarla hazırlığı ertesi yıla).'),
+          ),
         if (!k.mtVar)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),

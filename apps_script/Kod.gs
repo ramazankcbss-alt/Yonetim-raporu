@@ -333,6 +333,8 @@ function veriTopla_(gun) {
     ekimPlani: (function () { try { return ekimPlaniOku_(); } catch (err) { return []; } })(),
     // Tarımsal Faaliyet › ÇİFTLİK BAZINDA: ekim alanı, verim, satış, maliyet, net kazanç
     tarimsalUretim: (function () { try { return tarimsalUretimOku_(); } catch (err) { return null; } })(),
+    // Tarım günlük icmali › aylık işlem özeti: Ay, Çiftlik, Ürün, Sınıf (hasat/ekim/bakım), İşlem sayısı (kişi bilgisi yok)
+    tarimIslem: (function () { try { return tarimIslemOku_(); } catch (err) { return []; } })(),
     sezonParselSiniri: 400,
     // Tarla Haritası'nda "Yeni sezon ekle" ile açılan sezonlar (ör. 2027-2028)
     tarlaSezonlari: tarlaSezonlari_(),

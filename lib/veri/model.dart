@@ -23,6 +23,7 @@ import 'gecmis_ozet.dart';
 import 'hasat_durumu.dart';
 import 'ciftlik_rapor_tam.dart';
 import 'kritik.dart';
+import 'uretim_yili.dart' show TarimIslemAy;
 
 export 'arac.dart';
 export 'bakim_onarim.dart';
@@ -1137,6 +1138,7 @@ class RaporVerisi {
     this.hasat = const [],
     this.cks = const [],
     this.ekimPlani = const [],
+    this.tarimIslem = const [],
     this.ekimDuzeltme = const [],
     this.resmiParsel = const [],
     this.sezonParsel = const [],
@@ -1203,6 +1205,9 @@ class RaporVerisi {
   /// ÇKS'de bildirilen parseller.
   final List<CksParsel> cks;
   final List<EkimPlanSatir> ekimPlani;
+
+  /// Tarım günlük icmali › aylık işlem özeti (üretim yılı dağıtım anahtarı; kişi bilgisi yok).
+  final List<TarimIslemAy> tarimIslem;
   final List<EkimDuzeltme> ekimDuzeltme;
   final List<ResmiParsel> resmiParsel;
   final List<SezonParsel> sezonParsel;
@@ -1354,6 +1359,7 @@ class RaporVerisi {
       hasat: oku('hasat', HasatSatir.oku),
       cks: _cksAdlari(oku('cks', CksParsel.oku), oku('parselAdi', ParselAdi.oku)),
       ekimPlani: oku('ekimPlani', EkimPlanSatir.oku),
+      tarimIslem: oku('tarimIslem', TarimIslemAy.oku),
       ekimDuzeltme: oku('ekimDuzeltme', EkimDuzeltme.oku),
       resmiParsel: oku('resmiParsel', ResmiParsel.oku),
       sezonParsel: oku('sezonParsel', SezonParsel.oku),
