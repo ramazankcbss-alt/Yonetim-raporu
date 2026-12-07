@@ -25,10 +25,11 @@ var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO|KARTELA|Bİ
 var VM_SAYI_ = /SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Veteriner İşlemleri')
-    .addItem('Kayıt gir', 'vetFormuAc')
-    .addItem('Tedavi sonucunu güncelle', 'vetSonucAc')
-    .addToUi();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var vet = /VETER[İI]NER/i.test(ss.getName());
+  var m = SpreadsheetApp.getUi().createMenu(vet ? 'Veteriner İşlemleri' : 'Yönetici İşlemleri').addItem('Kayıt gir', 'vetFormuAc');
+  if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
+  m.addToUi();
 }
 
 function vmListeler_(ss) {
@@ -111,7 +112,7 @@ function vetFormuAc() {
     '.withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;document.getElementById("btn").disabled=false;}).vetKaydet(d);}' +
     'var sel=document.getElementById("sayfa");V.a.forEach(function(n){var o=el("option");o.textContent=n;sel.appendChild(o);});sel.value=V.s;kur();' +
     '</script>';
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(720).setHeight(720), 'Veteriner kaydı gir');
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(720).setHeight(720), 'Kayıt gir');
 }
 
 function vetKaydet(d) {
