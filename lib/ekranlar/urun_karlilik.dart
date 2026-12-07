@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
+import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
 import '../veri/dosyalar.dart';
+import '../veri/hasat_durumu.dart' show sezonYili;
 import '../veri/havuz.dart';
 import '../veri/maliyet_takip.dart';
 import '../veri/model.dart';
 import '../veri/urun_karlilik.dart';
 import '../veri/urun_takip.dart';
+import '../veri/uretim_yili.dart';
 import 'bilesenler.dart';
 
 String _mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 2)} mn ₺';
@@ -16,22 +20,51 @@ String _tl(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs())} ₺';
 String _ton(double kg) => '${sayi(kg / 1000)} ton';
 Color _renk(double v) => v >= 0 ? Renk.yesil : Renk.kirmizi;
 
-String? _mtMetin;
-MaliyetTakip? _mt;
+final _mtOnbellek = <int, (String, MaliyetTakip?)>{};
 
-/// Sunucudan gelen maliyet takip dosyası (aynı metin için bir kez çözülür).
-MaliyetTakip? maliyetTakipVerisi() {
-  final m = UygulamaDosyalari.metin('maliyet_takip_2026');
+MaliyetTakip? _mtDosyasi(int y) {
+  final m = UygulamaDosyalari.metin('maliyet_takip_$y');
   if (m == null) return null;
-  if (m != _mtMetin) {
-    _mtMetin = m;
-    try {
-      _mt = MaliyetTakip.coz(m);
-    } catch (_) {
-      _mt = null;
-    }
-  }
-  return _mt;
+  final o = _mtOnbellek[y];
+  if (o != null && o.$1 == m) return o.$2;
+  MaliyetTakip? mt;
+  try {
+    mt = MaliyetTakip.coz(m);
+  } catch (_) {}
+  _mtOnbellek[y] = (m, mt);
+  return mt;
+}
+
+/// Seçili üretim yılının Maliyet Takip dosyası (maliyet_takip_YYYY = YYYY hasadı).
+/// Genel tarım giderleri, aynı ayda işlenen sezonların ekili alanı oranında bölünür (bkz. uretim_yili.dart).
+MaliyetTakip? maliyetTakipVerisi() {
+  final sezonlar = <int, MaliyetTakip>{
+    for (final y in Donem.yillar)
+      if (_mtDosyasi(y) case final mt?) y: mt,
+  };
+  final mt = sezonlar[Donem.yil];
+  if (mt == null || sezonlar.length < 2) return mt;
+  final ortak = sezonOrtakPayi(Donem.yil, sezonlar);
+  final degisti = (ortak.fold(0.0, (a, o) => a + o.toplam) - mt.ortakToplam).abs() > 1;
+  return MaliyetTakip(
+    kaynak: mt.kaynak,
+    hayvan: mt.hayvan,
+    ortak: ortak,
+    ekilis: mt.ekilis,
+    sut: mt.sut,
+    karkas: mt.karkas,
+    canli: mt.canli,
+    yem: mt.yem,
+    yemGenel: mt.yemGenel,
+    refHatalari: mt.refHatalari,
+    ozetRef: mt.ozetRef,
+    toplamPangevKopya: mt.toplamPangevKopya,
+    tasagilKopya: mt.tasagilKopya,
+    sutTabloDisi: mt.sutTabloDisi,
+    yemToplamsiz: mt.yemToplamsiz,
+    // Dağıtım dosyadaki toplamı değiştirdiyse TOPLAM hücresi kontrolü anlamını yitirir.
+    ortakYazili: degisti ? null : mt.ortakYazili,
+  );
 }
 
 /// Ürün Takibi › Kârlılık sekmesi.
@@ -60,10 +93,18 @@ class _UrunKarlilikSekmesiState extends State<UrunKarlilikSekmesi> {
     final k = UrunKarlilik.hesapla(
         plan: widget.v.tarimsalUretim,
         mt: mt,
-        gelir: widget.v.mali.gelirGider,
-        teslimat: widget.t,
+        // Üretim yılı: hasat yılının faturaları ertesi yılın Mayısına kadar sayılır (takvim ayıklaması uygulanmaz).
+        gelir: (VeriDeposu.ben.tumVeri ?? widget.v).mali.gelirGider,
+        teslimat: UrunTakibi(widget.v.tarimsalUretim, (VeriDeposu.ben.tumVeri ?? widget.v).urunTeslimat),
         muhasebe: muhasebe,
-        anahtar: _anahtar);
+        anahtar: _anahtar,
+        hasatYili: Donem.yil);
+    final py = sezonYili(widget.v.tarimsalUretim.yilBasligi);
+    if (py != null && py != Donem.yil) {
+      return Padding(
+          padding: const EdgeInsets.all(16),
+          child: BilgiKutusu(yazi: '${Donem.yil} üretim yılı için Tarımsal Faaliyet dosyası yok (mevcut dosya $py hasadına ait).'));
+    }
     if (k.bos) {
       return const Padding(
           padding: EdgeInsets.all(16), child: BilgiKutusu(yazi: 'Tarımsal Faaliyet verisi henüz gelmedi.'));

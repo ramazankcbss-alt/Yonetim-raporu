@@ -11,6 +11,7 @@ import '../veri/kaynak_baglanti.dart';
 import '../veri/esk_plan.dart';
 import '../veri/ciftlik_rapor.dart';
 import '../veri/duyarlilik.dart';
+import '../veri/hasat_durumu.dart' show sezonYili;
 import '../veri/havuz.dart';
 import '../veri/karne_sapma.dart';
 import '../veri/sapma_neden.dart';
@@ -73,14 +74,16 @@ class _Icerik extends StatelessWidget {
     final h1 = GelirGiderHavuzu.hesapla(faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: kg, yil: Donem.yil);
     final h2 = GelirGiderHavuzu.hesapla(faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: kg, senaryo: 2, yil: Donem.yil);
     final mt = maliyetTakipVerisi();
-    final tarim = v.tarimsalUretim.bos
+    // Tarımsal Faaliyet dosyası seçili üretim yılına ait değilse gösterilmez (yıllar karışmaz).
+    final tarim = v.tarimsalUretim.bos || (sezonYili(v.tarimsalUretim.yilBasligi) ?? Donem.yil) != Donem.yil
         ? null
         : UrunKarlilik.hesapla(
             plan: v.tarimsalUretim,
             mt: mt,
-            gelir: v.mali.gelirGider,
+            gelir: (VeriDeposu.ben.tumVeri ?? v).mali.gelirGider,
             muhasebe: r,
-            teslimat: UrunTakibi(v.tarimsalUretim, v.urunTeslimat));
+            hasatYili: Donem.yil,
+            teslimat: UrunTakibi(v.tarimsalUretim, (VeriDeposu.ben.tumVeri ?? v).urunTeslimat));
     final karne = r == null || h1.sonMuhasebeAyi == 0
         ? const <KarneBolumu>[]
         : verimlilikKarnesi(
