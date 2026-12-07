@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
 import '../servis/guncelleme.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import 'asistan.dart';
 import 'ayarlar.dart';
 import 'bilesenler.dart';
+import 'donem_secim.dart';
 import 'gunluk.dart';
 import 'haftalik.dart';
 import 'kurulum.dart';
@@ -34,7 +36,11 @@ class Kapi extends StatelessWidget {
           // Paylaşım linkiyle açıldıysa yalnızca paylaşımda açık menüler görünür.
           : VeriDeposu.ben.paylasimLinki
               ? const PaylasimKabugu(guncellemeKontrolu: !kIsWeb)
-              : const AnaEkran(guncellemeKontrolu: !kIsWeb),
+              // Açılışta çalışma yılı seçilir; uygulama o yıla göre çalışır.
+              : ValueListenableBuilder<int?>(
+                  valueListenable: Donem.secili,
+                  builder: (context, y, _) => y == null ? const DonemSecimEkran() : const AnaEkran(guncellemeKontrolu: !kIsWeb),
+                ),
     );
   }
 }
@@ -145,6 +151,11 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
               ],
             ),
             actions: [
+              TextButton.icon(
+                onPressed: () => Donem.secili.value = null,
+                icon: const Icon(Icons.event, color: Colors.white, size: 18),
+                label: Text('${Donem.yil}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              ),
               d.yukleniyor
                   ? const Padding(
                       padding: EdgeInsets.all(14),

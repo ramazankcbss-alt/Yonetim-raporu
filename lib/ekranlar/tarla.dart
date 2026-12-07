@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/model.dart';
@@ -65,7 +66,9 @@ class _TarlaEkranState extends State<TarlaEkran> {
                             'Parsel çizimleri ve sezonların ürünleri Google Earth KMZ haritasından (Yerlerim 24.11.2026 GÜNCEL) '
                             'alınır. Haritada parsele dokunularak yapılan girişler KMZ bilgisinin önüne geçer.'),
                     const SizedBox(height: 8),
-                    for (final x in hepsi) _sezonKarti(context, l, x, v),
+                    // Seçili çalışma yılının sezonu (yıl seçilmediyse, ör. paylaşımda, bütün sezonlar).
+                    for (final x in hepsi)
+                      if (Donem.secili.value == null || x.sezon == Donem.sezon) _sezonKarti(context, l, x, v),
                     if (!_yalnizGor && hepsi.isNotEmpty)
                       _MenuKarti(
                         baslik: 'Yeni sezon ekle',

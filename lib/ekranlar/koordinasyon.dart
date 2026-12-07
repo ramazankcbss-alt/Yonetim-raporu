@@ -7,6 +7,7 @@ import '../servis/koordinasyon_servisi.dart';
 import '../tema.dart';
 import '../veri/koordinasyon.dart';
 import 'bilesenler.dart';
+import 'mutabakat.dart';
 
 /// Gömülü panelde gösterilecek analiz.
 enum KoordineliTur { rasyon, saglik, sut }
@@ -55,7 +56,7 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
             actions: [IconButton(tooltip: 'Bölümleri yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
             bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
               Tab(text: 'Çapraz Analiz'),
-              Tab(text: 'Çelişkiler'),
+              Tab(text: 'Mutabakat'),
               Tab(text: 'Bölümler'),
               Tab(text: 'Kaynak Kuralları'),
             ]),
@@ -78,7 +79,7 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
               final m = s.data!;
               return TabBarView(children: [
                 _CaprazAnaliz(m: m, ciftlik: widget.ciftlik, donem: widget.donem),
-                _Celiskiler(m: m),
+                MutabakatSekmesi(m: m),
                 _Bolumler(m: m),
                 const _Kurallar(),
               ]);
@@ -210,39 +211,6 @@ class _AnalizKarti extends StatelessWidget {
             const Text('Bu ay için ilgili bölümlerde veri yok.', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
         ]),
       );
-}
-
-/// Resmi kaynak ile kontrol kaynakları arasındaki farklar.
-class _Celiskiler extends StatelessWidget {
-  const _Celiskiler({required this.m});
-  final OrtakVeriMerkezi m;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = m.celiskiler();
-    return ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 24), children: [
-      BilgiKutusu(
-          yazi: l.isEmpty
-              ? 'Bölümler arasında toleransı aşan fark bulunmadı.'
-              : '${l.length} farklılık bulundu. Resmi kaynak esas alınır; farklar ilgili dosyanın sorumlusuyla kontrol edilmelidir. '
-                  'Hiçbir bölüm farkı kendi başına düzeltmez.',
-          uyari: l.isNotEmpty),
-      if (l.isNotEmpty) ...[
-        const BolumBasligi('Özet', ikon: Icons.summarize_outlined),
-        for (final o in celiskiOzeti(l))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-                '• ${o.gosterge.ad} – ${o.bolum.ad}: ${o.adet} ay/çiftlik, resmi kaynaktan ortalama '
-                '${o.ortalamaOran >= 0 ? '+' : '−'}%${sayi(o.ortalamaOran.abs() * 100, ondalik: 1)}',
-                style: const TextStyle(fontSize: 13)),
-          ),
-        const SizedBox(height: 8),
-        const BolumBasligi('Ayrıntı', ikon: Icons.list_alt_outlined),
-      ],
-      CeliskiListesi(celiskiler: l),
-    ]);
-  }
 }
 
 /// Çelişki listesi (Koordinasyon Merkezi ve Veri Kalitesi'nde kullanılır).

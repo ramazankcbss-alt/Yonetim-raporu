@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
-import '../servis/koordinasyon_servisi.dart';
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/koordinasyon.dart';
@@ -10,55 +10,60 @@ import '../veri/sap_maliyet.dart';
 import 'bilesenler.dart';
 import 'esk.dart' show tl;
 
-/// Mutabakat: her ay her göstergede resmi kaynak (SAP, muhasebe, yem tüketim dosyası) ile kontrol kaynaklarının
-/// (şube günlük raporları, Sürü Hareketleri, rasyon, Maliyet Takip, veteriner kayıtları) aynı rakamı verip vermediği;
-/// 31.12.2026 açılış kontrolü. Farkı uygulama düzeltmez; fark kaynağında düzeltilir.
-/// KVKK: yalnızca çiftlik ve ay toplamları; sorumlu olarak rol yazılır.
-class MutabakatEkran extends StatefulWidget {
-  const MutabakatEkran({super.key});
+/// Koordinasyon Merkezi › Mutabakat: seçili çalışma yılında her ay her göstergede resmi kaynak (SAP, muhasebe, yem tüketim
+/// dosyası) ile kontrol kaynaklarının (şube günlük raporları, Sürü Hareketleri, rasyon, Maliyet Takip, veteriner kayıtları)
+/// aynı rakamı verip vermediği; yılın açılış kontrolü (önceki yılın 31 Aralık'ı). Farkı uygulama düzeltmez; fark kaynağında
+/// düzeltilir. KVKK: yalnızca çiftlik ve ay toplamları; sorumlu olarak rol yazılır.
+class MutabakatSekmesi extends StatefulWidget {
+  const MutabakatSekmesi({super.key, required this.m});
+  final OrtakVeriMerkezi m;
 
   @override
-  State<MutabakatEkran> createState() => _MutabakatEkranState();
+  State<MutabakatSekmesi> createState() => _MutabakatSekmesiState();
 }
 
 /// Mutabakat dönemi Ekim 2026'dan başlar (yönetim döneminin başlangıcı).
 const _ilkAy = 2026 * 12 + 10;
 
-class _MutabakatEkranState extends State<MutabakatEkran> {
-  late Future<OrtakVeriMerkezi> _f = KoordinasyonServisi.hazirla();
+class _MutabakatSekmesiState extends State<MutabakatSekmesi> {
   OrtakAy? _secili;
-
-  void _yenile() => setState(() => _f = KoordinasyonServisi.hazirla(yenile: true));
+  bool _acilis = false;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Mutabakat'),
-            actions: [IconButton(tooltip: 'Kaynakları yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
-            bottom: const TabBar(tabs: [Tab(text: 'Aylık mutabakat'), Tab(text: 'Açılış 31.12.2026')]),
-          ),
-          body: FutureBuilder<OrtakVeriMerkezi>(
-            future: _f,
-            builder: (context, s) {
-              if (s.hasError) return HataGovde(mesaj: '${s.error}', yenile: _yenile);
-              if (!s.hasData) return const Center(child: CircularProgressIndicator());
-              final m = s.data!;
-              return TabBarView(children: [_aylik(m), _Acilis(m: m)]);
-            },
-          ),
-        ),
-      );
-
-  Widget _aylik(OrtakVeriMerkezi m) {
+  Widget build(BuildContext context) {
+    final y = Donem.yil;
+    final secim = Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SegmentedButton<bool>(
+        segments: [
+          const ButtonSegment(value: false, label: Text('Aylık mutabakat')),
+          ButtonSegment(value: true, label: Text('Açılış 31.12.${y - 1}')),
+        ],
+        selected: {_acilis},
+        onSelectionChanged: (x) => setState(() => _acilis = x.first),
+      ),
+    );
+    if (_acilis) return _Acilis(m: widget.m, yil: y, ust: secim);
+    final m = widget.m;
     final bugun = DateTime.now();
     final buAy = bugun.year * 12 + bugun.month;
-    final aylar = [for (var n = buAy - 1; n >= _ilkAy; n--) (yil: (n - 1) ~/ 12, ay: (n - 1) % 12 + 1)];
-    if (aylar.isEmpty) return const SizedBox.shrink();
+    final aylar = [
+      for (var n = y * 12 + 12; n >= y * 12 + 1; n--)
+        if (n < buAy && n >= _ilkAy) (yil: (n - 1) ~/ 12, ay: (n - 1) % 12 + 1),
+    ];
+    if (aylar.isEmpty) {
+      return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
+        secim,
+        BilgiKutusu(
+            yazi: y * 12 + 12 < _ilkAy
+                ? '$y yılı mutabakat dönemi dışında: kontrollü veri akışı Ekim 2026 ile başladı.'
+                : '$y yılının henüz kapanmış ayı yok. İlk mutabakat, ilk ay kapandıktan sonra burada görünür.'),
+      ]);
+    }
     final a = aylar.contains(_secili) ? _secili! : aylar.first;
     final s = mutabakatHesapla(m, a, bugun: bugun);
     return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
+      secim,
       const BilgiKutusu(
           yazi: 'Her göstergenin tek bir resmi kaynağı vardır; diğer dosyalar kontrol kaynağıdır. Sayılarda (baş) tolerans yoktur. '
               'Tutar ve miktarlarda yalnızca yuvarlama farkı (binde 1) kabul edilir. Fark uygulamada düzeltilmez; '
@@ -182,10 +187,12 @@ class _KalemKarti extends StatelessWidget {
   }
 }
 
-/// 31.12.2026 açılış kontrolü: 2027 yalnızca mutabık bir açılışla başlar.
+/// Yılın açılış kontrolü (önceki yılın 31 Aralık'ı): yıl yalnızca mutabık bir açılışla başlar.
 class _Acilis extends StatefulWidget {
-  const _Acilis({required this.m});
+  const _Acilis({required this.m, required this.yil, required this.ust});
   final OrtakVeriMerkezi m;
+  final int yil;
+  final Widget ust;
 
   @override
   State<_Acilis> createState() => _AcilisState();
@@ -195,24 +202,24 @@ class _AcilisState extends State<_Acilis> {
   late final Future<SapMaliyet?> _sap =
       VeriDeposu.ben.sapMaliyet().then<SapMaliyet?>(SapMaliyet.json).catchError((Object _) => null);
 
-  static const _donem = (yil: 2026, ay: 12);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<SapMaliyet?>(
         future: _sap,
         builder: (context, snap) {
           final v = VeriDeposu.ben.veri;
-          final hayvan = mutabakatHesapla(widget.m, _donem, gostergeler: const [G.hayvan]);
-          final sap = snap.data?.aylar.where((a) => a.yil == 2026 && a.ay == 12 && a.hata == null).firstOrNull;
-          final stok = v?.stokSayimlari.where((s) => s.donemNo == 202612).firstOrNull;
+          final o = widget.yil - 1, t = '31.12.$o';
+          final hayvan = mutabakatHesapla(widget.m, (yil: o, ay: 12), gostergeler: const [G.hayvan]);
+          final sap = snap.data?.aylar.where((a) => a.yil == o && a.ay == 12 && a.hata == null).firstOrNull;
+          final stok = v?.stokSayimlari.where((s) => s.donemNo == o * 100 + 12).firstOrNull;
           final acik = v?.mali.acik ?? const [];
           final kalemler = <(String, String, String, MDurum)>[
             (
               'Hayvan mevcudu',
-              'SAP 31.12.2026 geçmiş envanter raporu (resmi); şube günlük raporu, rasyon dosyası ve Maliyet Takip (kontrol). '
+              'SAP $t geçmiş envanter raporu (resmi); şube günlük raporu, rasyon dosyası ve Maliyet Takip (kontrol). '
                   'Sorumlu: ${kaynakSorumlusu[Bolum.suruEnvanteri]}.',
               hayvan.kalemler.isEmpty
-                  ? '31.12.2026 dökümleri henüz yok.'
+                  ? '$t dökümleri henüz yok.'
                   : hayvan.kalemler.map((k) => '${k.ciftlik}: ${k.durum.ad}').join(' · '),
               hayvan.kalemler.isEmpty
                   ? MDurum.bekleniyor
@@ -224,35 +231,36 @@ class _AcilisState extends State<_Acilis> {
             ),
             (
               'Hayvan varlığının değeri',
-              'SAP Çiftlik Maliyet Raporu 31.12.2026: çiftlikte bulunan hayvanların birikmiş maliyeti. Karşılaştırılacak ikinci kaynak '
+              'SAP Çiftlik Maliyet Raporu $t: çiftlikte bulunan hayvanların birikmiş maliyeti. Karşılaştırılacak ikinci kaynak '
                   '(muhasebe bilançosundaki canlı varlık hesabı) henüz bağlı değil.',
               sap == null
-                  ? 'SAP Çiftlik Maliyet Raporu 31.12.2026 dosyası bekleniyor.'
+                  ? 'SAP Çiftlik Maliyet Raporu $t dosyası bekleniyor.'
                   : [for (final y in smUretimYerleri) if (sap.hayvan(y) > 0) '${snap.data!.yerAdi(y)}: ${tl(SmOzet(sap.gruplar.where((g) => g.yer == y && g.aktif)).t['gider'])}'].join(' · '),
               sap == null ? MDurum.bekleniyor : MDurum.tekKaynak,
             ),
             (
               'Yem ve ilaç stokları',
-              'Aralık 2026 stok sayım dosyası. Karşılaştırılacak ikinci kaynak (SAP stok bakiyesi) henüz bağlı değil.',
-              stok == null ? 'Aralık 2026 sayımı bekleniyor.' : 'Aralık 2026 sayımı alındı (${stok.dosya}).',
+              'Aralık $o stok sayım dosyası. Karşılaştırılacak ikinci kaynak (SAP stok bakiyesi) henüz bağlı değil.',
+              stok == null ? 'Aralık $o sayımı bekleniyor.' : 'Aralık $o sayımı alındı (${stok.dosya}).',
               stok == null ? MDurum.bekleniyor : MDurum.tekKaynak,
             ),
             (
               'Açık bakiyeler',
-              'Muhasebe açık fatura listesi (31.12.2026 itibarıyla). Karşılaştırılacak ikinci kaynak henüz bağlı değil.',
-              acik.isEmpty ? 'Açık bakiye listesi bekleniyor.' : 'Güncel liste: ${acik.length} kalem (31.12.2026 itibarıyla yeniden alınacak).',
+              'Muhasebe açık fatura listesi ($t itibarıyla). Karşılaştırılacak ikinci kaynak henüz bağlı değil.',
+              acik.isEmpty ? 'Açık bakiye listesi bekleniyor.' : 'Güncel liste: ${acik.length} kalem ($t itibarıyla yeniden alınacak).',
               MDurum.bekleniyor,
             ),
             (
               'Ekili tarlalar',
-              'Ziraat tarla planı (2026–2027 sezonu ekili alanlar). Karşılaştırılacak ikinci kaynak henüz bağlı değil.',
-              '31.12.2026 itibarıyla ekili alanların teyidi bekleniyor.',
+              'Ziraat tarla planı ($o-${widget.yil} sezonu ekili alanlar). Karşılaştırılacak ikinci kaynak henüz bağlı değil.',
+              '$t itibarıyla ekili alanların teyidi bekleniyor.',
               MDurum.bekleniyor,
             ),
           ];
           return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
-            const BilgiKutusu(
-                yazi: '2027 yılı, 31.12.2026 itibarıyla bütün kaynakların aynı rakamı verdiği bir açılışla başlar. Aşağıdaki kalemlerin '
+            widget.ust,
+            BilgiKutusu(
+                yazi: '${widget.yil} yılı, $t itibarıyla bütün kaynakların aynı rakamı verdiği bir açılışla başlar. Aşağıdaki kalemlerin '
                     'her biri mutabık olmadan açılış devri yapılmaz. "Tek kaynak" görünen kalemler için ikinci bir kontrol kaynağı '
                     'tanımlanması gerekir.'),
             const SizedBox(height: 8),

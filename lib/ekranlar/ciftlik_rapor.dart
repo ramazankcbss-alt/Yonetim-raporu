@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
 import '../veri/ciftlik_soru.dart';
@@ -39,6 +40,7 @@ class CiftlikRaporEkran extends StatelessWidget {
                   yazi: 'Her yıl ayrı bir bölümdür; içinde kâr / zarar, süt, maliyet takip ve piyasa senaryosu sekmeleri yer alır. '
                       'Kaynak: “${r.kaynak}” (muhasebe gelir tabloları) ve “ÇİFTLİKLER : MALİYET TAKİP 2026”.'),
               const SizedBox(height: 12),
+              if (_yilGoster(2025))
               _YilKarti(
                 baslik: '2025 yılı',
                 alt: 'Ocak–Aralık 2025 · Konsolide net sonuç ${kz(r.d25Yil(kKonsolide, net))} · '
@@ -46,12 +48,14 @@ class CiftlikRaporEkran extends StatelessWidget {
                 ikon: Icons.event_available,
                 dokun: () => ac(_Yil2025(r: r)),
               ),
+              if (_yilGoster(2026))
               _YilKarti(
                 baslik: '2026 yılı',
                 alt: '${r.donem} · Konsolide net sonuç ${kz(r.d26(kKonsolide, net))} · Ekim–Aralık henüz işlenmemiş',
                 ikon: Icons.insights,
                 dokun: () => ac(_Yil2026(r: r)),
               ),
+              if (_yilGoster(2027))
               _YilKarti(
                 baslik: '2027 yılı',
                 alt: 'Veri yok · 2027 kayıtları kaynak dosyalara girildiğinde bu bölüm doldurulacaktır',
@@ -112,6 +116,9 @@ class _SekmeliYil extends StatelessWidget {
         ),
       );
 }
+
+/// Seçili çalışma yılının kartı (yıl seçilmediyse, ör. paylaşımda, bütün yıllar).
+bool _yilGoster(int y) => Donem.secili.value == null || Donem.yil == y;
 
 class _Yil2026 extends StatelessWidget {
   const _Yil2026({required this.r});

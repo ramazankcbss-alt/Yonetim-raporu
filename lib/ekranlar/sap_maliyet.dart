@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart' show raporAylari;
@@ -32,7 +33,8 @@ class _SapMaliyetSekmesiState extends State<SapMaliyetSekmesi> {
             return Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('SAP maliyet verisi alınamadı: ${snap.error}')));
           }
           final v = snap.data!;
-          final gecerli = v.aylar.where((a) => a.hata == null).toList();
+          // Seçili çalışma yılının ayları (önceki ayın dökümü ay içi hesabında yine kullanılır).
+          final gecerli = v.aylar.where((a) => a.hata == null && a.yil == Donem.yil).toList();
           return RefreshIndicator(
             onRefresh: () async {
               final f = _yukle(mod: 'tara');
@@ -52,10 +54,10 @@ class _SapMaliyetSekmesiState extends State<SapMaliyetSekmesi> {
                 BilgiKutusu(uyari: true, yazi: '${v.kalan} döküm sunucuda okunuyor; birkaç dakika sonra aşağı çekerek yenileyin.'),
               for (final h in v.hatalar) BilgiKutusu(uyari: true, yazi: h),
               if (gecerli.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 20),
-                  child: Text('Henüz okunmuş döküm yok. Sunucu dökümleri arka planda okuyor; birkaç dakika sonra aşağı çekerek yenileyin.',
-                      style: TextStyle(color: Renk.soluk)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: Text('${Donem.yil} yılı için okunmuş döküm yok. Dosyalar yüklendiyse sunucu arka planda okuyor; birkaç dakika sonra aşağı çekerek yenileyin.',
+                      style: const TextStyle(color: Renk.soluk)),
                 )
               else
                 ..._ay(v, gecerli),
