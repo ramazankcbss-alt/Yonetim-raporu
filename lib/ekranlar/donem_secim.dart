@@ -72,7 +72,7 @@ class DonemSecimEkran extends StatelessWidget {
             child: Text('Yıllara göre karşılaştırma', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           ),
         if (v != null) _Karsilastirma(yillaraGoreKarsilastir(v.suruHareketleri, Donem.karsilastirmaYillari)),
-        if (v != null) _HastalikKarsilastirma(gecmis: v.gecmis),
+        if (v != null) _HastalikKarsilastirma(gecmis: v.gecmis, saglik: v.saglikKayit),
         if (v != null)
           Card(
             margin: const EdgeInsets.only(top: 10),
@@ -165,12 +165,13 @@ class _Acilir extends StatelessWidget {
 
 /// Hastalık vakaları: yılların aynı dönemi (Ocak–son kayıtlı ay), en sık görülen hastalıklar.
 class _HastalikKarsilastirma extends StatelessWidget {
-  const _HastalikKarsilastirma({required this.gecmis});
+  const _HastalikKarsilastirma({required this.gecmis, this.saglik = const []});
   final List<GecmisVeri> gecmis;
+  final List<List<Object?>> saglik;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<HastalikKaydi>>(
-        future: hastalikYukle(gecmis),
+        future: hastalikYukle(gecmis, saglik: saglik),
         builder: (context, s) {
           final l = s.data ?? const <HastalikKaydi>[];
           final yillar = <int>{for (final k in l) if (Donem.karsilastirmaYillari.contains(k.yil)) k.yil}.toList()..sort();

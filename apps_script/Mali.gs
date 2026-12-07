@@ -233,7 +233,9 @@ function maliKaynakDegerleri_(id) {
 
 /** mali_veri.json'u üretir ve Mali Raporlar klasöründeki dosyanın üzerine yazar. */
 function maliUret_() {
-  var gider = maliKaynakDegerleri_(MALI_GIDER_ID_), gelir = maliKaynakDegerleri_(MALI_GELIR_ID_);
+  // Yeni yıl dosyası ("Fatura Listesi 2027" …) varsa o yılın faturaları yalnızca oradan alınır.
+  var gider = ysFaturaEkle_(maliKaynakDegerleri_(MALI_GIDER_ID_), 'Gider Faturaları', 'Belge tarihi');
+  var gelir = ysFaturaEkle_(maliKaynakDegerleri_(MALI_GELIR_ID_), 'Gelir Faturaları', 'Faturalama tarihi');
   var o = maliUretCekirdek_(gider, gelir, 'https://drive.google.com/file/d/' + MALI_GIDER_ID_ + '/view',
     'https://drive.google.com/file/d/' + MALI_GELIR_ID_ + '/view', Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd'));
   if (!o.fatura.length || !o.gelirGider.gider.length) return { hata: 'Fatura listesi okunamadı; mevcut dosya korunuyor.' };
@@ -245,7 +247,7 @@ function maliUret_() {
 /** Kaynak dosyalardan biri değiştiyse yeniden üretir (veri toplanırken ve günlük çalışmada). */
 function maliGuncelle_() {
   var pr = PropertiesService.getScriptProperties();
-  var imza = [MALI_GIDER_ID_, MALI_GELIR_ID_].map(function (id) { return DriveApp.getFileById(id).getLastUpdated().getTime(); }).join('|');
+  var imza = maliImza_();
   if (pr.getProperty('maliUretim') === imza) return { durum: 'güncel' };
   var r = maliUret_();
   if (!r.hata) pr.setProperty('maliUretim', imza);
@@ -255,7 +257,11 @@ function maliGuncelle_() {
 /** Elle çalıştırma: Mali Raporlar verisini hemen yeniden üretir ve sonucu günlüğe yazar. */
 function maliHazirla() {
   var r = maliUret_();
-  if (!r.hata) PropertiesService.getScriptProperties().setProperty('maliUretim',
-    [MALI_GIDER_ID_, MALI_GELIR_ID_].map(function (id) { return DriveApp.getFileById(id).getLastUpdated().getTime(); }).join('|'));
+  if (!r.hata) PropertiesService.getScriptProperties().setProperty('maliUretim', maliImza_());
   Logger.log('Mali Raporlar: ' + JSON.stringify(r));
+}
+
+/** Kaynak dosyaların (ana gider, ana gelir ve fatura yıl dosyaları) değişiklik imzası. */
+function maliImza_() {
+  return [MALI_GIDER_ID_, MALI_GELIR_ID_].map(function (id) { return DriveApp.getFileById(id).getLastUpdated().getTime(); }).join('|') + '|' + ysFaturaImza_();
 }

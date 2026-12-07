@@ -825,7 +825,14 @@ function maliyetTakipYillariGuncelle_() {
     var imza = kid + ':' + DriveApp.getFileById(kid).getLastUpdated().getTime();
     if (pr.getProperty('mtUretim_' + y) === imza && mtYilCiktiId_(y, false)) { sonuc[y] = 'güncel'; continue; }
     var ss = SpreadsheetApp.openById(kid);
-    var o = maliyetTakipUretCekirdek_(function (ad) { var sh = ss.getSheetByName(ad); return sh ? sh.getDataRange().getValues() : null; }, y);
+    var oku = function (ad) { var sh = ss.getSheetByName(ad); return sh ? sh.getDataRange().getValues() : null; };
+    var sade = mtSadeMi_(oku);
+    var o = sade ? maliyetTakipSadeCekirdek_(oku, y) : maliyetTakipUretCekirdek_(oku, y);
+    if (sade && !o.hayvancilik.length && !o.tarim_ekilis.length && !o.tarim_ortak.length) {
+      pr.deleteProperty('MT_HATA_' + y);
+      sonuc[y] = 'henüz veri yok';
+      continue;
+    }
     if (!o.hayvancilik.length && !o.tarim_ekilis.length) {
       pr.setProperty('MT_HATA_' + y, 'Dosya bulundu ancak 2026 düzeninde okunamadı (sayfa adları ya da sütunlar farklı).');
       sonuc[y] = 'okunamadı';

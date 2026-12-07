@@ -32,7 +32,7 @@ class _HastalikEkranState extends State<HastalikEkran> {
   @override
   void initState() {
     super.initState();
-    hastalikYukle(widget.veri.gecmis).then((l) {
+    hastalikYukle(widget.veri.gecmis, saglik: widget.veri.saglikKayit).then((l) {
       if (!mounted) return;
       // Varsayılan: tüm yıllar; liste yıl → ay olarak gruplanır.
       setState(() => _hepsi = l);

@@ -171,7 +171,7 @@ class StokSayimi {
       final rows = e.value as List;
       final b = [for (final x in rows.first as List) '${x ?? ''}'.trim().toUpperCase()];
       int i(String ad) => b.indexOf(ad);
-      final iKod = i('MALZ KOD'), iAd = i('MALZ'), iStok = i('STOK'), iSayim = i('SAYIM');
+      final iKod = i('MALZ KOD'), iAd = i('MALZ') >= 0 ? i('MALZ') : i('MALZEME'), iStok = i('STOK'), iSayim = i('SAYIM');
       final iAnac = i('ANAÇ TÜKETİM'), iGenc = i('GENÇ TÜKETİM');
       if (iAd < 0 || iSayim < 0) continue;
       final birimRe = RegExp(r'^(KG|ADT|L|LT|TON|M3|PKT)$', caseSensitive: false);

@@ -34,4 +34,24 @@ void main() {
     expect(l.where((k) => k.tarih == null).single.adet, 1);
     expect(l.where((k) => k.tarih != null).single.tarih, DateTime(2026, 3, 4));
   });
+  test('Sağlık şablonu dilimi arşivin yerine geçer, Bilgi Bankası ikisinin de önündedir', () {
+    const arsiv = [
+      HastalikKaydi(2040, 1, 'Şekersüt', 'İnek', 'Mastit', 'Kuru', 5),
+      HastalikKaydi(2040, 1, 'Aslım', 'Besi danası', 'İshal', 'Ölüm', 2),
+      HastalikKaydi(2040, 2, 'Şekersüt', 'İnek', 'Mastit', 'Kuru', 9),
+    ];
+    final saglik = saglikKayitlari(const [
+      [2040, 1, 12, 'Şekersüt', 'İnek', 'Mastit', 'Tedavi (kalım)', 3],
+      [2040, 2, 4, 'Şekersüt', 'Buzağı', 'İshal', 'Ölüm', 1],
+      ['bozuk'],
+    ]);
+    expect(saglik.length, 2);
+    expect(saglik.first.tarih, DateTime(2040, 1, 12));
+    const g = [GecmisVeri(yil: '2040', ay: 'Şubat', alan: 'Şekersüt', konu: 'Hastalık kaydı', gosterge: 'İnek · Mastit · Kuru', sayi: 6)];
+    final l = hastalikBirlestir(arsiv, g, saglik: saglik);
+    final ocak = l.where((k) => k.ciftlik == 'Şekersüt' && k.ay == 1).toList();
+    expect([ocak.single.adet, ocak.single.sonuc], [3, 'Tedavi (kalım)']);
+    expect(l.where((k) => k.ciftlik == 'Şekersüt' && k.ay == 2).single.adet, 6);
+    expect(l.any((k) => k.ciftlik == 'Aslım'), isTrue);
+  });
 }

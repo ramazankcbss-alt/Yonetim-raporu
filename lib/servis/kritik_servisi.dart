@@ -30,7 +30,7 @@ class KritikServisi {
 
   static Future<({KritikSonuc sonuc, DateTime zaman})> _hesapla(RaporVerisi v) async {
     final rF = CiftlikRaporu.yukle().then<CiftlikRaporu?>((x) => x).catchError((Object _) => null);
-    final hF = hastalikYukle(v.gecmis).catchError((Object _) => <HastalikKaydi>[]);
+    final hF = hastalikYukle(v.gecmis, saglik: v.saglikKayit).catchError((Object _) => <HastalikKaydi>[]);
     final r = await rF, h = await hF;
     final simdi = DateTime.now();
     return (

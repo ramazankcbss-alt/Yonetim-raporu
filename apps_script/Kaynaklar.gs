@@ -85,17 +85,28 @@ function veriKalitesi_() {
 var SURU_HAREKETLERI_ID = '1yp23PwaA_kFXMapnLQGZfcVhjzcTTbujSUJS3m77y48';
 
 function suruHareketleriOku_() {
-  return onbellekli_('suruHareketleri_v2', 1800, function () {
+  return onbellekli_('suruHareketleri_v3', 1800, function () {
     // Bütün yıl sayfaları (2020–…) okunur.
     var ss = SpreadsheetApp.openById(SURU_HAREKETLERI_ID), sayfalar = {};
+    function oku(sh) {
+      var n = sh.getLastRow();
+      if (n < 3) return null;
+      return sh.getRange(1, 1, n, Math.max(sh.getLastColumn(), 14)).getValues().map(function (r) {
+        return r.map(function (x) { return x instanceof Date ? '' : x; });
+      });
+    }
     ss.getSheets().forEach(function (sh) {
       var y = sh.getName().trim();
       if (!/^20\d\d$/.test(y)) return;
-      var n = sh.getLastRow();
-      if (n < 3) return;
-      sayfalar[y] = sh.getRange(1, 1, n, Math.max(sh.getLastColumn(), 14)).getValues().map(function (r) {
-        return r.map(function (x) { return x instanceof Date ? '' : x; });
-      });
+      var v = oku(sh);
+      if (v) sayfalar[y] = v;
+    });
+    // Yeni yıl dosyası ("SÜRÜ HAREKETLERİ 2027" …): o yılın sayfası esastır.
+    yilSablonlari_('SÜRÜ HAREKETLERİ ').forEach(function (d) {
+      try {
+        var sh = SpreadsheetApp.openById(d.id).getSheetByName(String(d.yil)), v = sh ? oku(sh) : null;
+        if (v) sayfalar[String(d.yil)] = v;
+      } catch (e) {}
     });
     return { dosya: ss.getName(), guncelleme: Utilities.formatDate(DriveApp.getFileById(SURU_HAREKETLERI_ID).getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss"), sayfalar: sayfalar };
   });
@@ -105,7 +116,7 @@ function suruHareketleriOku_() {
 // STOK SAYIMI: adında "Stok Sayımları" geçen en yeni tablo; üretim yeri sayfaları (1604, 1605, …).
 // KVKK: yalnızca başlıklı sütunlar okunur (ÜY, DY, malzeme kodu ve adı, birim, stok, sayım, tüketim);
 // başlıklardan sonra gelen açıklama sütunları (kişi adı içerebilir) okunmaz.
-var STOK_BASLIKLARI_ = ['ÜY', 'DY', 'MALZ KOD', 'MALZ', 'ÖB', 'STOK', 'SAYIM', 'ANAÇ TÜKETİM', 'GENÇ TÜKETİM'];
+var STOK_BASLIKLARI_ = ['ÜY', 'DY', 'DY KOD', 'MALZ KOD', 'MALZ', 'MALZEME', 'ÖB', 'STOK', 'SAYIM', 'ANAÇ TÜKETİM', 'GENÇ TÜKETİM'];
 
 function stokSayimiOku_() {
   var l = stokSayimlariOku_();

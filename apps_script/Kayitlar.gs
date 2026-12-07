@@ -185,9 +185,16 @@ function formBildirimleri_() {
 // ---------------------------------------------------------------------------
 
 function bakimOnarimOku_(tz) {
+  // Ana tablo ve yeni yıl dosyaları ("Bakım Onarım Kayıtları 2027" …); aynı sütun adlarıyla okunur.
+  var l = bakimOnarimTablo_(BAKIM_TABLO_ID, tz);
+  yilSablonlari_('Bakım Onarım Kayıtları ').forEach(function (d) { l = l.concat(bakimOnarimTablo_(d.id, tz)); });
+  return l;
+}
+
+function bakimOnarimTablo_(id, tz) {
   var sh;
   try {
-    var t = SpreadsheetApp.openById(BAKIM_TABLO_ID);
+    var t = SpreadsheetApp.openById(id);
     sh = t.getSheetByName('Kayıtlar') || t.getSheets()[0];
   } catch (e) {
     return [];

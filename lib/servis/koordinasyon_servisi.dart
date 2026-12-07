@@ -62,7 +62,7 @@ class KoordinasyonServisi {
     final suruF = dene([Bolum.suruEnvanteri], () async => SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri(tum: tum)));
     final rasyonF = dene([Bolum.rasyonYem], () async => Rasyonlar.json(await VeriDeposu.ben.rasyon(tum: tum)));
     final raporF = dene([Bolum.ciftlikSonuclari], () => CiftlikRaporu.yukle(tum: tum));
-    final hastalikF = dene([Bolum.saglikVeteriner], () => hastalikYukle(v?.gecmis ?? const []));
+    final hastalikF = dene([Bolum.saglikVeteriner], () => hastalikYukle(v?.gecmis ?? const [], saglik: v?.saglikKayit ?? const []));
     final suru = await suruF, rasyon = await rasyonF, rapor = await raporF, hastalik = await hastalikF;
 
     MaliyetTakip? mt = rapor?.mt;

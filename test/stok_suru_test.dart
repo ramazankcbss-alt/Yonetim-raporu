@@ -60,4 +60,21 @@ void main() {
     expect(s.sayfalar['1611']!.first.birim, 'KG');
     expect(s.toplam('1613', (x) => x.ad.contains('SILAJ')), 7000000);
   });
+
+  test('stok sayımı: "MALZEME" başlığı da malzeme adı sayılır', () {
+    final s = StokSayimi.json({
+      'dosya': 'Çiftlikler : 2040 Ocak Stok Sayımları Ve Tüketimleri',
+      'sayfalar': {
+        '1614': [
+          ['ÜY', 'DY', 'DY KOD', 'MALZ KOD', 'MALZEME', 'ÖB', 'STOK', 'SAYIM', 'ANAÇ TÜKETİM', 'GENÇ TÜKETİM'],
+          ['1614', 'Depo', '1', '9', 'ÖRNEK YEM', 'KG', '', '500', '40', '10'],
+        ],
+      },
+    });
+    final k = s.sayfalar['1614']!.single;
+    expect(k.ad, 'ÖRNEK YEM');
+    expect(k.kod, '9');
+    expect(k.sayim, 500);
+    expect(k.gencTuketim, 10);
+  });
 }

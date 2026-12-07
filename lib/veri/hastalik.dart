@@ -51,27 +51,41 @@ HastalikKaydi? gecmistenHastalik(GecmisVeri x) {
   return HastalikKaydi(x.yilNo, ay, x.alan, p[0], p[1], p[2], (x.sayi ?? 0).round());
 }
 
-Future<List<HastalikKaydi>> hastalikYukle(List<GecmisVeri> gecmis) async {
+/// Sağlık Kayıtları <yıl> şablonundan gelen satırlar: [yıl, ay, gün, çiftlik, hayvan grubu, hastalık, sonuç, adet].
+List<HastalikKaydi> saglikKayitlari(List<List<Object?>> l) => [
+      for (final r in l)
+        if (r.length >= 8 && r[0] is num && r[1] is num && r[7] is num)
+          HastalikKaydi((r[0] as num).toInt(), (r[1] as num).toInt(), '${r[3]}', '${r[4]}', '${r[5]}', '${r[6]}',
+              (r[7] as num).toInt(),
+              gun: r[2] is num ? (r[2] as num).toInt() : 0),
+    ];
+
+Future<List<HastalikKaydi>> hastalikYukle(List<GecmisVeri> gecmis, {List<List<Object?>> saglik = const []}) async {
   var arsiv = <HastalikKaydi>[];
   try {
     final m = UygulamaDosyalari.metin('hastalik');
     if (m != null) arsiv = hastalikJsonCoz(m);
   } catch (_) {}
-  final l = hastalikBirlestir(arsiv, gecmis);
+  final l = hastalikBirlestir(arsiv, gecmis, saglik: saglikKayitlari(saglik));
   // Seçili çalışma yılı: yalnızca o yılın kayıtları (yıllar karışmaz).
   final y = Donem.secili.value;
   return y == null ? l : [for (final k in l) if (k.yil == y) k];
 }
 
-/// Bilgi Bankası'ndaki "Hastalık kaydı" satırları bir (yıl, ay, çiftlik)
-/// diliminin tamamını verir: o dilimde arşivdeki kayıtların yerine geçer.
+/// Bir (yıl, ay, çiftlik) dilimini öncelik sırasıyla tek kaynaktan alır; kayıtlar iki kez sayılmaz:
+/// Bilgi Bankası "Hastalık kaydı" satırları > Sağlık Kayıtları <yıl> şablonu > hastalık arşivi.
 /// Adedi 0 olan satırlar (düzeltmede kaldırılan gösterge) gösterilmez.
-List<HastalikKaydi> hastalikBirlestir(List<HastalikKaydi> arsiv, List<GecmisVeri> gecmis) {
+List<HastalikKaydi> hastalikBirlestir(List<HastalikKaydi> arsiv, List<GecmisVeri> gecmis,
+    {List<HastalikKaydi> saglik = const []}) {
+  String d(HastalikKaydi k) => '${k.yil}|${k.ay}|${k.ciftlik}';
   final ek = [for (final x in gecmis) if (gecmistenHastalik(x) case final k?) k];
-  final dilim = {for (final k in ek) '${k.yil}|${k.ay}|${k.ciftlik}'};
+  final dilim = {for (final k in ek) d(k)};
+  final sablon = [for (final k in saglik) if (!dilim.contains(d(k))) k];
+  final sablonDilim = {for (final k in sablon) d(k)};
   return [
     for (final k in arsiv)
-      if (!dilim.contains('${k.yil}|${k.ay}|${k.ciftlik}')) k,
+      if (!dilim.contains(d(k)) && !sablonDilim.contains(d(k))) k,
+    ...sablon,
     for (final k in ek)
       if (k.adet > 0) k,
   ];

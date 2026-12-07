@@ -44,7 +44,7 @@ class _GenelSoruEkranState extends State<GenelSoruEkran> {
     CiftlikRaporu.yukle().then((r) {
       if (mounted) setState(() => _rapor = r);
     }).catchError((_) {});
-    hastalikYukle(widget.veri.gecmis).then((l) {
+    hastalikYukle(widget.veri.gecmis, saglik: widget.veri.saglikKayit).then((l) {
       if (mounted) setState(() => _hastalik = l);
     }).catchError((_) {});
     KoordinasyonServisi.hazirla().then((m) {
