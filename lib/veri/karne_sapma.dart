@@ -292,7 +292,10 @@ List<Sapma> sapmalar({
   MaliyetTakip? mt,
   CiftlikRaporTam? tam,
   int aySayisi = 3,
+  bool yilIci = false,
 }) {
+  // yilIci: karşılaştırma yalnızca aynı yılın önceki aylarıyla (yıllar birbirine karışmaz, 07.12.2026 kararı).
+  final ortAdi = yilIci ? 'yıl içi önceki aylar ortalaması' : 'önceki 12 ay ortalaması';
   final out = <Sapma>[];
   final ilk = sonAy - aySayisi + 1;
 
@@ -303,7 +306,7 @@ List<Sapma> sapmalar({
     for (var i = 0; i < l.length; i++) {
       final b = l[i];
       if (b.yil != yil || b.ayNo < ilk || b.ayNo > sonAy) continue;
-      final once = l.sublist(i - 12 < 0 ? 0 : i - 12, i);
+      final once = [for (final x in l.sublist(i - 12 < 0 ? 0 : i - 12, i)) if (!yilIci || x.yil == yil) x];
       final lm = b.toplam / b.miktar, fiyat = b.satisMiktar > 0 ? b.satisTl / b.satisMiktar : null;
       if (fiyat != null && lm > fiyat) {
         out.add(Sapma(
@@ -344,7 +347,7 @@ List<Sapma> sapmalar({
         ciftlik: c,
         yil: b.yil,
         ay: b.ayNo,
-        baslik: 'Süt maliyeti ${_tl(lm)}/L; önceki 12 ay ortalaması ${_tl(ort)}/L (${_yuzde((lm / ort - 1) * 100)})',
+        baslik: 'Süt maliyeti ${_tl(lm)}/L; $ortAdi ${_tl(ort)}/L (${_yuzde((lm / ort - 1) * 100)})',
         nedenler: nedenler.isEmpty ? ['Artış bileşenlere dağılmış; tek bir kalem öne çıkmıyor.'] : nedenler,
         detay: [
           for (final t in kSutCiftlikTanimlari)
@@ -362,6 +365,7 @@ List<Sapma> sapmalar({
       final once = <double>[];
       for (var k = 1; k <= 12; k++) {
         final t = DateTime(yil, m - k);
+        if (yilIci && t.year != yil) break;
         final x = muhasebeGideri(muhasebe, c, t.year, t.month);
         if (x != null) once.add(x);
       }
@@ -404,7 +408,7 @@ List<Sapma> sapmalar({
         ciftlik: c,
         yil: yil,
         ay: m,
-        baslik: 'Gider ${_mn(g)}; önceki 12 ay ortalaması ${_mn(ort)} (${_yuzde((g / ort - 1) * 100)})',
+        baslik: 'Gider ${_mn(g)}; $ortAdi ${_mn(ort)} (${_yuzde((g / ort - 1) * 100)})',
         nedenler: nedenler.isEmpty
             ? ['Faturalarda öne çıkan bir kalem yok; artış faturasız giderlerde (personel, amortisman, stoktan kullanım) olabilir.']
             : nedenler,

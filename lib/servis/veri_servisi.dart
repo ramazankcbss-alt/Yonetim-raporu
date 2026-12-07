@@ -9,6 +9,8 @@ import '../veri/model.dart';
 import '../veri/dosyalar.dart';
 import 'web_kopru.dart';
 import '../veri/ozel.dart';
+import '../veri/yil_ayikla.dart';
+import 'donem.dart';
 
 /// Rapor PDF'inde görünen bilgiler (Ayarlar ekranından).
 class RaporAyari {
@@ -65,7 +67,32 @@ class VeriDeposu extends ChangeNotifier {
   static const _kAlici = 'rapor_alici';
 
   String? link;
+
+  /// Seçili çalışma yılına göre ayıklanmış veri (ekranlar bunu kullanır; başka yılın kaydı yoktur).
   RaporVerisi? veri;
+
+  /// Ayıklanmamış veri: yalnızca Yıllar ekranındaki karşılaştırma, arşiv ve bildirimler için.
+  RaporVerisi? tumVeri;
+  Map<String, dynamic>? _sonJson;
+  bool _donemDinleniyor = false;
+
+  /// Sunucu verisinden tam ve seçili yıla göre ayıklanmış veriyi kurar.
+  RaporVerisi _kur(Map<String, dynamic> j) {
+    _sonJson = j;
+    final t = RaporVerisi.json(j);
+    tumVeri = t;
+    final y = Donem.secili.value;
+    veri = y == null ? t : RaporVerisi.json(yilAyikla(j, y));
+    if (!_donemDinleniyor) {
+      _donemDinleniyor = true;
+      Donem.secili.addListener(() {
+        if (_sonJson == null) return;
+        _kur(_sonJson!);
+        notifyListeners();
+      });
+    }
+    return t;
+  }
 
   /// Haritadan yapılan, sunucudan henüz geri gelmemiş parsel girişleri (anında görünsün diye).
   final List<(DateTime, SezonParsel)> _yerelParsel = [];
@@ -115,12 +142,14 @@ class VeriDeposu extends ChangeNotifier {
     if (ham != null) {
       try {
         final j = jsonDecode(ham) as Map<String, dynamic>;
-        veri = RaporVerisi.json(j);
+        _kur(j);
         UygulamaDosyalari.guncelle(j['dosyalar']);
         final z = p.getInt(_kOnbellekZaman);
         sonAlinma = z == null ? null : DateTime.fromMillisecondsSinceEpoch(z);
       } catch (_) {
         veri = null;
+        tumVeri = null;
+        _sonJson = null;
       }
     }
     notifyListeners();
@@ -135,6 +164,8 @@ class VeriDeposu extends ChangeNotifier {
     // Sahibi olarak açıldıysa uygulamanın tamamı (paylaşım değil) gösterilir.
     link = webSahip ? 'kopru://panel?anahtar=sahip' : 'kopru://panel?anahtar=pkopru-sirket-paneli';
     veri = null;
+    tumVeri = null;
+    _sonJson = null;
     UygulamaDosyalari.temizle();
     notifyListeners();
   }
@@ -168,6 +199,8 @@ class VeriDeposu extends ChangeNotifier {
     await p.remove(_kOnbellekZaman);
     link = null;
     veri = null;
+    tumVeri = null;
+    _sonJson = null;
     UygulamaDosyalari.temizle();
     sonAlinma = null;
     hata = null;
@@ -236,7 +269,7 @@ class VeriDeposu extends ChangeNotifier {
       if (j['paylasimKapali'] == true) await _paylasimKapandi();
       throw VeriHatasi((j['hata'] ?? 'Veri alınamadı.').toString());
     }
-    final v = RaporVerisi.json(j);
+    final v = _kur(j);
     UygulamaDosyalari.guncelle(j['dosyalar']);
     final simdi = DateTime.now();
     if (!kopru) {
@@ -244,7 +277,6 @@ class VeriDeposu extends ChangeNotifier {
       await p.setString(_kOnbellek, ham);
       await p.setInt(_kOnbellekZaman, simdi.millisecondsSinceEpoch);
     }
-    veri = v;
     sonAlinma = simdi;
     hata = null;
     // Bu çekim başlamadan önce kaydedilen yerel girişler artık sunucu verisinde.
@@ -267,6 +299,8 @@ class VeriDeposu extends ChangeNotifier {
     await p.remove(_kOnbellek);
     await p.remove(_kOnbellekZaman);
     veri = null;
+    tumVeri = null;
+    _sonJson = null;
     UygulamaDosyalari.temizle();
     sonAlinma = null;
     paylasimKapali = true;
@@ -440,8 +474,11 @@ class VeriDeposu extends ChangeNotifier {
       final h = j is Map ? j['hata'] : null;
       throw VeriHatasi((h ?? 'İşlem yapılamadı.').toString());
     }
-    return j;
+    // Yıla bağlı bölüm verileri seçili çalışma yılına göre ayıklanır (yıllar birbirine karışmaz).
+    return _yillik.contains(tur) ? yilAyikla(j, Donem.secili.value) : j;
   }
+
+  static const _yillik = {'rasyon', 'rasyonAy', 'suruEnvanteri', 'sapMaliyet'};
 
   /// "Eşitle": kaynak tablolardaki yeni günleri rapora çeker, sonra veriyi
   /// yeniler. Kullanıcıya gösterilecek özet mesajı döndürür.

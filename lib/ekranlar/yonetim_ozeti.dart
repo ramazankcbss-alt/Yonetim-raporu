@@ -4,6 +4,7 @@ import 'package:printing/printing.dart';
 import '../bicim.dart';
 import '../pdf/rapor_pdf.dart';
 import '../servis/bildirim_servisi.dart';
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/kaynak_baglanti.dart';
@@ -68,8 +69,9 @@ class _Icerik extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kg = mtKgMaliyetleri(v);
-    final h1 = GelirGiderHavuzu.hesapla(faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: kg);
-    final h2 = GelirGiderHavuzu.hesapla(faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: kg, senaryo: 2);
+    // Seçili çalışma yılı (yıllar birbirine karışmaz; karşılaştırma Yıllar ekranındadır).
+    final h1 = GelirGiderHavuzu.hesapla(faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: kg, yil: Donem.yil);
+    final h2 = GelirGiderHavuzu.hesapla(faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: kg, senaryo: 2, yil: Donem.yil);
     final mt = maliyetTakipVerisi();
     final tarim = v.tarimsalUretim.bos
         ? null
@@ -86,7 +88,7 @@ class _Icerik extends StatelessWidget {
             eskAylik: v.eskAylik, eskKaynak: v.eskKaynak, eskPlan: EskPlan.coz(v.kaynakTablolari), eskFiyat: eskSozlesmeFiyatlari(v.kaynakTablolari));
     final sap = r == null || h1.sonMuhasebeAyi == 0
         ? const <Sapma>[]
-        : sapmalar(muhasebe: r!, suru: v.suruHareketleri, faturalar: v.mali.gelirGider, yil: h1.yil, sonAy: h1.sonMuhasebeAyi, mt: mt, tam: v.ciftlikRaporTam);
+        : sapmalar(muhasebe: r!, suru: v.suruHareketleri, faturalar: v.mali.gelirGider, yil: h1.yil, sonAy: h1.sonMuhasebeAyi, mt: mt, tam: v.ciftlikRaporTam, yilIci: true);
     final kalite = VeriKalitesi.hesapla(v, r);
     final gundem = yonetimGundemi(v.kaynakTablolari);
     final alarmlar = [for (final s in sap) if (s.alarm && s.ay == h1.sonMuhasebeAyi && s.yil == h1.yil) s];
@@ -283,9 +285,9 @@ class _KarneKarti extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(k.baslik, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.anaKoyu, fontSize: 13.5)),
-          Text(k.donem, style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+          Text(k.donem.replaceAll(' · geçen yılın aynı ayıyla', ''), style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
           for (final g in k.gostergeler)
-            if (g.deger != null || g.gecenYil != null || g.gecmis != null)
+            if (g.deger != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -293,19 +295,7 @@ class _KarneKarti extends StatelessWidget {
                   Expanded(child: Text('${g.ad} (${g.birim})', style: const TextStyle(fontSize: 13, color: Renk.soluk))),
                   Text(g.deger == null ? '—' : sayi(g.deger, ondalik: g.ondalik),
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  SizedBox(
-                    width: 112,
-                    child: Text(
-                      g.gecenYil == null
-                          ? ''
-                          : ' ${sayi(g.gecenYil, ondalik: g.ondalik)}${g.degisim == null ? '' : ' (${g.degisim! >= 0 ? '+' : '−'}%${sayi(g.degisim!.abs())})'}',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 12, color: g.iyi == null ? Renk.soluk : (g.iyi! ? Renk.yesil : Renk.kirmizi)),
-                    ),
-                  ),
                 ]),
-                if (g.gecmis != null)
-                  Text(g.gecmis!, style: const TextStyle(fontSize: 11, color: Renk.soluk)),
                 ]),
               ),
         ]),
