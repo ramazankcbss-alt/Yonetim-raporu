@@ -1,0 +1,199 @@
+/**
+ * Veteriner İşlemleri menüsü (2027 … VETERİNER HEKİM UYGULAMALARI dosyaları; dört çiftlikte aynı kod).
+ * Formu sayfanın 1. satırındaki başlıklardan kurar; formüllü (gri) sütunlara yazmaz; seçenekleri Listeler sayfasından alır.
+ * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
+ * @OnlyCurrentDoc
+ */
+var VM_HARIC_ = ['Açıklama', 'Listeler'];
+var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
+/** Başlık → Listeler sayfasındaki liste adı. */
+var VM_LISTE_ = [
+  [/^HAYVAN GRUBU$/, 'Hayvan grubu'], [/^GEBELİK DURUMU$/, 'Gebelik durumu'], [/^TEŞHİS$/, 'Teşhis'],
+  [/CİNSİYET$/, 'Cinsiyet'], [/^DÜVE \/ İNEK$/, 'Düve / İnek'], [/^İKİZ \/ TEK$/, 'İkiz / Tek'], [/IRK$/, 'Irk'],
+  [/^BUZAĞI \d DURUM$/, 'Buzağı durumu'], [/^TESPİT$/, 'Tespit'], [/^SİGORTA$/, 'Sigorta'], [/^KESİM TİPİ$/, 'Kesim tipi'],
+  [/^KESİM ŞEKLİ$/, 'Kesim şekli'], [/^UYGULANAN GRUP$/, 'Aşı grubu'], [/^GELDİĞİ YER$/, 'Çiftlik / yer']
+];
+/** Sayfaya özel başlık eşleşmeleri. */
+var VM_SAYFA_LISTE_ = {
+  'TEDAVİ': { 'SONUÇ': 'Tedavi sonucu' }, 'BUZAĞILIK TEDAVİ': { 'SONUÇ': 'Tedavi sonucu' },
+  'GEBELİK MUAYENESİ': { 'SONUÇ': 'Gebelik sonucu' }, 'ABORT - ÖLÜ DOĞUM': { 'TÜR': 'Abort türü' },
+  'SENKRONİZASYON': { 'UYGULAMA': 'Senkronizasyon' }
+};
+/** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
+var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO/;
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Veteriner İşlemleri')
+    .addItem('Kayıt gir', 'vetFormuAc')
+    .addItem('Tedavi sonucunu güncelle', 'vetSonucAc')
+    .addToUi();
+}
+
+function vmListeler_(ss) {
+  var sh = ss.getSheetByName('Listeler'), l = {};
+  if (!sh || sh.getLastRow() < 1) return l;
+  var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
+  for (var c = 0; c < v[0].length; c++) {
+    var ad = String(v[0][c]).trim();
+    if (!ad) continue;
+    l[ad] = [];
+    for (var r = 1; r < v.length; r++) if (String(v[r][c]).trim()) l[ad].push(String(v[r][c]).trim());
+  }
+  return l;
+}
+
+/** Sayfanın form alanları: başlık, sütun, tür (tarih/sayı/metin/kimlik), liste. Formüllü sütunlar alınmaz. */
+function vmAlanlar_(sh, listeler) {
+  var sut = sh.getLastColumn();
+  if (sut < 1) return [];
+  var bas = sh.getRange(1, 1, 1, sut).getDisplayValues()[0], r2 = sh.getRange(2, 1, 1, sut);
+  var form = r2.getFormulas()[0], bicim = r2.getNumberFormats()[0], ozel = VM_SAYFA_LISTE_[sh.getName()] || {}, alan = [];
+  for (var c = 0; c < sut; c++) {
+    var b = String(bas[c]).trim();
+    if (!b || form[c]) continue;
+    var tur = /dd|yyyy/.test(bicim[c]) || /TARİH/.test(b) ? 'tarih' : VM_KIMLIK_.test(b) ? 'kimlik' : /[#0]/.test(bicim[c]) ? 'sayi' : 'metin';
+    var ln = ozel[b];
+    if (!ln) for (var i = 0; i < VM_LISTE_.length; i++) if (VM_LISTE_[i][0].test(b)) { ln = VM_LISTE_[i][1]; break; }
+    alan.push({ b: b, c: c + 1, tur: tur, liste: ln && listeler[ln] ? listeler[ln] : null });
+  }
+  return alan;
+}
+
+function vmSayfalar_(ss) {
+  return ss.getSheets().filter(function (s) { return VM_HARIC_.indexOf(s.getName()) < 0; });
+}
+
+/** A sütunundaki son dolu satırdan sonraki satır (formüller aşağı doğru hazır olduğu için getLastRow kullanılmaz). */
+function vmBosSatir_(sh) {
+  var n = Math.max(sh.getLastRow(), 2), a = sh.getRange(2, 1, n - 1, 1).getValues();
+  for (var i = a.length - 1; i >= 0; i--) if (a[i][0] !== '' && a[i][0] !== null) return i + 3;
+  return 2;
+}
+
+function vmTarih_(s) { var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+
+var VM_STIL_ = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{display:block;margin-top:7px;font-weight:bold;font-size:12px}' +
+  'input,select{width:100%;padding:5px;box-sizing:border-box;font-size:13px}.izgara{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}' +
+  'button{margin-top:12px;padding:9px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}' +
+  '#sonuc{margin-top:10px;font-weight:bold}.not{color:#555;font-size:12px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:8px}' +
+  'td,th{border:1px solid #ccc;padding:4px;font-size:12px}th{background:#3d7a55;color:#fff}</style>';
+
+function vetFormuAc() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), listeler = vmListeler_(ss), aktif = ss.getActiveSheet().getName(), tanim = {};
+  var sayfalar = vmSayfalar_(ss);
+  sayfalar.forEach(function (s) { tanim[s.getName()] = vmAlanlar_(s, listeler); });
+  var adlar = sayfalar.map(function (s) { return s.getName(); });
+  if (adlar.indexOf(aktif) < 0) aktif = adlar[0];
+  var veri = JSON.stringify({ t: tanim, a: adlar, s: aktif }).replace(/</g, '\\u003c');
+  var html = VM_STIL_ +
+    '<label>Kayıt türü (sayfa)</label><select id="sayfa" onchange="kur()"></select>' +
+    '<div class="izgara" id="alanlar"></div>' +
+    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar; listede olmayan bir değer de yazılabilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
+    '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
+    '<script>var V=' + veri + ',seri={};' +
+    'function el(t){return document.createElement(t);}' +
+    'function kur(){var s=document.getElementById("sayfa").value,k=document.getElementById("alanlar");k.innerHTML="";' +
+    'V.t[s].forEach(function(a,i){var l=el("label");l.textContent=a.b;var x=el("input");x.id="a"+i;' +
+    'if(a.tur=="tarih")x.type="date";else if(a.tur=="sayi"){x.type="number";x.step="any";}' +
+    'if(a.liste){var d=el("datalist");d.id="l"+i;a.liste.forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});x.setAttribute("list","l"+i);k.appendChild(d);}' +
+    'if(seri[s]&&seri[s][a.b]!=null&&a.tur!="kimlik")x.value=seri[s][a.b];' +
+    'var d2=el("div");d2.appendChild(l);d2.appendChild(x);k.appendChild(d2);});document.getElementById("sonuc").textContent="";}' +
+    'function kaydet(){var s=document.getElementById("sayfa").value,d={sayfa:s,deger:{}};seri[s]={};' +
+    'V.t[s].forEach(function(a,i){var v=document.getElementById("a"+i).value.trim();d.deger[a.c]=v;seri[s][a.b]=v;});' +
+    'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
+    'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;document.getElementById("btn").disabled=false;' +
+    'V.t[s].forEach(function(a,i){if(a.tur=="kimlik")document.getElementById("a"+i).value="";});' +
+    'var ilk=V.t[s].filter(function(a){return a.tur=="kimlik";})[0];if(ilk)document.getElementById("a"+V.t[s].indexOf(ilk)).focus();})' +
+    '.withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;document.getElementById("btn").disabled=false;}).vetKaydet(d);}' +
+    'var sel=document.getElementById("sayfa");V.a.forEach(function(n){var o=el("option");o.textContent=n;sel.appendChild(o);});sel.value=V.s;kur();' +
+    '</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(720).setHeight(720), 'Veteriner kaydı gir');
+}
+
+function vetKaydet(d) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(d.sayfa);
+  if (!sh) throw new Error('Sayfa bulunamadı: ' + d.sayfa);
+  var alan = vmAlanlar_(sh, {});
+  if (!alan.length || alan[0].c !== 1 || alan[0].tur !== 'tarih') throw new Error('Bu sayfanın ilk sütunu tarih değil; kayıt formdan girilemez.');
+  if (!d.deger[1]) throw new Error(alan[0].b + ' yazılmadı.');
+  if (!alan.some(function (a) { return a.c !== 1 && String(d.deger[a.c] || '') !== ''; })) throw new Error('Tarihten başka hiçbir bilgi yazılmadı.');
+  var lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  try {
+    var r = vmBosSatir_(sh);
+    alan.forEach(function (a) {
+      var v = String(d.deger[a.c] == null ? '' : d.deger[a.c]).trim();
+      if (v === '') return;
+      var cell = sh.getRange(r, a.c);
+      if (a.tur === 'tarih') cell.setValue(vmTarih_(v));
+      else if (a.tur === 'kimlik') cell.setNumberFormat('@').setValue(v);
+      else if (/^-?\d+([.,]\d+)?$/.test(v)) cell.setValue(Number(v.replace(',', '.')));
+      else cell.setValue(v);
+    });
+    return 'Kaydedildi (' + d.sayfa + ', satır ' + r + '). Aynı türden sonraki kayıt için yalnızca numaraları değiştirip yeniden Kaydet\'e basabilirsiniz.';
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- Tedavi sonucunu güncelle ---------- */
+function vetSonucAc() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sayfa = VM_TEDAVI_.filter(function (n) { return ss.getSheetByName(n); });
+  if (!sayfa.length) { SpreadsheetApp.getUi().alert('Bu dosyada TEDAVİ sayfası yok.'); return; }
+  var secenek = (vmListeler_(ss)['Tedavi sonucu'] || []);
+  var veri = JSON.stringify({ s: sayfa, o: secenek }).replace(/</g, '\\u003c');
+  var html = VM_STIL_ +
+    '<div class="izgara"><div><label>Sayfa</label><select id="sayfa"></select></div>' +
+    '<div><label>Küpe no</label><input id="kupe" onkeydown="if(event.key==\'Enter\')ara()"></div></div>' +
+    '<button onclick="ara()">Açık tedavileri bul</button><div id="liste"></div><div id="sonuc"></div>' +
+    '<script>var V=' + veri + ';function el(t,x){var e=document.createElement(t);if(x!=null)e.textContent=x;return e;}' +
+    'var sel=document.getElementById("sayfa");V.s.forEach(function(n){sel.appendChild(el("option",n));});' +
+    'function yaz(m,h){var r=document.getElementById("sonuc");r.style.color=h?"#b00020":"#1f6b3a";r.textContent=m;}' +
+    'function ara(){var k=document.getElementById("kupe").value.trim();if(!k){yaz("Küpe no yazın.",1);return;}yaz("Aranıyor…");' +
+    'google.script.run.withSuccessHandler(goster).withFailureHandler(function(e){yaz(e.message,1);}).vetTedaviAra(sel.value,k);}' +
+    'function goster(L){var d=document.getElementById("liste");d.innerHTML="";yaz("");' +
+    'if(!L.length){yaz("Bu küpe için sonucu girilmemiş tedavi kaydı yok.",1);return;}var t=el("table"),h=t.insertRow();' +
+    '["Tarih","Teşhis","Şimdiki sonuç","Yeni sonuç","Bitiş tarihi",""].forEach(function(x){h.appendChild(el("th",x));});' +
+    'L.forEach(function(k,i){var r=t.insertRow();[k.tarih,k.teshis,k.sonuc||"—"].forEach(function(x){r.insertCell().textContent=x;});' +
+    'var s=el("select");s.id="s"+i;V.o.forEach(function(o){s.appendChild(el("option",o));});r.insertCell().appendChild(s);' +
+    'var b=el("input");b.type="date";b.id="b"+i;b.disabled=!k.bitisVar;r.insertCell().appendChild(b);' +
+    'var btn=el("button","Kaydet");btn.style.margin="0";btn.style.padding="5px 10px";btn.onclick=function(){btn.disabled=true;' +
+    'google.script.run.withSuccessHandler(function(m){yaz(m);r.style.background="#e6f2ea";}).withFailureHandler(function(e){btn.disabled=false;yaz(e.message,1);})' +
+    '.vetSonucKaydet(sel.value,k.r,k.kupe,s.value,b.value);};r.insertCell().appendChild(btn);});d.appendChild(t);}' +
+    '</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(760).setHeight(520), 'Tedavi sonucunu güncelle');
+}
+
+function vmSutun_(sh) {
+  var bas = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (b) { return String(b).trim(); });
+  return { kupe: bas.indexOf('KÜPE NO'), teshis: bas.indexOf('TEŞHİS'), sonuc: bas.indexOf('SONUÇ'), bitis: bas.indexOf('BİTİŞ TARİHİ'), n: bas.length };
+}
+
+function vmNo_(x) { return String(x).replace(/\s+/g, '').toLocaleUpperCase('tr-TR'); }
+
+function vetTedaviAra(sayfa, kupe) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sayfa);
+  if (VM_TEDAVI_.indexOf(sayfa) < 0 || !sh) throw new Error('Sayfa bulunamadı: ' + sayfa);
+  var k = vmSutun_(sh), son = vmBosSatir_(sh) - 1;
+  if (k.kupe < 0 || k.sonuc < 0) throw new Error(sayfa + ' sayfasında KÜPE NO ya da SONUÇ başlığı yok.');
+  if (son < 2) return [];
+  var v = sh.getRange(2, 1, son - 1, k.n).getValues(), aranan = vmNo_(kupe), tz = Session.getScriptTimeZone(), L = [];
+  v.forEach(function (r, i) {
+    var s = String(r[k.sonuc]).trim();
+    if (vmNo_(r[k.kupe]) !== aranan || (s && s !== 'Tedavi sürüyor')) return;
+    L.push({ r: i + 2, kupe: String(r[k.kupe]), tarih: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'dd.MM.yyyy') : String(r[0]),
+      teshis: k.teshis >= 0 ? String(r[k.teshis]) : '', sonuc: s, bitisVar: k.bitis >= 0 });
+  });
+  return L;
+}
+
+function vetSonucKaydet(sayfa, satir, kupe, sonuc, bitis) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sayfa);
+  if (VM_TEDAVI_.indexOf(sayfa) < 0 || !sh) throw new Error('Sayfa bulunamadı: ' + sayfa);
+  if (!sonuc) throw new Error('Sonuç seçilmedi.');
+  var lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  try {
+    var k = vmSutun_(sh);
+    if (vmNo_(sh.getRange(satir, k.kupe + 1).getValue()) !== vmNo_(kupe)) throw new Error('Sayfa değişmiş; küpeyi yeniden arayın.');
+    sh.getRange(satir, k.sonuc + 1).setValue(sonuc);
+    if (bitis && k.bitis >= 0) sh.getRange(satir, k.bitis + 1).setValue(vmTarih_(bitis));
+    return 'Satır ' + satir + ' güncellendi: ' + sonuc + '.';
+  } finally { lock.releaseLock(); }
+}
