@@ -4,7 +4,7 @@
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Başlık → Listeler sayfasındaki liste adı. */
 var VM_LISTE_ = [
@@ -20,9 +20,9 @@ var VM_SAYFA_LISTE_ = {
   'SENKRONİZASYON': { 'UYGULAMA': 'Senkronizasyon' }
 };
 /** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
-var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO/;
+var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO|KARTELA|BİLET NO|KANTAR FİŞİ|PLAKA|İRSALİYE/;
 /** Yalnızca bu başlıklar sayı kutusu olur; diğerlerine (uygulama yapan, konum, ahır …) yazı yazılır. */
-var VM_SAYI_ = /SAYISI|^ADET$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
+var VM_SAYI_ = /SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Veteriner İşlemleri')
@@ -54,6 +54,7 @@ function vmAlanlar_(sh, listeler) {
     var b = String(bas[c]).trim();
     if (!b || form[c]) continue;
     var ln = ozel[b];
+    if (!ln && listeler[b]) ln = b;  // Listeler'de başlıkla aynı adlı liste
     if (!ln) for (var i = 0; i < VM_LISTE_.length; i++) if (VM_LISTE_[i][0].test(b)) { ln = VM_LISTE_[i][1]; break; }
     var tur = /TARİH/.test(b) || /dd|yyyy/.test(bicim[c]) ? 'tarih' : VM_KIMLIK_.test(b) ? 'kimlik' :
       !ln && VM_SAYI_.test(b) && !/DOZ/.test(b) ? 'sayi' : 'metin';
