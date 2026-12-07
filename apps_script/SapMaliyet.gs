@@ -141,9 +141,10 @@ function smArka_() {
 function smOzet_(mod) {
   if (mod === 'tara') { try { smBaslat_(1); } catch (e) {} }
   var o = smOnb_();
-  if (o.bos && mod !== 'tara') { try { smBaslat_(1); } catch (e) {} }
+  var bekleyen = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'smArka_'; });
+  if ((o.bos || o.kalan > 0) && mod !== 'tara' && !bekleyen) { try { smBaslat_(1); } catch (e) {} }
   return o;
 }
 
 /** Editörden elle çalıştırmak için (adı "_" ile biten işlevler listede görünmez). */
-function sapMaliyetOku() { smListe_(300000); }
+function sapMaliyetOku() { var o = smListe_(300000); if (o.kalan > 0) smBaslat_(1); }
