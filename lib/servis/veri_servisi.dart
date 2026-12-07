@@ -442,6 +442,13 @@ class VeriDeposu extends ChangeNotifier {
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
+  /// Aylık kilit: mutabık ayın resmi rakamlarını kapanış olarak uygulamanın kendi tablosuna kaydeder.
+  Future<String> ayKapat(int yil, int ay, List<List<Object>> satirlar) async {
+    final j = await _islem('ayKapat', {'yil': '$yil', 'ay': '$ay', 'kalemler': jsonEncode(satirlar)});
+    await yenile();
+    return (j['mesaj'] ?? 'Kaydedildi.').toString();
+  }
+
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
   Future<Map<String, dynamic>> kmTara({bool yeniden = false}) => _islem('kmTara', {'yeniden': yeniden ? '1' : '0'});

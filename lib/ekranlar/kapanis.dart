@@ -5,6 +5,7 @@ import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
+import '../veri/ay_kapanis.dart';
 import '../veri/kapanis.dart';
 import '../veri/kaynak_merkezi.dart';
 import '../veri/koordinasyon.dart';
@@ -139,12 +140,20 @@ class _KapanisSekmesiState extends State<KapanisSekmesi> {
       if (y * 12 + ay < 2026 * 12 + 10 || DateTime(y, ay + 1, 1).isAfter(bugun)) continue;
       final s = mutabakatHesapla(widget.m, (yil: y, ay: ay), bugun: bugun);
       final fark = s.say(MDurum.fark), bek = s.say(MDurum.bekleniyor);
+      final kap = ayinKapanisi(ayKapanislari(v?.ayKapanis ?? const []), y, ay);
+      final deg = kap.isEmpty ? const <KapanisDegisimi>[] : kapanisDegisimleri(kap, s);
       l.add(KapanisKalemi(
-        baslik: 'Mutabakat – ${raporAylari[ay - 1]} $y',
+        baslik: 'Mutabakat ve ay kapanışı – ${raporAylari[ay - 1]} $y',
         kaynak: 'Koordinasyon Merkezi › Mutabakat',
         sorumlu: 'Kaynakların sorumluları (Mutabakat sekmesinde kalem bazında)',
-        durum: fark > 0 ? KDurum.fark : (s.kayitSuresi ? KDurum.sureIcinde : (bek > 0 ? KDurum.gecikti : KDurum.tamam)),
-        aciklama: '${s.say(MDurum.mutabik)} mutabık, $fark fark, $bek bekleyen kalem.',
+        durum: deg.isNotEmpty || fark > 0
+            ? KDurum.fark
+            : kap.isNotEmpty
+                ? KDurum.tamam
+                : (s.kayitSuresi ? KDurum.sureIcinde : KDurum.gecikti),
+        aciklama: '${s.say(MDurum.mutabik)} mutabık, $fark fark, $bek bekleyen kalem. '
+            '${kap.isEmpty ? 'Ay henüz kapatılmadı.' : 'Ay kapatıldı (${kap.first.tarih}).'}'
+            '${deg.isEmpty ? '' : ' Kapanıştan sonra ${deg.length} kalemin kaynağı değişti.'}',
       ));
     }
     return l;

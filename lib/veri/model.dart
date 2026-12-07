@@ -1139,6 +1139,7 @@ class RaporVerisi {
     this.tarimIslem = const [],
     this.yilDosyalari = const {},
     this.acilisDevri = const [],
+    this.ayKapanis = const [],
     this.ekimDuzeltme = const [],
     this.resmiParsel = const [],
     this.sezonParsel = const [],
@@ -1213,6 +1214,9 @@ class RaporVerisi {
 
   /// Onaylanan yıl açılış devri satırları: Yıl, Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum, Onay tarihi.
   final List<List<Object?>> acilisDevri;
+
+  /// Aylık kilit satırları: Yıl, Ay, Çiftlik, Gösterge, Değer, Kaynak, Kapanış tarihi.
+  final List<List<Object?>> ayKapanis;
   final List<EkimDuzeltme> ekimDuzeltme;
   final List<ResmiParsel> resmiParsel;
   final List<SezonParsel> sezonParsel;
@@ -1365,6 +1369,7 @@ class RaporVerisi {
       ekimPlani: oku('ekimPlani', EkimPlanSatir.oku),
       tarimIslem: oku('tarimIslem', TarimIslemAy.oku),
       acilisDevri: [for (final r in _liste(j['acilisDevri'])) if (r is List) [...r]],
+      ayKapanis: [for (final r in _liste(j['ayKapanis'])) if (r is List) [...r]],
       yilDosyalari: j['yilDosyalari'] is Map<String, dynamic> ? j['yilDosyalari'] as Map<String, dynamic> : const {},
       ekimDuzeltme: oku('ekimDuzeltme', EkimDuzeltme.oku),
       resmiParsel: oku('resmiParsel', ResmiParsel.oku),

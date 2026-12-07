@@ -5,6 +5,7 @@ import '../servis/donem.dart';
 import '../servis/koordinasyon_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import '../veri/ay_kapanis.dart';
 import '../veri/koordinasyon.dart';
 import '../veri/model.dart' show MaliAcik;
 import '../veri/mutabakat.dart';
@@ -30,6 +31,32 @@ const _ilkAy = 2026 * 12 + 10;
 class _MutabakatSekmesiState extends State<MutabakatSekmesi> {
   OrtakAy? _secili;
   bool _acilis = false;
+  bool _kaydediliyor = false;
+
+  Future<void> _kapat(OrtakAy a, MutabakatAyi s) async {
+    final satirlar = kapanisSatirlari(s);
+    final evet = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${ayAdi(a)} kapatılsın mı?'),
+        content: Text('${satirlar.length} kalemin resmi kaynak rakamı kapanış olarak kaydedilir. Kaynakta sonradan değişiklik olursa '
+            'uygulama uyarır. Kaynak dosyalara yazılmaz.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ayı kapat')),
+        ],
+      ),
+    );
+    if (evet != true || !mounted) return;
+    setState(() => _kaydediliyor = true);
+    final m = ScaffoldMessenger.of(context);
+    try {
+      m.showSnackBar(SnackBar(content: Text(await VeriDeposu.ben.ayKapat(a.yil, a.ay, satirlar))));
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('$e')));
+    }
+    if (mounted) setState(() => _kaydediliyor = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +91,10 @@ class _MutabakatSekmesiState extends State<MutabakatSekmesi> {
     }
     final a = aylar.contains(_secili) ? _secili! : aylar.first;
     final s = mutabakatHesapla(m, a, bugun: bugun);
+    final v = VeriDeposu.ben.tumVeri ?? VeriDeposu.ben.veri;
+    final kapanis = ayinKapanisi(ayKapanislari(v?.ayKapanis ?? const []), a.yil, a.ay);
+    final degisim = kapanis.isEmpty ? const <KapanisDegisimi>[] : kapanisDegisimleri(kapanis, s);
+    final sureDoldu = bugun.isAfter(kayitSonGunu(a));
     return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
       secim,
       const BilgiKutusu(
@@ -77,6 +108,15 @@ class _MutabakatSekmesiState extends State<MutabakatSekmesi> {
       ]),
       const SizedBox(height: 10),
       _Ozet(s),
+      _Kilit(
+        a: a,
+        s: s,
+        kapanis: kapanis,
+        degisim: degisim,
+        sureDoldu: sureDoldu,
+        kaydediliyor: _kaydediliyor,
+        kapat: () => _kapat(a, s),
+      ),
       for (final c in ortakCiftlikler)
         if (s.kalemler.any((k) => k.ciftlik == c)) ...[
           BolumBasligi(c, ikon: Icons.agriculture_outlined),
@@ -185,6 +225,69 @@ class _KalemKarti extends StatelessWidget {
           Text(k.aciklama, style: const TextStyle(fontSize: 12, color: Renk.soluk)),
         ]),
       ),
+    );
+  }
+}
+
+/// Aylık kilit: kapanış durumu, kapanmış ayda kaynağı sonradan değişen kalemler ve "Ayı kapat".
+class _Kilit extends StatelessWidget {
+  const _Kilit({
+    required this.a,
+    required this.s,
+    required this.kapanis,
+    required this.degisim,
+    required this.sureDoldu,
+    required this.kaydediliyor,
+    required this.kapat,
+  });
+  final OrtakAy a;
+  final MutabakatAyi s;
+  final List<KapanisKaydi> kapanis;
+  final List<KapanisDegisimi> degisim;
+  final bool sureDoldu, kaydediliyor;
+  final VoidCallback kapat;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kapanis.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          BilgiKutusu(yazi: '${ayAdi(a)} kapatıldı (${kapanis.first.tarih}); ${kapanis.length} kalemin kapanış rakamı kayıtlı.'),
+          if (degisim.isNotEmpty)
+            BilgiKutusu(
+                uyari: true,
+                yazi: 'Kapanmış ay değişti: ${degisim.map((d) => '${d.kayit.ciftlik} – ${d.ad}: kapanış ${sayi(d.kayit.deger)}, '
+                    'şimdi ${d.simdi == null ? 'kayıt yok' : sayi(d.simdi)} (${d.kayit.kaynak})').join(' · ')}. '
+                    'Değişikliğin nedeni kaynağın sorumlusuyla teyit edilmeli; uygun görülürse ay yeniden kapatılır.'),
+          if (degisim.isNotEmpty && s.hazir)
+            OutlinedButton(onPressed: kaydediliyor ? null : kapat, child: const Text('Ayı güncel rakamlarla yeniden kapat')),
+        ]),
+      );
+    }
+    if (!sureDoldu) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text('Kayıt süresi ${tarihKisa(kayitSonGunu(a))} tarihinde doluyor; ay bu tarihten sonra kapatılabilir.',
+            style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        FilledButton.icon(
+          onPressed: s.hazir && !kaydediliyor ? kapat : null,
+          icon: const Icon(Icons.lock_outline),
+          label: Text('${ayAdi(a)} ayını kapat'),
+        ),
+        if (!s.hazir)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Ay kapatılamaz: ${s.say(MDurum.fark)} fark, ${s.say(MDurum.bekleniyor)} bekleyen kalem var. '
+                'Farklar kaynağında düzeltilince kapatılabilir.',
+                style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+          ),
+      ]),
     );
   }
 }
