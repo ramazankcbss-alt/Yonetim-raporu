@@ -127,7 +127,7 @@ function adlaDosyaId_(dosyaAdi, varsayilan, onbellek) {
 function uygulamaDosyalari_(adlar) {
   var o = {}, cache = CacheService.getScriptCache();
   adlar.forEach(function (ad) {
-    var id = ad === 'hastalik' ? vetArsivId_() : ad === 'uygulamalar' ? uygulamalarId_() : ad === 'maliyet_takip_2025' ? mt2025Id_() : UYGULAMA_DOSYALARI_[ad];
+    var id = ad === 'hastalik' ? vetArsivId_() : ad === 'uygulamalar' ? uygulamalarId_() : UYGULAMA_DOSYALARI_[ad];
     if (!id) return;
     var k = 'dosya_' + ad + '_' + id, m = parcaliOku_(cache, k);
     if (!m) {
@@ -249,7 +249,7 @@ function veriTopla_(gun) {
     surum: 1,
     olusturma: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss"),
     // Uygulama veri dosyaları (çiftlik raporu, maliyet takip, hastalık arşivi, tarla haritası)
-    dosyalar: (function () { try { maliyetTakipGuncelle_(); } catch (e) {} try { mt2025Guncelle_(); } catch (e) {} return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'maliyet_takip_2025', 'hastalik', 'uygulamalar'].concat(TARLA_DOSYALARI_)); })(),
+    dosyalar: (function () { try { maliyetTakipGuncelle_(); } catch (e) {} return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar'].concat(TARLA_DOSYALARI_)); })(),
     // Tarih, İşletme, Personel, Taşeron, Hayvan, Sağılan, Süt, Doğan Buzağı,
     // İnek/Düve Kesim-Satış, Buzağı Ölümü, Kesilen Dana, İnek Ölüm,
     // Genç Kesim/Satış, Genç Ölüm, Yavru Atma/Ölü Doğum, Ölen Dana,

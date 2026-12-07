@@ -36,7 +36,7 @@ class CiftlikRaporEkran extends StatelessWidget {
                   : const Center(child: CircularProgressIndicator()),
             );
           }
-          return Donem.yil == 2025 ? _Yil2025(r: r) : _Yil2026(r: r);
+          return _Yil2026(r: r);
         },
       );
     }
@@ -59,14 +59,6 @@ class CiftlikRaporEkran extends StatelessWidget {
                   yazi: 'Her yıl ayrı bir bölümdür; içinde kâr / zarar, süt, maliyet takip ve piyasa senaryosu sekmeleri yer alır. '
                       'Kaynak: “${r.kaynak}” (muhasebe gelir tabloları) ve “ÇİFTLİKLER : MALİYET TAKİP” (2025 ve 2026 dosyaları).'),
               const SizedBox(height: 12),
-              if (_yilGoster(2025))
-              _YilKarti(
-                baslik: '2025 yılı',
-                alt: 'Ocak–Aralık 2025 · Konsolide net sonuç ${kz(r.d25Yil(kKonsolide, net))} · '
-                    'Şekersüt ve Pan-Gev verisi Ağustos 2025’ten başlar',
-                ikon: Icons.event_available,
-                dokun: () => ac(_Yil2025(r: r)),
-              ),
               if (_yilGoster(2026))
               _YilKarti(
                 baslik: '2026 yılı',
@@ -158,18 +150,6 @@ class _Yil2026 extends StatelessWidget {
       ]);
 }
 
-class _Yil2025 extends StatelessWidget {
-  const _Yil2025({required this.r});
-  final CiftlikRaporu r;
-  @override
-  Widget build(BuildContext context) => _SekmeliYil(baslik: 'Çiftlik Sonuçları 2025', sekmeler: [
-        ('Kâr / Zarar', _KarZarar2025(r: r)),
-        ('Süt', _Sut2025(r: r)),
-        ('Maliyet Takip', _MaliyetTakip(r: r, yil: 2025)),
-        ('Piyasa Senaryosu', _PiyasaSenaryosu(r: r, sabitYil: 2025)),
-      ]);
-}
-
 class _Yil2027 extends StatelessWidget {
   const _Yil2027();
   @override
@@ -183,125 +163,6 @@ class _Yil2027 extends StatelessWidget {
                   'senaryosu sekmeleriyle doldurulacaktır. Tahmini ya da varsayımsal rakam gösterilmez.'),
         ]),
       );
-}
-
-/// 2025 kâr / zarar: yıl toplamları ve aylık sonuç.
-class _KarZarar2025 extends StatefulWidget {
-  const _KarZarar2025({required this.r});
-  final CiftlikRaporu r;
-  @override
-  State<_KarZarar2025> createState() => _KarZarar2025State();
-}
-
-class _KarZarar2025State extends State<_KarZarar2025> {
-  String _secili = kKonsolide;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = widget.r;
-    final c = _secili;
-    const net = 'Dönem net kârı/zararı', brut = 'Brüt satış kârı/zararı';
-    final aylik = r.aylikSonuc(c, yil: 2025);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 8),
-          child: Text('Kaynak: ${r.kaynak} · Fiili Ocak–Aralık 2025', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
-        ),
-        BilgiKutusu(
-            yazi: '2025 yılında çiftlikler konsolide olarak ${kz(r.d25Yil(kKonsolide, net))} elde etti '
-                '(2024: ${kz(r.d24Yil(kKonsolide, net))}). Brüt satış kârı ${mn(r.d25Yil(kKonsolide, brut))}.'),
-        Secici<String>(
-          secenekler: r.ciftlikler.reversed.toList(),
-          secili: c,
-          etiket: (s) => s,
-          degisti: (s) => setState(() => _secili = s),
-        ),
-        GostergeIzgarasi(kartlar: [
-          for (final (k, f) in [('Net satışlar', mn), (brut, mn), ('FAVÖK (EBITDA)', mn), (net, kz)])
-            _DegerKarti(
-              baslik: '${k == net ? 'Dönem net sonucu' : k} · 2025',
-              deger: f(r.d25Yil(c, k)),
-              renk: k == 'Net satışlar' ? Renk.yazi : _isaretRengi(r.d25Yil(c, k)),
-              alt: '2024: ${f(r.d24Yil(c, k))}',
-            ),
-        ]),
-        const SizedBox(height: 12),
-        Panel(
-          baslik: 'Aylık brüt satış kârı ve dönem net sonucu (2025)',
-          child: aylik.isEmpty
-              ? const Text('Bu görünüm için aylık kırılım dosyada bulunmuyor.', style: TextStyle(color: Renk.soluk))
-              : _AylikGrafik(aylar: aylik),
-        ),
-        Panel(
-          baslik: 'Çiftlik bazında kâr / zarar (Ocak–Aralık 2025)',
-          child: VeriTablosu(
-            ilkSutunGenislik: 150,
-            basliklar: const ['Çiftlik', 'Net satış', 'Satış maliyeti', 'Brüt kâr', 'Net 2025', 'Net 2024'],
-            satirlar: [
-              for (final x in r.ciftlikler)
-                [
-                  x,
-                  mn(r.d25Yil(x, 'Net satışlar')),
-                  mn(r.d25Yil(x, 'Satışların maliyeti')),
-                  mn(r.d25Yil(x, brut)),
-                  mn(r.d25Yil(x, net)),
-                  mn(r.d24Yil(x, net)),
-                ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 2025 süt: muhasebe (satılan mamul maliyeti) ve maliyet takip litre maliyeti yan yana.
-class _Sut2025 extends StatelessWidget {
-  const _Sut2025({required this.r});
-  final CiftlikRaporu r;
-  @override
-  Widget build(BuildContext context) {
-    String s2(double? v) => v == null ? '—' : sayi(v, ondalik: 2);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const BilgiKutusu(
-            yazi: 'Muhasebe: satılan mamul maliyeti ÷ üretilen litre. Takip: “ÇİFTLİKLER : MALİYET TAKİP 2026” SÜT MALİYETİ sayfasındaki 2025 değeri. '
-                'Muhasebe verisi Ağustos 2025’ten başlar.'),
-        for (final (c, u) in const [('Şekersüt', kSekersut), ('Pan-Gev', kPangev)])
-          Panel(
-            baslik: '$c – 1 litre süt (2025, ₺)',
-            child: VeriTablosu(
-              ilkSutunGenislik: 80,
-              basliklar: const ['Ay', 'Üretim (lt)', 'Muhasebe maliyet', 'Takip maliyet', 'Satış fiyatı', 'Litre başı sonuç'],
-              satirlar: [
-                for (var ay = 1; ay <= 12; ay++)
-                  if (r.birimAylar(u).where((b) => b.yil == 2025 && b.ayNo == ay && b.miktar > 0).firstOrNull case final b?)
-                    [
-                      raporAylari[ay - 1],
-                      sayi(b.miktar),
-                      s2(b.birimMaliyet),
-                      s2(r.mt?.sutAylar(c, 2025).where((x) => x.ay == ay).firstOrNull?.maliyet),
-                      s2(b.fiyat),
-                      b.fiyat == null ? '—' : tl2f(b.fiyat! - b.birimMaliyet),
-                    ]
-                  else if (r.mt?.sutAylar(c, 2025).where((x) => x.ay == ay).firstOrNull case final t?)
-                    [raporAylari[ay - 1], '—', '—', s2(t.maliyet), '—', '—'],
-                if (r.donemOrt(u, 2025).aylar.isNotEmpty)
-                  () {
-                    final d = r.donemOrt(u, 2025);
-                    return ['Ort.', sayi(d.aylar.fold<double>(0, (t, a) => t + a.miktar)), s2(d.birimMaliyet), '', s2(d.fiyat),
-                      d.fiyat == null ? '—' : tl2f(d.fiyat! - d.birimMaliyet)];
-                  }(),
-              ],
-              vurguluSonSatir: r.donemOrt(u, 2025).aylar.isNotEmpty,
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 // ----------------------------------------------------------------- ortak

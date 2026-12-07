@@ -4,6 +4,8 @@ import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart' show raporAylari;
+import '../veri/hastalik.dart';
+import '../veri/model.dart' show GecmisVeri;
 import '../veri/yil_karsilastirma.dart';
 import 'tarla.dart';
 import 'bilesenler.dart';
@@ -64,7 +66,8 @@ class DonemSecimEkran extends StatelessWidget {
               ),
             ),
           ),
-        if (v != null) _Karsilastirma(yillaraGoreKarsilastir(v.suruHareketleri, Donem.yillar)),
+        if (v != null) _Karsilastirma(yillaraGoreKarsilastir(v.suruHareketleri, Donem.karsilastirmaYillari)),
+        if (v != null) _HastalikKarsilastirma(gecmis: v.gecmis),
         if (v != null)
           Card(
             margin: const EdgeInsets.only(top: 10),
@@ -98,7 +101,8 @@ class _Karsilastirma extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('Yıllara göre karşılaştırma', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          const Text('Sürü Hareketleri · aynı dönem · baş', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+          const Text('Sürü Hareketleri · aynı dönem · baş. 2025 yalnızca teknik karşılaştırma içindir (çalışma yılı değildir).',
+              style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
           for (final c in l) ...[
             const SizedBox(height: 12),
             Text('${c.ciftlik} · Ocak–${raporAylari[c.ay - 1]}', style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.anaKoyu)),
@@ -128,4 +132,51 @@ class _Karsilastirma extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Hastalık vakaları: yılların aynı dönemi (Ocak–son kayıtlı ay), en sık görülen hastalıklar.
+class _HastalikKarsilastirma extends StatelessWidget {
+  const _HastalikKarsilastirma({required this.gecmis});
+  final List<GecmisVeri> gecmis;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<HastalikKaydi>>(
+        future: hastalikYukle(gecmis),
+        builder: (context, s) {
+          final l = s.data ?? const <HastalikKaydi>[];
+          final yillar = <int>{for (final k in l) if (Donem.karsilastirmaYillari.contains(k.yil)) k.yil}.toList()..sort();
+          if (yillar.length < 2) return const SizedBox.shrink();
+          final ay = l.where((k) => k.yil == yillar.last).fold(0, (a, k) => k.ay > a ? k.ay : a);
+          final top = <String, Map<int, int>>{};
+          for (final k in l) {
+            if (!yillar.contains(k.yil) || k.ay > ay) continue;
+            final m = top.putIfAbsent(k.hastalik, () => {});
+            m[k.yil] = (m[k.yil] ?? 0) + k.adet;
+          }
+          int toplam(Map<int, int> m) => m.values.fold(0, (a, b) => a + b);
+          final sira = top.entries.toList()..sort((a, b) => toplam(b.value).compareTo(toplam(a.value)));
+          const b = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk);
+          return Card(
+            margin: const EdgeInsets.only(top: 10),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('Hastalık vakaları', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text('Veteriner kayıtları · Ocak–${raporAylari[ay - 1]} · vaka sayısı (en sık 6 hastalık)',
+                    style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+                const SizedBox(height: 6),
+                Table(columnWidths: const {0: FlexColumnWidth(2)}, children: [
+                  TableRow(children: [const Text('Hastalık', style: b), for (final y in yillar) Text('$y', style: b, textAlign: TextAlign.right)]),
+                  for (final e in sira.take(6))
+                    TableRow(children: [
+                      Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(e.key)),
+                      for (final y in yillar) Text('${e.value[y] ?? 0}', textAlign: TextAlign.right),
+                    ]),
+                ]),
+              ]),
+            ),
+          );
+        },
+      );
 }
