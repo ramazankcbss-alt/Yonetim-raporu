@@ -39,7 +39,9 @@ function mt2025Uret_() {
     if (String(r[1]).trim() === '₺') {
       donem = r.map(function (h, j) { return j >= 2 ? mt2025Ay_(h) : null; });
       var b = mtUst_(r[0]).replace(/\s*TARIM\s*$/, '').trim();
-      blok = b === 'ŞEKERSÜT' ? 'Şekersüt' : b === 'ASLIM' ? 'Aslım' : b === 'TAŞAĞIL' ? 'Taşağıl' : (b.charAt(0) + b.slice(1).toLocaleLowerCase('tr'));
+      // "PANAGRO TARIM" bloğu Aslım, Taşağıl ve Fidanlık tarlalarını birlikte içerir (kaynakta ayrılmamıştır;
+      // Şekersüt o dönemde ayrı şirket olduğu için ayrı bloktadır). Ad, tek çiftliğe eşlenmeyecek biçimde yazılır.
+      blok = b === 'ŞEKERSÜT' ? 'Şekersüt' : b === 'PANAGRO' ? 'Panagro Tarım (birleşik)' : (b.charAt(0) + b.slice(1).toLocaleLowerCase('tr'));
       return;
     }
     if (!donem || !r[1]) return;

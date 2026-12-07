@@ -115,6 +115,13 @@ class _UrunKarlilikSekmesiState extends State<UrunKarlilikSekmesi> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
       children: [
+        if (mt?.ekilis.any((e) => e.ciftlik.startsWith('Panagro')) ?? false)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: BilgiKutusu(
+                yazi: '"Panagro Tarım (birleşik)": Aslım, Taşağıl ve Fidanlık tarlalarının bu yılki kaydı. Kaynak dosyada çiftlik '
+                    'bazında ayrılmamıştır (Şekersüt o dönemde ayrı şirket olduğu için ayrı tutulmuştur).'),
+          ),
         if (ortakFarki.abs() > 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
