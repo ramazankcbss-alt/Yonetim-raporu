@@ -6,6 +6,7 @@ import '../servis/koordinasyon_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/koordinasyon.dart';
+import '../veri/model.dart' show MaliAcik;
 import '../veri/mutabakat.dart';
 import '../veri/sap_maliyet.dart';
 import 'bilesenler.dart';
@@ -204,19 +205,67 @@ class _AcilisState extends State<_Acilis> {
   late final Future<SapMaliyet?> _sap =
       VeriDeposu.ben.sapMaliyet(tum: true).then<SapMaliyet?>(SapMaliyet.json).catchError((Object _) => null);
   late final Future<OrtakVeriMerkezi> _mTum = KoordinasyonServisi.hazirlaTum();
+  bool _kaydediliyor = false;
 
+  Future<void> _onayla(List<List<Object>> satirlar, bool tekKaynakVar) async {
+    final t = '31.12.${widget.yil - 1}';
+    final evet = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$t açılışı onaylansın mı?'),
+        content: Text('${satirlar.length} kalem ${widget.yil} yılının başlangıç değeri olarak kaydedilir. '
+            '${tekKaynakVar ? '"Tek kaynak" kalemler ikinci bir kaynakla doğrulanmadan kaydedilecek. ' : ''}'
+            'Kaynak dosyalara yazılmaz; yalnızca uygulamanın kendi tablosuna kaydedilir.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Onayla ve kaydet')),
+        ],
+      ),
+    );
+    if (evet != true || !mounted) return;
+    setState(() => _kaydediliyor = true);
+    final m = ScaffoldMessenger.of(context);
+    try {
+      m.showSnackBar(SnackBar(content: Text(await VeriDeposu.ben.acilisKaydet(widget.yil, satirlar))));
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('$e')));
+    }
+    if (mounted) setState(() => _kaydediliyor = false);
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<(SapMaliyet?, OrtakVeriMerkezi)>(
         future: Future.wait([_sap, _mTum]).then((l) => (l[0] as SapMaliyet?, l[1] as OrtakVeriMerkezi)),
         builder: (context, s2) {
-          final snap = AsyncSnapshot<SapMaliyet?>.withData(ConnectionState.done, s2.data?.$1);
+          if (!s2.hasData) return const Center(child: CircularProgressIndicator());
+          final sapV = s2.data!.$1;
           final v = VeriDeposu.ben.tumVeri ?? VeriDeposu.ben.veri;
           final o = widget.yil - 1, t = '31.12.$o';
-          final hayvan = mutabakatHesapla(s2.data?.$2 ?? widget.m, (yil: o, ay: 12), gostergeler: const [G.hayvan]);
-          final sap = snap.data?.aylar.where((a) => a.yil == o && a.ay == 12 && a.hata == null).firstOrNull;
+          if (widget.yil < 2027) {
+            return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
+              widget.ust,
+              BilgiKutusu(
+                  yazi: '${widget.yil} yılının açılışı uygulamanın kontrollü veri akışından (Ekim 2026) önceye aittir; açılış devri '
+                      '2027 yılından itibaren uygulanır. 31.12.2026 kapanışı 2027 yılı seçildiğinde bu sekmede onaylanır.'),
+            ]);
+          }
+          final hayvan = mutabakatHesapla(s2.data!.$2, (yil: o, ay: 12), gostergeler: const [G.hayvan]);
+          final sap = sapV?.aylar.where((a) => a.yil == o && a.ay == 12 && a.hata == null).firstOrNull;
           final stok = v?.stokSayimlari.where((s) => s.donemNo == o * 100 + 12).firstOrNull;
-          final acik = v?.mali.acik ?? const [];
+          final acik = v?.mali.acik ?? const <MaliAcik>[];
+          // Devir değerleri: Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum
+          final devir = <List<Object>>[
+            for (final k in hayvan.kalemler)
+              if (k.resmi != null) ['Hayvan mevcudu', k.ciftlik, k.resmi!.deger, 'baş', k.resmi!.bolum.ad, k.durum.ad],
+            if (sap != null)
+              for (final y in smUretimYerleri)
+                if (sap.hayvan(y) > 0)
+                  ['Hayvan varlığının değeri', sapV!.yerAdi(y), SmOzet(sap.gruplar.where((g) => g.yer == y && g.aktif)).t['gider'] ?? 0, '₺',
+                    'SAP Çiftlik Maliyet Raporu', MDurum.tekKaynak.ad],
+            if (stok != null)
+              for (final e in stok.sayfalar.entries)
+                ['Yem ve ilaç stoku (sayılan kalem)', e.key, e.value.length, 'kalem', stok.dosya, MDurum.tekKaynak.ad],
+          ];
           final kalemler = <(String, String, String, MDurum)>[
             (
               'Hayvan mevcudu',
@@ -224,7 +273,7 @@ class _AcilisState extends State<_Acilis> {
                   'Sorumlu: ${kaynakSorumlusu[Bolum.suruEnvanteri]}.',
               hayvan.kalemler.isEmpty
                   ? '$t dökümleri henüz yok.'
-                  : hayvan.kalemler.map((k) => '${k.ciftlik}: ${k.durum.ad}').join(' · '),
+                  : hayvan.kalemler.map((k) => '${k.ciftlik}: ${k.resmi == null ? '—' : '${sayi(k.resmi!.deger)} baş'} (${k.durum.ad})').join(' · '),
               hayvan.kalemler.isEmpty
                   ? MDurum.bekleniyor
                   : hayvan.kalemler.any((k) => k.durum == MDurum.fark)
@@ -239,7 +288,7 @@ class _AcilisState extends State<_Acilis> {
                   '(muhasebe bilançosundaki canlı varlık hesabı) henüz bağlı değil.',
               sap == null
                   ? 'SAP Çiftlik Maliyet Raporu $t dosyası bekleniyor.'
-                  : [for (final y in smUretimYerleri) if (sap.hayvan(y) > 0) '${snap.data!.yerAdi(y)}: ${tl(SmOzet(sap.gruplar.where((g) => g.yer == y && g.aktif)).t['gider'])}'].join(' · '),
+                  : [for (final y in smUretimYerleri) if (sap.hayvan(y) > 0) '${sapV!.yerAdi(y)}: ${tl(SmOzet(sap.gruplar.where((g) => g.yer == y && g.aktif)).t['gider'])}'].join(' · '),
               sap == null ? MDurum.bekleniyor : MDurum.tekKaynak,
             ),
             (
@@ -251,7 +300,7 @@ class _AcilisState extends State<_Acilis> {
             (
               'Açık bakiyeler',
               'Muhasebe açık fatura listesi ($t itibarıyla). Karşılaştırılacak ikinci kaynak henüz bağlı değil.',
-              acik.isEmpty ? 'Açık bakiye listesi bekleniyor.' : 'Güncel liste: ${acik.length} kalem ($t itibarıyla yeniden alınacak).',
+              acik.isEmpty ? 'Açık bakiye listesi bekleniyor.' : 'Güncel liste: ${acik.length} kalem, ${tl(acik.fold(0.0, (a, x) => a + x.tutar))} ($t itibarıyla yeniden alınacak).',
               MDurum.bekleniyor,
             ),
             (
@@ -261,11 +310,15 @@ class _AcilisState extends State<_Acilis> {
               MDurum.bekleniyor,
             ),
           ];
+          final engel = kalemler.where((k) => k.$4 == MDurum.fark || (k.$4 == MDurum.bekleniyor && k.$1 == 'Hayvan mevcudu')).toList();
+          final tekKaynak = kalemler.any((k) => k.$4 == MDurum.tekKaynak);
+          final kayitli = [for (final r in v?.acilisDevri ?? const <List<Object?>>[]) if (r.isNotEmpty && '${r[0]}' == '${widget.yil}') r];
           return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
             widget.ust,
             BilgiKutusu(
-                yazi: '${widget.yil} yılı, $t itibarıyla bütün kaynakların aynı rakamı verdiği bir açılışla başlar. Aşağıdaki kalemlerin '
-                    'her biri mutabık olmadan açılış devri yapılmaz. "Tek kaynak" görünen kalemler için ikinci bir kontrol kaynağı '
+                yazi: '${widget.yil} yılı, $t itibarıyla bütün kaynakların aynı rakamı verdiği bir açılışla başlar. Onaylanan rakamlar '
+                    '${widget.yil} yılının başlangıç değeri olarak uygulamanın kendi tablosuna (Açılış_Devri) kaydedilir. '
+                    'Hayvan mevcudunda fark ya da eksik varken onay verilemez; "Tek kaynak" kalemler için ikinci bir kontrol kaynağı '
                     'tanımlanması gerekir.'),
             const SizedBox(height: 8),
             for (final (ad, kaynak, durum, d) in kalemler)
@@ -288,6 +341,33 @@ class _AcilisState extends State<_Acilis> {
                     Text(kaynak, style: const TextStyle(fontSize: 12, color: Renk.soluk)),
                   ]),
                 ),
+              ),
+            const SizedBox(height: 6),
+            if (kayitli.isNotEmpty)
+              Panel(
+                baslik: '$t açılışı onaylandı (${kayitli.first.length > 7 ? kayitli.first[7] : ''})',
+                child: VeriTablosu(
+                  basliklar: const ['Kalem', 'Çiftlik / yer', 'Değer', 'Durum'],
+                  ilkSutunGenislik: 150,
+                  satirlar: [
+                    for (final r in kayitli)
+                      ['${r[1]}', '${r[2]}', '${sayi(r[3] is num ? (r[3] as num).toDouble() : double.tryParse('${r[3]}'))} ${r[4]}', '${r[6]}'],
+                  ],
+                ),
+              ),
+            FilledButton.icon(
+              onPressed: engel.isNotEmpty || devir.isEmpty || _kaydediliyor ? null : () => _onayla(devir, tekKaynak),
+              icon: const Icon(Icons.verified_outlined),
+              label: Text(kayitli.isEmpty ? '$t açılışını onayla ve kaydet' : 'Açılışı yeniden onayla (kayıt yenilenir)'),
+            ),
+            if (engel.isNotEmpty || devir.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                    devir.isEmpty
+                        ? '$t kayıtları henüz yok; Aralık kapanışı (ayın 10\'u) sonrasında onaylanabilir.'
+                        : 'Onay için hayvan mevcudunun bütün çiftliklerde mutabık olması gerekir.',
+                    style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
               ),
           ]);
         },

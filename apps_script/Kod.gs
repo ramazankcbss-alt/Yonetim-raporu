@@ -255,6 +255,8 @@ function veriTopla_(gun) {
       for (var y = 2027; y <= new Date().getFullYear() + 1; y++) ek.push('maliyet_takip_' + y);
       return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar'].concat(ek, TARLA_DOSYALARI_));
     })(),
+    // Yıl açılış devri: Yıl, Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum, Onay tarihi (uygulamanın kendi tablosu)
+    acilisDevri: basitOku_('Açılış_Devri', 8, tz),
     // Yeni yıl dosyalarının durumu (bulundu / okunamadı) — Yıl Sonu Kapanış ekranı
     yilDosyalari: (function () { try { return yilDosyaDurumu_(); } catch (e) { return {}; } })(),
     // Tarih, İşletme, Personel, Taşeron, Hayvan, Sağılan, Süt, Doğan Buzağı,
@@ -658,6 +660,7 @@ function doPost(e) {
     if (govde.tur === 'teslimatEkle' || govde.tur === 'teslimatSil') return json_(teslimatKaydet_(govde));
     if (govde.tur === 'eskBilgiCoz' || govde.tur === 'eskBilgiAc') return json_(eskBilgiCoz_(govde));
     if (govde.tur === 'hasatDurumu') return json_(hasatDurumuKaydet_(govde));
+    if (govde.tur === 'acilisKaydet') return json_(acilisKaydet_(govde));
     // Kaynak Kapsamı / Kaynak Gezgini (yalnızca sahibi; paylaşımlara verilmez)
     if (govde.tur === 'kaynakEnvanteri') return json_(kaynakEnvanteriTam_());
     if (govde.tur === 'kaynakSayfa') return json_(kaynakSayfa_(govde.dosya, govde.sayfa, parseInt(govde.bas, 10) || 0, parseInt(govde.adet, 10) || 500));

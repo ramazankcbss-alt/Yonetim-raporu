@@ -13,7 +13,7 @@ const yilAyiklanmayan = {
   'dosyalar', 'kaynakTarihleri', 'gelenDosyalar', 'kaynakEnvanteri', 'kaynakTablolari', 'paylasim', 'paylasimlar',
   'kisiler', 'personelListesi', 'vetKodlari', 'vetPanelAcik', 'parselAdi', 'parselSinir', 'sezonParsel', 'sezonParselSiniri',
   'tarlaSezonlari', 'ekim', 'hasat', 'cks', 'ekimPlani', 'ekimDuzeltme', 'resmiParsel', 'dersler', 'hasatDurumu',
-  'uretimYeri', 'tarimIslem', 'yilDosyalari', 'hatalar', 'zaman', 'surum', 'ok',
+  'uretimYeri', 'tarimIslem', 'yilDosyalari', 'acilisDevri', 'hatalar', 'zaman', 'surum', 'ok',
 };
 
 final _yilAnahtari = RegExp(r'^(20\d\d)$');

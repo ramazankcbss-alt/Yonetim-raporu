@@ -435,6 +435,13 @@ class VeriDeposu extends ChangeNotifier {
   /// Mali Raporlar › SAP maliyet: SAP Çiftlik Maliyet Raporu toplamları ('tara': yeniden okumayı başlatır).
   Future<Map<String, dynamic>> sapMaliyet({String mod = 'hizli', bool tum = false}) => _islem('sapMaliyet', {'mod': mod}, tum: tum);
 
+  /// Yıl açılış devri: onaylanan 31 Aralık rakamlarını uygulamanın kendi tablosuna kaydeder (kaynaklara yazılmaz).
+  Future<String> acilisKaydet(int yil, List<List<Object>> satirlar) async {
+    final j = await _islem('acilisKaydet', {'yil': '$yil', 'kalemler': jsonEncode(satirlar)});
+    await yenile();
+    return (j['mesaj'] ?? 'Kaydedildi.').toString();
+  }
+
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
   Future<Map<String, dynamic>> kmTara({bool yeniden = false}) => _islem('kmTara', {'yeniden': yeniden ? '1' : '0'});
