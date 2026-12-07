@@ -1,5 +1,3 @@
-import 'maliyet_takip.dart';
-
 /// Üretim yılı kuralı (07.12.2026 kararı): tarımda gelir ve gider takvim tarihine göre değil,
 /// ürünün hasat (üretim) yılına göre hesaplanır.
 /// * Ürünü belli kayıt: ürünün hasat yılı (Maliyet Takip dosyası = o yılın sezonu; ör. 2026 dosyası
@@ -10,6 +8,8 @@ import 'maliyet_takip.dart';
 ///   işleniyorsa (Maliyet Takip'te o ay doğrudan maliyeti olan ekilişler) ekili dekarları oranında bölünür.
 ///   O ay işlenen tarla kaydı yoksa gider, yazıldığı dosyanın sezonunda kalır.
 library;
+
+import 'maliyet_takip.dart';
 
 int faturaUretimYili(DateTime t) => t.month >= 6 ? t.year : t.year - 1;
 
