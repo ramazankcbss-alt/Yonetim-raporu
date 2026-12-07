@@ -55,17 +55,16 @@ String _yemAdi(String m) {
   return s.isEmpty ? m : '${s[0].toUpperCase()}${s.substring(1)}';
 }
 
-/// Süt litre maliyeti: 2025 → 2026 aynı ay karşılaştırması ve son ay.
+/// Süt litre maliyeti: 2026 son ay (geçmiş yıl kıyası yapılmaz).
 List<(String, String)> sutTakipNedenleri(MaliyetTakip m, String c) {
   final a26 = m.sutAylar(c, 2026);
   if (a26.isEmpty) return const [];
   final son = a26.last;
-  final once = m.sutAylar(c, 2025).where((x) => x.ay == son.ay).firstOrNull;
   final out = <(String, String)>[
     (
       '$c – ${raporAylari[son.ay - 1]} 2026 litre maliyeti',
       '${tl2(son.maliyet)}${son.satis == null ? '' : ', satış fiyatı ${tl2(son.satis)} (litre başı ${tl2f(son.satis! - son.maliyet)})'}'
-          '${once == null ? '' : '; 2025 aynı ay ${tl2(once.maliyet)} (${yuzde((son.maliyet / once.maliyet - 1) * 100)})'}.'
+          '.'
     ),
   ];
   final grup = c == 'Şekersüt' ? 'Şekersüt anaç' : 'Pan-Gev anaç';

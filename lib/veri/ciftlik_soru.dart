@@ -46,7 +46,7 @@ List<Bulgu> tumBulgular(CiftlikRaporu r) {
   for (final c in r.ciftlikler) {
     final n = r.d26(c, net), b = r.d26(c, brut);
     if (n < 0) {
-      l.add(Bulgu(BulguTuru.olumsuz, '$c dönem zararı', '${r.donem} dönem net sonucu ${kz(n)} (2025 aynı dönem ${kz(r.d25(c, net))}).',
+      l.add(Bulgu(BulguTuru.olumsuz, '$c dönem zararı', '${r.donem} dönem net sonucu ${kz(n)}.',
           {c, 'finans', if (c == kEsk) 'et', if (c == 'Aslım') 'et'}));
     }
     if (b < 0 && n >= 0) {
@@ -557,7 +557,7 @@ String _ciftlikOzet(CiftlikRaporu r, String c) {
   const n = 'Dönem net kârı/zararı';
   return '$c: net satış ${mn(r.d26(c, 'Net satışlar'))}, brüt sonuç ${mn(r.d26(c, 'Brüt satış kârı/zararı'))}, '
       'faaliyet gideri ${mn(r.d26(c, 'Faaliyet giderleri'))}, amortisman ${mn(r.d26(c, 'Amortisman'))}, '
-      'dönem net sonucu ${kz(r.d26(c, n))} (2025 aynı dönem ${kz(r.d25(c, n))}).';
+      'dönem net sonucu ${kz(r.d26(c, n))}.';
 }
 
 List<String> _tesvik(CiftlikRaporu r, _Soru q) {
@@ -644,16 +644,10 @@ List<String> _tarim(CiftlikRaporu r, _Soru q) {
       p.add('$u için dosyada satış veya maliyet kaydı yok.');
       continue;
     }
-    for (final t in kayit.where((t) => q.yil == null || t.yil == q.yil)) {
+    // Yalnızca çalışma yılı (geçmiş yıl maliyet kıyası yapılmaz).
+    for (final t in kayit.where((t) => t.yil == (q.yil ?? 2026) && t.yil >= 2026)) {
       p.add('${t.urun} ${t.yil} (${t.ciftlik}): satış ${sayi(t.satisKg)} kg / ${mn(t.satisTl)}, kg fiyatı ${tl2(t.fiyat)}, '
           'kg maliyeti ${tl2(t.birimMaliyet)}, kg başı ${tl2f(t.birimKar)}.');
-    }
-    final a = kayit.where((t) => t.yil == 2025 && t.birimMaliyet != null && t.fiyat != null).firstOrNull;
-    final b = kayit.where((t) => t.yil == 2026 && t.birimMaliyet != null && t.fiyat != null).firstOrNull;
-    if (a != null && b != null) {
-      p.add('${b.urun} 2025→2026: maliyet ${yuzde((b.birimMaliyet! / a.birimMaliyet! - 1) * 100)}, fiyat ${yuzde((b.fiyat! / a.fiyat! - 1) * 100)}, '
-          'kg başı sonuç ${tl2f(a.birimKar)} → ${tl2f(b.birimKar)}.'
-          '${b.urun.startsWith('Sap') ? ' 2025’te maliyete yalnızca hammadde yazılırken 2026’da işçilik, genel üretim ve amortisman payları da yüklenmiştir.' : ''}');
     }
   }
   if (q.neden || q.maliyet) {
@@ -662,8 +656,6 @@ List<String> _tarim(CiftlikRaporu r, _Soru q) {
   return p;
 }
 
-const _gelirKalemleri = ['Net satışlar', 'Diğer olağan gelirler (649)', 'Olağandışı gelirler (679)'];
-const _giderKalemleri = ['Satışların maliyeti', 'Faaliyet giderleri', 'Diğer olağan giderler', 'Finansman giderleri', 'Olağandışı giderler'];
 
 List<String> _finans(CiftlikRaporu r, _Soru q) {
   final p = <String>[];
@@ -691,24 +683,13 @@ List<String> _finans(CiftlikRaporu r, _Soru q) {
               '${a.brutKar < 0 && a.netKar > 0 ? ' Net sonucu faaliyet dışı kayıtlar pozitife çeviriyor.' : ''}');
       continue;
     }
-    final yil = q.yil;
-    if (yil == 2024 || yil == 2025) {
-      p.add('$c ${kalem.toLowerCase()} $yil yıl toplamı: ${mn(yil == 2024 ? k.y2024Yil : k.y2025Yil)}.');
-    } else {
-      p.add('$c ${kalem.toLowerCase()}: ${r.donem} ${mn(k.y2026)}, 2025 aynı dönem ${mn(k.y2025Donem)} '
-          '(${mn(k.y2026 - k.y2025Donem)} fark); 2025 yıl toplamı ${mn(k.y2025Yil)}.');
+    // Geçmiş yıllarla maliyet / kâr-zarar kıyası yapılmaz (07.12.2026 kararı; 2025 verisi eksik ve parçalı).
+    if (q.yil == 2024 || q.yil == 2025) {
+      p.add('${q.yil} yılı çalışma yılı değildir; maliyet ve kâr / zarar verisi gösterilmez.');
+      continue;
     }
+    p.add('$c ${kalem.toLowerCase()}: ${r.donem} ${mn(k.y2026)}.');
     if (q.neden || kalem == 'Dönem net kârı/zararı') {
-      // net değişime katkı veren kalemler
-      final katki = <(String, double)>[
-        for (final g in _gelirKalemleri) (g, r.d26(c, g) - r.d25(c, g)),
-        for (final g in _giderKalemleri) (g, -(r.d26(c, g) - r.d25(c, g))),
-      ]..sort((a, b) => b.$2.abs().compareTo(a.$2.abs()));
-      final onemli = katki.where((x) => x.$2.abs() > 250000).take(4);
-      if (onemli.isNotEmpty) {
-        p.add('2025 aynı döneme göre net sonuca etkisi en büyük kalemler: '
-            '${onemli.map((x) => '${x.$1.toLowerCase()} ${x.$2 >= 0 ? 'olumlu' : 'olumsuz'} ${mn(x.$2.abs())}').join('; ')}.');
-      }
       if (c == kKonsolide) p.addAll(karZararNedenleri(r).take(3).map((x) => '${x.$1}: ${x.$2}'));
     }
   }
