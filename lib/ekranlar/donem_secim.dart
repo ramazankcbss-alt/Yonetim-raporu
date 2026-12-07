@@ -66,6 +66,11 @@ class DonemSecimEkran extends StatelessWidget {
               ),
             ),
           ),
+        if (v != null)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 14, 4, 0),
+            child: Text('Yıllara göre karşılaştırma', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          ),
         if (v != null) _Karsilastirma(yillaraGoreKarsilastir(v.suruHareketleri, Donem.karsilastirmaYillari)),
         if (v != null) _HastalikKarsilastirma(gecmis: v.gecmis),
         if (v != null)
@@ -94,44 +99,68 @@ class _Karsilastirma extends StatelessWidget {
     if (l.isEmpty) return const SizedBox.shrink();
     String n(double? x) => x == null ? '—' : x.round().toString();
     const b = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk);
-    return Card(
-      margin: const EdgeInsets.only(top: 6),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Yıllara göre karşılaştırma', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
-          const Text('Sürü Hareketleri · aynı dönem · baş. 2025 yalnızca teknik karşılaştırma içindir (çalışma yılı değildir).',
-              style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
-          for (final c in l) ...[
-            const SizedBox(height: 12),
-            Text('${c.ciftlik} · Ocak–${raporAylari[c.ay - 1]}', style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.anaKoyu)),
-            const SizedBox(height: 4),
-            Table(
-              columnWidths: const {0: FlexColumnWidth(1.1)},
-              children: [
-                TableRow(children: [
-                  const Text('Yıl', style: b),
-                  Text('Sürü (${raporAylari[c.ay - 1]})', style: b, textAlign: TextAlign.right),
-                  const Text('Doğum', style: b, textAlign: TextAlign.right),
-                  const Text('Kesim', style: b, textAlign: TextAlign.right),
-                  const Text('Ölen', style: b, textAlign: TextAlign.right),
-                ]),
-                for (final r in c.satirlar)
+    return _Acilir(
+      baslik: 'Sürü: yıllara göre karşılaştırma',
+      alt: 'Sürü Hareketleri · aynı dönem · baş. 2025 yalnızca teknik karşılaştırma içindir (çalışma yılı değildir).',
+      ikon: Icons.pets,
+      children: [
+        for (final c in l)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text('${c.ciftlik} · Ocak–${raporAylari[c.ay - 1]}', style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.anaKoyu)),
+            children: [
+              Table(
+                columnWidths: const {0: FlexColumnWidth(1.1)},
+                children: [
                   TableRow(children: [
-                    Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('${r.yil}')),
-                    Text(n(r.suru), textAlign: TextAlign.right),
-                    Text(n(r.dogum), textAlign: TextAlign.right),
-                    Text(n(r.kesim), textAlign: TextAlign.right),
-                    Text(n(r.olen), textAlign: TextAlign.right),
+                    const Text('Yıl', style: b),
+                    Text('Sürü (${raporAylari[c.ay - 1]})', style: b, textAlign: TextAlign.right),
+                    const Text('Doğum', style: b, textAlign: TextAlign.right),
+                    const Text('Kesim', style: b, textAlign: TextAlign.right),
+                    const Text('Ölen', style: b, textAlign: TextAlign.right),
                   ]),
-              ],
-            ),
-          ],
-        ]),
-      ),
+                  for (final r in c.satirlar)
+                    TableRow(children: [
+                      Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('${r.yil}')),
+                      Text(n(r.suru), textAlign: TextAlign.right),
+                      Text(n(r.dogum), textAlign: TextAlign.right),
+                      Text(n(r.kesim), textAlign: TextAlign.right),
+                      Text(n(r.olen), textAlign: TextAlign.right),
+                    ]),
+                ],
+              ),
+            ],
+          ),
+      ],
     );
   }
+}
+
+/// Kapalı başlayan, dokununca açılan karşılaştırma kartı.
+class _Acilir extends StatelessWidget {
+  const _Acilir({required this.baslik, required this.alt, required this.ikon, required this.children});
+  final String baslik, alt;
+  final IconData ikon;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(top: 10),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          leading: Icon(ikon, color: Renk.ana),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          title: Text(baslik, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          subtitle: Text(alt, style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+          children: children,
+        ),
+      );
 }
 
 /// Hastalık vakaları: yılların aynı dönemi (Ocak–son kayıtlı ay), en sık görülen hastalıklar.
@@ -156,26 +185,20 @@ class _HastalikKarsilastirma extends StatelessWidget {
           int toplam(Map<int, int> m) => m.values.fold(0, (a, b) => a + b);
           final sira = top.entries.toList()..sort((a, b) => toplam(b.value).compareTo(toplam(a.value)));
           const b = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Renk.soluk);
-          return Card(
-            margin: const EdgeInsets.only(top: 10),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text('Hastalık vakaları', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text('Veteriner kayıtları · Ocak–${raporAylari[ay - 1]} · vaka sayısı (en sık 6 hastalık)',
-                    style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
-                const SizedBox(height: 6),
-                Table(columnWidths: const {0: FlexColumnWidth(2)}, children: [
-                  TableRow(children: [const Text('Hastalık', style: b), for (final y in yillar) Text('$y', style: b, textAlign: TextAlign.right)]),
-                  for (final e in sira.take(6))
-                    TableRow(children: [
-                      Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(e.key)),
-                      for (final y in yillar) Text('${e.value[y] ?? 0}', textAlign: TextAlign.right),
-                    ]),
-                ]),
+          return _Acilir(
+            baslik: 'Hastalık vakaları: yıllara göre',
+            alt: 'Veteriner kayıtları · Ocak–${raporAylari[ay - 1]} · vaka sayısı (en sık 6 hastalık)',
+            ikon: Icons.vaccines_outlined,
+            children: [
+              Table(columnWidths: const {0: FlexColumnWidth(2)}, children: [
+                TableRow(children: [const Text('Hastalık', style: b), for (final y in yillar) Text('$y', style: b, textAlign: TextAlign.right)]),
+                for (final e in sira.take(6))
+                  TableRow(children: [
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(e.key)),
+                    for (final y in yillar) Text('${e.value[y] ?? 0}', textAlign: TextAlign.right),
+                  ]),
               ]),
-            ),
+            ],
           );
         },
       );

@@ -23,9 +23,17 @@ class CiftlikKarsilastirma {
 List<CiftlikKarsilastirma> yillaraGoreKarsilastir(SuruHareketleri s, List<int> yillar) {
   final out = <CiftlikKarsilastirma>[];
   for (final c in s.ciftlikler) {
-    final dolu = [for (final y in yillar) if (s.sonAy(c, y) > 0) y]..sort();
+    // Son dolu ay: tüm sürünün sıfırdan büyük yazıldığı son ay (formülle sıfır yazılmış aylar sayılmaz).
+    int son(int y) {
+      for (var m = 12; m >= 1; m--) {
+        if ((s.deger(c, y, m, 'TÜM SÜRÜ') ?? 0) > 0) return m;
+      }
+      return 0;
+    }
+
+    final dolu = [for (final y in yillar) if (son(y) > 0) y]..sort();
     if (dolu.length < 2) continue;
-    final ay = s.sonAy(c, dolu.last);
+    final ay = son(dolu.last);
     double top(int y, double Function(int m) f) {
       var t = 0.0;
       for (var m = 1; m <= ay; m++) {
