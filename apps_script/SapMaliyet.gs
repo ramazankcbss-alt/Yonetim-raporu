@@ -6,7 +6,7 @@
 // Kaynak dosyalar yalnızca okunur. .xls dökümünün E-Tablo kopyası yoksa uygulamanın kendi klasöründe dönüştürülür.
 var SM_KLASOR_ = '1alsAe5W-QJhz-AOj6N3ah-QAGRxXxTS3';
 var SM_DOSYA_ = 'sap_maliyet.json';
-var SM_SURUM_ = 1;
+var SM_SURUM_ = 2;  // 2: SpreadsheetApp ile okuma (Sheets API projede kapalı)
 // Okunan sütunlar (başlık adıyla bulunur; küpe, parti, malzeme ve belge sütunları listede yoktur).
 var SM_ALAN_ = [
   ['mlyt', /^mlyt\.?\s*tipi$/], ['durum', /^durum$/], ['gelir', /^toplam gelir$/], ['gider', /^toplam gider$/],
@@ -19,8 +19,6 @@ var SM_ALAN_ = [
 ];
 var SM_TOPLA_ = ['gelir', 'gider', 'kar', 'sas', 'kyr', 'rasyonMik', 'rasyonTut', 'munferit', 'sutMik', 'sutTut', 'kesimhane', 'kg',
   'yavru', 'dIsc', 'eIsc', 'amort', 'enerji', 'genel', 'bakim', 'diger', 'sure'];
-
-function smHarf_(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
 
 /** Dosya adındaki ay sonu tarihi (gg.aa.yyyy) → { yil, ay }. */
 function smTarih_(ad) {
@@ -40,22 +38,13 @@ function smDosyalar_() {
   return Object.keys(l).sort().map(function (k) { return l[k]; });
 }
 
-function smApi_(id, yol) {
-  var r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + yol,
-    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Sheets API ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
-  return JSON.parse(r.getContentText());
-}
-
-/** Bir dökümün toplamları (küpe sütunu okunmaz). */
+/** Bir dökümün toplamları. Sütunlar tek tek okunur; küpe, parti ve belge sütunları hiç okunmaz. */
 function smOku_(id) {
-  var meta = smApi_(id, '?fields=sheets.properties');
-  var p = meta.sheets[0].properties, sayfa = p.title, son = p.gridProperties.rowCount;
-  var q = "'" + sayfa.replace(/'/g, "''") + "'!";
-  var bas = smApi_(id, '/values/' + encodeURIComponent(q + 'A1:BZ12')).values || [];
+  var sh = SpreadsheetApp.openById(id).getSheets()[0], son = sh.getLastRow(), genis = Math.min(sh.getLastColumn(), 80);
+  var bas = sh.getRange(1, 1, Math.min(12, son), genis).getDisplayValues();
   var hs = -1, kol = {};
   for (var i = 0; i < bas.length && hs < 0; i++) {
-    var a = (bas[i] || []).map(function (x) { return kmKucuk_(String(x)); });
+    var a = bas[i].map(function (x) { return kmKucuk_(String(x).trim()); });
     if (a.some(function (x) { return /^mlyt/.test(x); })) {
       hs = i;
       a.forEach(function (x, j) { SM_ALAN_.forEach(function (al) { if (kol[al[0]] == null && al[1].test(x)) kol[al[0]] = j; }); });
@@ -63,13 +52,13 @@ function smOku_(id) {
   }
   if (hs < 0) throw new Error('Başlık satırı (Mlyt.tipi) bulunamadı');
   ['mlyt', 'durum', 'gider', 'yer'].forEach(function (k) { if (kol[k] == null) throw new Error('Sütun yok: ' + k); });
-  var alanlar = Object.keys(kol);
-  var araliklar = alanlar.map(function (k) { var h = smHarf_(kol[k]); return 'ranges=' + encodeURIComponent(q + h + (hs + 2) + ':' + h + son); }).join('&');
-  var v = smApi_(id, '/values:batchGet?majorDimension=COLUMNS&valueRenderOption=UNFORMATTED_VALUE&' + araliklar).valueRanges || [];
-  var s = {};
-  alanlar.forEach(function (k, i) { s[k] = ((v[i] || {}).values || [[]])[0] || []; });
+  var ilk = hs + 2, adet = son - ilk + 1, s = {};
+  if (adet <= 0) return { satir: 0, gruplar: [], eksikSutun: [] };
+  Object.keys(kol).forEach(function (k) {
+    s[k] = sh.getRange(ilk, kol[k] + 1, adet, 1).getValues().map(function (r) { return r[0]; });
+  });
   var n = 0, g = {};
-  for (var r = 0; r < s.mlyt.length || r < s.gider.length; r++) {
+  for (var r = 0; r < adet; r++) {
     var yer = String(s.yer[r] == null ? '' : s.yer[r]).trim(), mlyt = String(s.mlyt[r] == null ? '' : s.mlyt[r]).trim();
     var durum = String(s.durum[r] == null ? '' : s.durum[r]).trim().toUpperCase();
     if (!yer && !mlyt && !durum) continue;
