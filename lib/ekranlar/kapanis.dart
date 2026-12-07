@@ -79,7 +79,20 @@ class _KapanisSekmesiState extends State<KapanisSekmesi> {
           bugun: bugun));
     }
 
-    // 2) Dosya içi ve dosyalar arası kontroller
+    // 2) Yeni yıl dosyası (2027 ve sonrası adından tanınır)
+    if (y >= 2027) {
+      final d = v?.yilDosyalari['maliyet_takip_$y'];
+      final bulundu = d is Map && d['bulundu'] == true, hata = d is Map ? '${d['hata'] ?? ''}' : '';
+      l.add(KapanisKalemi(
+        baslik: 'Maliyet Takip $y dosyası',
+        kaynak: '"ÇİFTLİKLER : MALİYET TAKİP $y" (Drive\'da bu adla aranır)',
+        sorumlu: kaynakSorumlusu[Bolum.maliyetTakip]!,
+        durum: bulundu ? KDurum.tamam : (hata.isNotEmpty ? KDurum.fark : KDurum.sureIcinde),
+        aciklama: bulundu ? 'Dosya bulundu ve okundu.' : (hata.isNotEmpty ? hata : 'Dosya henüz açılmadı; açıldığında kendiliğinden bağlanır.'),
+      ));
+    }
+
+    // 3) Dosya içi ve dosyalar arası kontroller
     final mt = maliyetTakipVerisi();
     if (mt != null) {
       final yazili = mt.ortakYazili;
@@ -121,7 +134,7 @@ class _KapanisSekmesiState extends State<KapanisSekmesi> {
       ));
     }
 
-    // 3) Aylık mutabakat (Ekim 2026'dan itibaren)
+    // 4) Aylık mutabakat (Ekim 2026'dan itibaren)
     for (var ay = 1; ay <= 12; ay++) {
       if (y * 12 + ay < 2026 * 12 + 10 || DateTime(y, ay + 1, 1).isAfter(bugun)) continue;
       final s = mutabakatHesapla(widget.m, (yil: y, ay: ay), bugun: bugun);

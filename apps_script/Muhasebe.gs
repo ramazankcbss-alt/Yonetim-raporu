@@ -646,13 +646,14 @@ function mtDeger_(v) {
 function mtSayiMi_(v) { return typeof v === 'number' && !isNaN(v); }
 function mtHucre_(r, j) { return r && j < r.length ? r[j] : null; }
 
-function maliyetTakipUretCekirdek_(oku) {
+function maliyetTakipUretCekirdek_(oku, yil) {
+  yil = yil || 2026;  // dosyanın yılı: 2026 dosyası 2025–2026, 2027 dosyası 2026–2027 sütunlarını içerir
   var hatalar = {}, H = function (k) { hatalar[k] = (hatalar[k] || 0) + 1; };
   // 1) Hayvancılık
   var s = oku('MALİYET ÖZET HAYVANCILIK') || [], hay = [];
   var bloklar = [[3, 'Aslım'], [20, 'Taşağıl'], [44, 'Şekersüt'], [61, 'Pan-Gev']], kalemler = [[1, 'yem'], [2, 'iscilik'], [3, 'amortisman'], [4, 'diger'], [5, 'toplam'], [7, 'hayvan']];
   bloklar.forEach(function (b) {
-    [[2025, 2], [2026, 17]].forEach(function (yk) {
+    [[yil - 1, 2], [yil, 17]].forEach(function (yk) {
       for (var ay = 0; ay < 12; ay++) {
         var k = { ciftlik: b[1], yil: yk[0], ay: ay + 1 }, bos = true;
         kalemler.forEach(function (kl) {
@@ -668,7 +669,7 @@ function maliyetTakipUretCekirdek_(oku) {
   var kopya = 0;
   if (s[78] && s[61]) for (var j = 2; j < 14; j++) { var a = mtDeger_(s[78][j]), bb = mtDeger_(s[61][j]); if (mtSayiMi_(a) && a === bb) kopya++; }
   // 2) Tarım
-  var t = oku('MALİYET ÖZET TARIM 2026') || [], donem = [], ortak = [], ekilis = [];
+  var tSayfa = 'MALİYET ÖZET TARIM ' + yil, t = oku(tSayfa) || [], donem = [], ortak = [], ekilis = [];
   for (var c = 2; c < 19; c++) {
     var h = mtHucre_(t[2], c);
     donem.push(Object.prototype.toString.call(h) === '[object Date]' ? [h.getFullYear(), h.getMonth() + 1] : null);
@@ -690,7 +691,7 @@ function maliyetTakipUretCekirdek_(oku) {
     donem.forEach(function (ya, i) {
       if (!ya) return;
       var v = mtDeger_(row[2 + i]);
-      if (v === 'HATA') { H(['MALİYET ÖZET TARIM 2026', cf, urun].join('|')); return; }
+      if (v === 'HATA') { H([tSayfa, cf, urun].join('|')); return; }
       if (v) { aylik[ya[0] + '-' + ('0' + ya[1]).slice(-2)] = v; top += v; }
     });
     ekilis.push({ ciftlik: cf, urun: URUN[urun] || urun, dekar: mtSayiMi_(dek) ? dek : null, aylik: aylik, toplam: Math.round(top * 100) / 100 });
@@ -702,9 +703,9 @@ function maliyetTakipUretCekirdek_(oku) {
     su.slice(5, 17).forEach(function (row) {
       var ay = MT_AYLAR_UST_.indexOf(mtUst_(row[x[1]]).trim()) + 1;
       if (!ay) return;
-      [2024, 2025, 2026].forEach(function (yil, jj) {
+      [yil - 2, yil - 1, yil].forEach(function (sy, jj) {
         var v = mtDeger_(row[x[1] + 1 + jj]);
-        if (mtSayiMi_(v)) { var sa = yil === 2026 ? mtDeger_(row[x[1] + 4]) : null; sut.push({ ciftlik: x[0], yil: yil, ay: ay, maliyet: v, satis: mtSayiMi_(sa) ? sa : null }); }
+        if (mtSayiMi_(v)) { var sa = sy === yil ? mtDeger_(row[x[1] + 4]) : null; sut.push({ ciftlik: x[0], yil: sy, ay: ay, maliyet: v, satis: mtSayiMi_(sa) ? sa : null }); }
       });
     });
   });
@@ -768,7 +769,7 @@ function maliyetTakipUretCekirdek_(oku) {
     return a.length === 2 && ['yem', 'iscilik', 'amortisman', 'diger', 'toplam', 'hayvan'].every(function (k) { return a[0][k] === a[1][k]; });
   }
   return {
-    kaynak: 'ÇİFTLİKLER : MALİYET TAKİP 2026', uretim: 'sunucu (canlı, tam okuma)',
+    kaynak: 'ÇİFTLİKLER : MALİYET TAKİP ' + yil, uretim: 'sunucu (canlı, tam okuma)',
     hayvancilik: hay, tarim_ortak: ortak, tarim_ekilis: ekilis, sut_litre: sut, karkas: karkas, canli: canli, yem: yem, yem_genel: genel,
     kontrol: {
       ref_hatalari: Object.keys(hatalar).sort().map(function (k) { var p = k.split('|'); return { sayfa: p[0], bolum: p[1], yil: String(p[2]), adet: hatalar[k] }; }),
@@ -795,6 +796,59 @@ function maliyetTakipGuncelle_() {
   var r = maliyetTakipUret_();
   if (!r.hata) pr.setProperty('mtUretim', imza);
   return r;
+}
+
+/**
+ * Yeni yıl Maliyet Takip dosyaları (2027 ve sonrası): "ÇİFTLİKLER : MALİYET TAKİP <yıl>" adıyla bulunur, 2026 dosyasıyla
+ * aynı düzende okunur (tarım sayfası "MALİYET ÖZET TARIM <yıl>") ve uygulama verileri klasöründe
+ * maliyet_takip_<yıl>.json olarak yazılır. Yeni yıl için kod değişikliği gerekmez. Düzen farklıysa dosya üretilmez ve
+ * hata kaydı (MT_HATA_<yıl>) tutulur; Yıl Sonu Kapanış ekranında görünür.
+ */
+function mtYilKaynakId_(yil) {
+  var it = DriveApp.searchFiles("title = 'ÇİFTLİKLER : MALİYET TAKİP " + yil + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+  return it.hasNext() ? it.next().getId() : null;
+}
+function mtYilCiktiId_(yil, olustur) {
+  var pr = PropertiesService.getScriptProperties(), id = pr.getProperty('MT_ID_' + yil);
+  if (id) { try { DriveApp.getFileById(id); return id; } catch (e) {} }
+  if (!olustur) return null;
+  var klasor = DriveApp.getFileById(UYGULAMA_DOSYALARI_.maliyet_takip_2026).getParents().next();
+  id = klasor.createFile('maliyet_takip_' + yil + '.json', '{}', 'application/json').getId();
+  pr.setProperty('MT_ID_' + yil, id);
+  return id;
+}
+function maliyetTakipYillariGuncelle_() {
+  var pr = PropertiesService.getScriptProperties(), son = new Date().getFullYear() + 1, sonuc = {};
+  for (var y = 2027; y <= son; y++) {
+    var kid = mtYilKaynakId_(y);
+    if (!kid) { sonuc[y] = 'dosya yok'; continue; }
+    var imza = kid + ':' + DriveApp.getFileById(kid).getLastUpdated().getTime();
+    if (pr.getProperty('mtUretim_' + y) === imza && mtYilCiktiId_(y, false)) { sonuc[y] = 'güncel'; continue; }
+    var ss = SpreadsheetApp.openById(kid);
+    var o = maliyetTakipUretCekirdek_(function (ad) { var sh = ss.getSheetByName(ad); return sh ? sh.getDataRange().getValues() : null; }, y);
+    if (!o.hayvancilik.length && !o.tarim_ekilis.length) {
+      pr.setProperty('MT_HATA_' + y, 'Dosya bulundu ancak 2026 düzeninde okunamadı (sayfa adları ya da sütunlar farklı).');
+      sonuc[y] = 'okunamadı';
+      continue;
+    }
+    pr.deleteProperty('MT_HATA_' + y);
+    o.kaynakGuncelleme = Utilities.formatDate(DriveApp.getFileById(kid).getLastUpdated(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm');
+    var cid = mtYilCiktiId_(y, true);
+    DriveApp.getFileById(cid).setContent(JSON.stringify(o));
+    try { CacheService.getScriptCache().remove('dosya_maliyet_takip_' + y + '_' + cid + '_n'); } catch (e) {}
+    pr.setProperty('mtUretim_' + y, imza);
+    sonuc[y] = 'üretildi';
+  }
+  return sonuc;
+}
+
+/** Yıl dosyalarının durumu (Yıl Sonu Kapanış ekranı için): {yıl: {bulundu, hata}}. */
+function yilDosyaDurumu_() {
+  var pr = PropertiesService.getScriptProperties(), o = {}, son = new Date().getFullYear() + 1;
+  for (var y = 2027; y <= son; y++) {
+    o['maliyet_takip_' + y] = { bulundu: !!mtYilCiktiId_(y, false), hata: pr.getProperty('MT_HATA_' + y) || '' };
+  }
+  return o;
 }
 
 /** Elle çalıştırma: Maliyet Takip verisini hemen yeniden üretir ve sonucu günlüğe yazar. */

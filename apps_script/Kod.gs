@@ -125,7 +125,8 @@ function adlaDosyaId_(dosyaAdi, varsayilan, onbellek) {
 function uygulamaDosyalari_(adlar) {
   var o = {}, cache = CacheService.getScriptCache();
   adlar.forEach(function (ad) {
-    var id = ad === 'hastalik' ? vetArsivId_() : ad === 'uygulamalar' ? uygulamalarId_() : UYGULAMA_DOSYALARI_[ad];
+    var yilMt = /^maliyet_takip_(\d{4})$/.exec(ad);
+    var id = ad === 'hastalik' ? vetArsivId_() : ad === 'uygulamalar' ? uygulamalarId_() : UYGULAMA_DOSYALARI_[ad] || (yilMt ? mtYilCiktiId_(+yilMt[1], false) : null);
     if (!id) return;
     var k = 'dosya_' + ad + '_' + id, m = parcaliOku_(cache, k);
     if (!m) {
@@ -247,7 +248,15 @@ function veriTopla_(gun) {
     surum: 1,
     olusturma: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss"),
     // Uygulama veri dosyaları (çiftlik raporu, maliyet takip, hastalık arşivi, tarla haritası)
-    dosyalar: (function () { try { maliyetTakipGuncelle_(); } catch (e) {} return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar'].concat(TARLA_DOSYALARI_)); })(),
+    dosyalar: (function () {
+      try { maliyetTakipGuncelle_(); } catch (e) {}
+      try { maliyetTakipYillariGuncelle_(); } catch (e) {}
+      var ek = [];
+      for (var y = 2027; y <= new Date().getFullYear() + 1; y++) ek.push('maliyet_takip_' + y);
+      return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar'].concat(ek, TARLA_DOSYALARI_));
+    })(),
+    // Yeni yıl dosyalarının durumu (bulundu / okunamadı) — Yıl Sonu Kapanış ekranı
+    yilDosyalari: (function () { try { return yilDosyaDurumu_(); } catch (e) { return {}; } })(),
     // Tarih, İşletme, Personel, Taşeron, Hayvan, Sağılan, Süt, Doğan Buzağı,
     // İnek/Düve Kesim-Satış, Buzağı Ölümü, Kesilen Dana, İnek Ölüm,
     // Genç Kesim/Satış, Genç Ölüm, Yavru Atma/Ölü Doğum, Ölen Dana,
@@ -1213,7 +1222,7 @@ function cumle_(s) {
 }
 
 function tarimEsitle_(ss, tz) {
-  var kaynak = SpreadsheetApp.openById(TARIM_ICMAL_ID);
+  var dosyalar = icmalDosyalari_();
   var hedef = ss.getSheetByName(SAYFALAR.tarim);
   var son = sonSatirA_(hedef), var_ = {};
   if (son >= 2) {
@@ -1225,6 +1234,10 @@ function tarimEsitle_(ss, tz) {
   // Sınır yok: kaynak sayfanın bütün satırları okunur; daha önce aktarılan günler tekrar yazılmaz.
   var bugun = bugun_(), sinir = new Date(2000, 0, 1);
   var yeni = [];
+  // Yeni yıl icmal dosyaları (ör. "TARIM GÜNLÜK İCMAL 2027") adından bulunur; her gün bir kez aktarılır.
+  dosyalar.forEach(function (dosya) {
+  var kaynak;
+  try { kaynak = SpreadsheetApp.openById(dosya.id); } catch (e) { return; }
   TARIM_SAYFALARI_.forEach(function (sp) {
     var sh = kaynak.getSheetByName(sp[0]);
     if (!sh) return;
@@ -1241,7 +1254,7 @@ function tarimEsitle_(ss, tz) {
     var gunler = {};
     v.forEach(function (r) {
       var d = tarihCoz_(r[0]);
-      if (!d || d < sinir || d > bugun) return;
+      if (!d || d < sinir || d > bugun || !icmalSatirAlinir_(dosya, dosyalar, d)) return;
       var parca = [];
       for (var k = 1; k < r.length; k++) {
         if (atla[k]) continue;
@@ -1258,6 +1271,7 @@ function tarimEsitle_(ss, tz) {
       if (var_[sp[1] + '|' + a]) return;
       yeni.push([yazTarih_(a), sp[1], gunler[a].metin.join('; ')]);
     });
+  });
   });
   if (!yeni.length) return 0;
   yaz_(hedef, son + 1, yeni, 3);
