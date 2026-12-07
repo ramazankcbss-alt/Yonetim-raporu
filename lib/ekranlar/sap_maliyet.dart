@@ -43,6 +43,8 @@ class _SapMaliyetSekmesiState extends State<SapMaliyetSekmesi> {
               BilgiKutusu(
                 yazi: 'Kaynak: SAP Çiftlik Maliyet Raporu ay sonu dökümleri (05 – Mali Raporlar › Çiftlikler Maliyet Raporu SAP). '
                     'SAP tutarları hayvan bazında birikimlidir; "Ay içi" sütunu iki ay sonu toplamının farkıdır. '
+                    'Bu raporda yem ve süt kalemleri hayvan bazında işlenmediği için sıfır görünür; dönem maliyeti '
+                    'hayvanların stok değerine (kayan ortalama fiyat) aktarılmıştır. Muhasebe gider raporunun yerine geçmez. '
                     'Hayvan ve küpe bilgisi alınmaz, yalnızca çiftlik toplamları gösterilir.'
                     '${v.zaman.isEmpty ? '' : ' Son okuma: ${v.zaman}.'}',
               ),

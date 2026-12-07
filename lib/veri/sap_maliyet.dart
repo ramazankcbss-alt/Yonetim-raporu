@@ -93,7 +93,7 @@ const smAlanlar = [
 const smKalemler = <(String, String, bool)>[
   ('gider', 'Toplam gider', true),
   ('sas', 'Hayvan alış bedeli (SAS)', true),
-  ('kyr', 'Kayıt ortalama fiyat (SAP)', true),
+  ('kyr', 'Kayan ortalama fiyat (hayvan stok değeri)', true),
   ('rasyonTut', 'Rasyon (yem)', true),
   ('munferit', 'Münferit tüketim', true),
   ('dIsc', 'Direkt işçilik', true),
