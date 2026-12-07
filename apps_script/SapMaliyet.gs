@@ -6,6 +6,8 @@
 // Kaynak dosyalar yalnızca okunur. .xls dökümünün E-Tablo kopyası yoksa uygulamanın kendi klasöründe dönüştürülür.
 var SM_KLASOR_ = '1alsAe5W-QJhz-AOj6N3ah-QAGRxXxTS3';
 var SM_DOSYA_ = 'sap_maliyet.json';
+// Yalnızca bu üretim yerleri alınır (kullanıcı kararı, 07.12.2026); diğer kodların (ör. 1609 Göçü, 2302) kayıtları atılır.
+var SM_YERLER_ = { '1604': 1, '1605': 1, '1611': 1, '1613': 1, '1614': 1 };
 var SM_SURUM_ = 2;  // 2: SpreadsheetApp ile okuma (Sheets API projede kapalı)
 // Okunan sütunlar (başlık adıyla bulunur; küpe, parti, malzeme ve belge sütunları listede yoktur).
 var SM_ALAN_ = [
@@ -61,7 +63,7 @@ function smOku_(id) {
   for (var r = 0; r < adet; r++) {
     var yer = String(s.yer[r] == null ? '' : s.yer[r]).trim(), mlyt = String(s.mlyt[r] == null ? '' : s.mlyt[r]).trim();
     var durum = String(s.durum[r] == null ? '' : s.durum[r]).trim().toUpperCase();
-    if (!yer && !mlyt && !durum) continue;
+    if (!SM_YERLER_[yer]) continue;
     n++;
     var anahtar = yer + '|' + mlyt + '|' + durum, o = g[anahtar];
     if (!o) { o = g[anahtar] = { yer: yer, mlyt: mlyt, durum: durum, n: 0 }; SM_TOPLA_.forEach(function (k) { o[k] = 0; }); }
@@ -80,14 +82,22 @@ function smOku_(id) {
   return { satir: n, gruplar: gruplar, eksikSutun: SM_TOPLA_.filter(function (k) { return kol[k] == null; }) };
 }
 
+/** Önceden okunmuş aydan kapsam dışı üretim yerlerini çıkarır. */
+function smSuz_(o) {
+  if (!o.gruplar) return o;
+  o.gruplar = o.gruplar.filter(function (g) { return SM_YERLER_[g.yer]; });
+  o.satir = o.gruplar.reduce(function (t, g) { return t + g.n; }, 0);
+  return o;
+}
+
 /** Dökümleri okur (değişmeyen dosya yeniden okunmaz); süre dolarsa kalanını bir sonraki çalışmaya bırakır. */
 function smListe_(sinirMs) {
   var t0 = Date.now(), onb = kmJsonOku_(SM_DOSYA_, null) || {}, eski = onb.surum === SM_SURUM_ ? onb.aylar || {} : {};
   var aylar = {}, kalan = 0, hatalar = [];
   smDosyalar_().forEach(function (d) {
     var k = d.t.yil + '-' + ('0' + d.t.ay).slice(-2), imza = d.f.getId() + ':' + d.f.getLastUpdated().getTime();
-    if (eski[k] && eski[k].imza === imza && !eski[k].hata) { aylar[k] = eski[k]; return; }
-    if (Date.now() - t0 > sinirMs) { kalan++; if (eski[k]) aylar[k] = eski[k]; return; }
+    if (eski[k] && eski[k].imza === imza && !eski[k].hata) { aylar[k] = smSuz_(eski[k]); return; }
+    if (Date.now() - t0 > sinirMs) { kalan++; if (eski[k]) aylar[k] = smSuz_(eski[k]); return; }
     var o;
     try {
       var cv = kaynakDonustur_(d.f);
