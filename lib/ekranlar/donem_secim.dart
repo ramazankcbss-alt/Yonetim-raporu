@@ -5,6 +5,7 @@ import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart' show raporAylari;
 import '../veri/yil_karsilastirma.dart';
+import 'tarla.dart';
 import 'bilesenler.dart';
 
 /// Açılış ekranı: çalışma yılı seçilir, uygulamanın bütün bölümleri o yıla göre açılır.
@@ -64,6 +65,17 @@ class DonemSecimEkran extends StatelessWidget {
             ),
           ),
         if (v != null) _Karsilastirma(yillaraGoreKarsilastir(v.suruHareketleri, Donem.yillar)),
+        if (v != null)
+          Card(
+            margin: const EdgeInsets.only(top: 10),
+            child: ListTile(
+              leading: const Icon(Icons.compare_arrows, color: Renk.ana),
+              title: const Text('Tarla: yıllara göre ekim karşılaştırması'),
+              subtitle: const Text('Sezonların çiftlik ve ürün alanları, parsel geçmişi'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TarlaEkran(veri: v, karsilastirma: true))),
+            ),
+          ),
       ]),
     );
   }

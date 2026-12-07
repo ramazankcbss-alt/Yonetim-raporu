@@ -19,7 +19,10 @@ import 'gonder.dart';
 /// alanlar ve tarım icmaliyle (ekim alanları, hasat, günlük faaliyet)
 /// karşılaştırma.
 class TarlaEkran extends StatefulWidget {
-  const TarlaEkran({super.key, required this.veri, this.sezonlar});
+  const TarlaEkran({super.key, required this.veri, this.sezonlar, this.karsilastirma = false});
+
+  /// Yıllar ekranından: doğrudan yıllara göre ekim karşılaştırması açılır.
+  final bool karsilastirma;
   final RaporVerisi veri;
 
   /// Testler için; verilmezse paketlenmiş dosyalar yüklenir.
@@ -51,6 +54,9 @@ class _TarlaEkranState extends State<TarlaEkran> {
                 appBar: AppBar(title: const Text('Tarla Haritası')),
                 body: const Padding(padding: EdgeInsets.all(16), child: BilgiKutusu(yazi: 'Tarla haritası verisi yok.')));
           }
+          if (widget.karsilastirma) return _YilKarsilastirma(paket: l, ilk: widget.veri);
+          // Yıl seçiliyse yalnızca o yılın sezonu; başka sezonlara geçiş ve karşılaştırma Yıllar ekranındadır.
+          final yilli = Donem.secili.value != null;
           return ListenableBuilder(
             listenable: VeriDeposu.ben,
             builder: (context, _) {
@@ -69,7 +75,7 @@ class _TarlaEkranState extends State<TarlaEkran> {
                     // Seçili çalışma yılının sezonu (yıl seçilmediyse, ör. paylaşımda, bütün sezonlar).
                     for (final x in hepsi)
                       if (Donem.secili.value == null || x.sezon == Donem.sezon) _sezonKarti(context, l, x, v),
-                    if (!_yalnizGor && hepsi.isNotEmpty)
+                    if (!_yalnizGor && hepsi.isNotEmpty && (!yilli || (sonrakiSezon(hepsi.last.sezon) == Donem.sezon)))
                       _MenuKarti(
                         baslik: 'Yeni sezon ekle',
                         alt: '${sonrakiSezon(hepsi.last.sezon)} sezonunu açın; parseller güncel harita çizimleriyle gelir, '
@@ -82,6 +88,7 @@ class _TarlaEkranState extends State<TarlaEkran> {
                       BilgiKutusu(
                           yazi: 'Paylaşılan harita (${p.etiket}) · '
                               '${p.duzenler ? 'düzenleme yetkisi' : 'yalnızca görüntüleme'}'),
+                    if (!yilli)
                     _MenuKarti(
                       baslik: 'Yıllara göre ekim karşılaştırması',
                       alt: '${hepsi.map((x) => x.sezon).join(' · ')} — çiftlik ve ürün alanları, parsel geçmişi',
@@ -339,7 +346,7 @@ class _SezonEkrani extends StatelessWidget {
                         s: s,
                         v: v,
                         sezonBul: _bul,
-                        sezonSec: s.giris
+                        sezonSec: s.giris || Donem.secili.value != null
                             ? null
                             : () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
                                 builder: (_) => _SezonEkrani(paket: paket, sezon: sonraki, ilk: ilk))))),
