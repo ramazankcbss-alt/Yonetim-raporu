@@ -232,6 +232,7 @@ function kmListe_() {
   function kuralYeri(d) {
     if (SE_HARIC_[d.id]) return '';
     if (rsRasyonDosyasi_(d.ad, d.tur)) return 'Hayvancılık › Rasyon ve Yem Tüketimi';
+    if (/sap ciftlik maliyet raporu/.test(rsAscii_(d.ad))) return 'Mali Raporlar › SAP maliyet (yalnızca toplu tutarlar)';
     if (seEnvDosyasi_(d.ad)) return 'Hayvancılık › Sürü Envanteri (SAP, yalnızca toplu sayılar)';
     for (var i = 0; i < kurallar.length; i++) {
       var k = kurallar[i];

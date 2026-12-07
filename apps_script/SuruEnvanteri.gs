@@ -24,7 +24,8 @@ function seEnvDosyasi_(ad) {
   if (/(^|[\s_.-])env$/i.test(a)) return true;
   // SAP "… canlı hayvan envanter" dökümleri ve 11 - Sürü Envanteri klasöründeki çiftlik envanter / ölüm raporları.
   var k = kmKucuk_(a);
-  return /canl[ıi] hayvan envanter[i]?$/.test(k) || /envanter raporu|[öo]l[üu]m raporu|[öo]l[üu]m neden/.test(k);
+  // SAP Çiftlik Maliyet Raporu da hayvan bazında (küpe) döküm: ham alınmaz, yalnızca Mali Raporlar › SAP maliyet toplamları.
+  return /canl[ıi] hayvan envanter[i]?$/.test(k) || /envanter raporu|[öo]l[üu]m raporu|[öo]l[üu]m neden|sap [cç]iftlik maliyet raporu/.test(k);
 }
 
 // Sürü envanteri kaynak klasörü (Drive: Yönetim Raporu › 11 - Sürü Envanteri – SAP dökümleri). Alt klasörler dahil bütün tablolar okunur.

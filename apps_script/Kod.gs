@@ -664,6 +664,7 @@ function doPost(e) {
     // Kaynak Merkezi (yalnızca sahibi)
     if (govde.tur === 'rasyon') return json_(rsOzetListe_(String(govde.yeniden) === '1' ? 'yeniden' : String(govde.mod || 'hizli')));
     if (govde.tur === 'rasyonAy') return json_(rsAyDetay_(String(govde.ciftlik), govde.yil, govde.ay, govde.dosyaTuru ? String(govde.dosyaTuru) : 'rasyon'));
+    if (govde.tur === 'sapMaliyet') return json_(smOzet_(String(govde.mod || 'hizli')));
     if (govde.tur === 'suruEnvanteri') return json_(seOzetListe_(String(govde.yeniden) === '1' ? 'yeniden' : String(govde.mod || 'hizli')));
     if (govde.tur === 'kmListe') return json_(kmListe_());
     if (govde.tur === 'kmTara') return json_(kmTara_(String(govde.yeniden) === '1'));
