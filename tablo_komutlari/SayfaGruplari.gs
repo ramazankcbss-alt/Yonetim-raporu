@@ -1,9 +1,10 @@
 /**
  * Tarım icmali – sayfa grupları.
  * Açıklama sayfasının üstündeki renkli düğmelere (TÜMÜ, GENEL, GÜNLÜK FAALİYET, ÜRÜN TAKİBİ, MALİYET VE SONUÇ, DEPO)
- * veya renkli grup başlıklarına tıklanınca yalnızca o grubun sayfaları görünür; TÜMÜ'ne tıklanınca bütün sayfalar açılır.
+ * veya renkli grup başlıklarına tıklanınca rehberde yalnızca o grubun sayfaları listelenir; TÜMÜ'ne tıklanınca hepsi listelenir.
+ * Sekmeler gizlenmez (hız için); açılışta önceden gizlenmiş sekme kalmışsa açılır.
  * Basit tetikleyici: yalnızca bu dosyada çalışır, dışarıya veri göndermez.
- * Not: Gizleme dosyayı açan herkes için geçerlidir; dosya her açıldığında tüm sayfalar yeniden görünür.
+ * Not: Süzme dosyayı açan herkes için geçerlidir; dosya her açıldığında rehber yeniden tümünü gösterir.
  */
 var SG_REHBER_ = 'Açıklama';
 var SG_GRUPLAR_ = {
@@ -26,8 +27,8 @@ function onSelectionChange(e) {
     if (sh.getName() !== SG_REHBER_ || r.getNumRows() !== 1) return;
     var ad = sgAd_(r.getDisplayValue()), tumu = SG_TUMU_.indexOf(ad) >= 0;
     if (!tumu && !SG_GRUPLAR_[ad]) return;
-    try { sgSatirlar_(sh, tumu ? null : ad); } catch (err) { /* rehber süzülemese de sekmeler değişsin */ }  // önce rehber (tek işlem)
-    sgGoster_(sh.getParent(), tumu ? null : SG_GRUPLAR_[ad]);
+    // Yalnızca rehber süzülür (tek işlem, hızlı). Sekmeler gizlenmez: Google'da her sekme ayrı işlem olduğundan yavaştı.
+    sgSatirlar_(sh, tumu ? null : ad);
   } catch (err) { /* seçimi engellemesin */ }
 }
 
