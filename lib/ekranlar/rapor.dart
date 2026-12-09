@@ -155,6 +155,23 @@ class _RaporEkranState extends State<RaporEkran> {
           renk: ButonRenk.ikincil,
           onTap: hazir ? () => _onizle(v, gun, hafta, ay, ayar) : null,
         ),
+        if (_aylik) ...[
+          const SizedBox(height: 10),
+          Buton(
+            yazi: 'Drive\'a kaydet (Haftalık Faaliyet Raporları)',
+            ikon: Icons.cloud_upload_outlined,
+            renk: ButonRenk.ikincil,
+            mesgul: _kaydediliyor,
+            onTap: hazir ? () => _aylikDriveKaydet(v, ay!, ayar) : null,
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text(
+              'Her ay için tek dosya tutulur; ay devam ederken tekrar kaydedilirse dosya güncellenir.',
+              style: TextStyle(fontSize: 12, color: Renk.soluk),
+            ),
+          ),
+        ],
         if (_haftalik) ...[
           const SizedBox(height: 10),
           Buton(
@@ -227,6 +244,15 @@ class _RaporEkranState extends State<RaporEkran> {
     try {
       final b = await haftalikRaporPdf(v, hafta, a);
       await _driveyeYaz(b, haftalikDosyaAdi(hafta));
+    } catch (e) {
+      if (mounted) bildir(context, 'Rapor oluşturulamadı: $e');
+    }
+  }
+
+  Future<void> _aylikDriveKaydet(RaporVerisi v, DateTime ay, RaporAyari a) async {
+    try {
+      final b = await aylikRaporPdf(v, ay, a);
+      await _driveyeYaz(b, aylikRaporDosyaAdi(ay));
     } catch (e) {
       if (mounted) bildir(context, 'Rapor oluşturulamadı: $e');
     }
