@@ -203,7 +203,15 @@ function doGet(e) {
     if (p.bolum === 'kaynakEnvanteri') return json_(kaynakEnvanteriTam_());
     if (p.bolum === 'kaynakSayfa') return json_(kaynakSayfa_(p.dosya, p.sayfa, parseInt(p.bas, 10) || 0, parseInt(p.adet, 10) || 500));
     var gun = Math.max(7, Math.min(1500, parseInt(p.gun, 10) || 400));
-    return json_(veriTopla_(gun));
+    hazirVeriKurulum_();
+    // Hızlı açılış: saatlik hazırlanan veri döner. canli=1 (uygulamada kayıt sonrası) anlık toplar.
+    if (gun === 400 && p.canli !== '1') {
+      var hazir = hazirVeriOku_();
+      if (hazir) return ContentService.createTextOutput(hazir).setMimeType(ContentService.MimeType.JSON);
+    }
+    var v = veriTopla_(gun);
+    if (gun === 400) { try { hazirVeriYaz_(v); } catch (err) { /* hazır veri yazılamazsa canlı veri yine döner */ } }
+    return json_(v);
   } catch (err) {
     return json_({ ok: false, hata: 'Veri okunamadı: ' + err });
   }
@@ -1308,4 +1316,71 @@ function eskBilgiCoz_(g) {
     return { ok: true, mesaj: ac ? 'Madde yeniden açıldı.' : 'Madde çözüldü olarak işaretlendi; listeden kaldırıldı.' };
   }
   return { ok: false, hata: 'Madde bulunamadı (başlık değişmiş olabilir). Listeyi yenileyip tekrar deneyin.' };
+}
+
+
+// ---------------------------------------------------------------------------
+// HAZIR VERİ: uygulamanın açılışta beklememesi için veri saatlik hazırlanır.
+// Saatlik görev (06:00–22:00) önce kaynak tabloları rapora eşitler, sonra
+// uygulamanın okuduğu verinin tamamını gizli klasördeki tek bir dosyaya yazar.
+// Uygulama bu dosyayı birkaç saniyede alır. Kayıt sonrası uygulama canlı veri ister.
+// KVKK: dosya, uygulamaya giden verinin aynısıdır (kişi adı yok); gizli klasörde
+// durur, paylaşılmaz.
+var HAZIR_VERI_ADI_ = 'Yönetim Raporu – hazır veri (silmeyin).json';
+
+function hazirVeriYaz_(v) {
+  var metin = JSON.stringify(v);
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('HAZIR_VERI_ID'), f = null;
+  if (id) {
+    try { f = DriveApp.getFileById(id); if (f.isTrashed()) f = null; } catch (e) { f = null; }
+  }
+  if (f) {
+    try { f.setContent(metin); } catch (e) { f = null; }
+  }
+  if (!f) {
+    f = DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_).createFile(HAZIR_VERI_ADI_, metin, 'application/json');
+    p.setProperty('HAZIR_VERI_ID', f.getId());
+    if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* eski dosya yok */ } }
+  }
+  p.setProperty('HAZIR_VERI_ZAMAN', String(Date.now()));
+}
+
+function hazirVeriOku_() {
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('HAZIR_VERI_ID');
+  if (!id) return null;
+  // 6 saatten eski hazır veri kullanılmaz (saatlik görev çalışmıyorsa canlı veri toplanır).
+  if (Date.now() - Number(p.getProperty('HAZIR_VERI_ZAMAN') || 0) > 6 * 3600 * 1000) return null;
+  try { return DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8'); } catch (e) { return null; }
+}
+
+/** Saatlik görev: eşitle + hazır veri. Gece (22:00–06:00) çalışmaz. */
+function hazirVeriGuncelle() {
+  var saat = Number(Utilities.formatDate(new Date(), 'Europe/Istanbul', 'H'));
+  if (saat < 6 || saat > 22) return;
+  var bas = Date.now();
+  try { esitle_(); } catch (e) { /* eşitleme hatası hazır veriyi engellemez */ }
+  if (Date.now() - bas > 3.5 * 60 * 1000) {
+    // Eşitleme uzun sürdüyse hazır veri ayrı çalışmada yazılır (6 dakika sınırı).
+    ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
+    return;
+  }
+  hazirVeriYaz_(veriTopla_(400));
+}
+
+function hazirVeriSonra_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'hazirVeriSonra_') ScriptApp.deleteTrigger(t);
+  });
+  hazirVeriYaz_(veriTopla_(400));
+}
+
+/** Saatlik görevi bir kez kurar (ilk veri isteğinde kendiliğinden). */
+function hazirVeriKurulum_() {
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('HAZIR_VERI_KURULUM') === '1') return;
+  var var_ = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'hazirVeriGuncelle'; });
+  if (!var_) ScriptApp.newTrigger('hazirVeriGuncelle').timeBased().everyHours(1).create();
+  p.setProperty('HAZIR_VERI_KURULUM', '1');
 }

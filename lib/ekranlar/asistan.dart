@@ -125,7 +125,7 @@ class _AnlikGuncelleState extends State<_AnlikGuncelle> {
       } catch (_) {/* özel bölümler okunamazsa rapor yine güncel */}
     } catch (e) {
       // Eşitleme yapılamazsa en azından tablodaki son hali al.
-      await d.yenile();
+      await d.yenile(canli: true);
       mesaj = d.hata ?? 'Tablodaki son veri alındı (eşitleme yapılamadı: $e).';
     }
     if (!mounted) return;

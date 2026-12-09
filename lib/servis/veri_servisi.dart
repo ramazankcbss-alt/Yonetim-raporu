@@ -208,18 +208,21 @@ class VeriDeposu extends ChangeNotifier {
   }
 
   /// Güncel veriyi çeker. Hata olursa eldeki (önbellek) veri korunur.
-  Future<void> yenile() async {
+  /// Varsayılan olarak sunucunun saatlik hazırladığı veri gelir (birkaç saniye);
+  /// [canli] (kayıt/eşitleme sonrası) veriyi o anda toplatır.
+  Future<void> yenile({bool canli = false}) async {
     final l = link;
     if (l == null) return;
     if (yukleniyor) {
       _tekrarYenile = true;
+      _tekrarCanli = _tekrarCanli || canli;
       return;
     }
     yukleniyor = true;
     hata = null;
     notifyListeners();
     try {
-      await _getir(l);
+      await _getir(l, canli: canli);
     } catch (e) {
       hata = e is VeriHatasi
           ? e.mesaj
@@ -231,24 +234,29 @@ class VeriDeposu extends ChangeNotifier {
       notifyListeners();
     }
     if (_tekrarYenile) {
+      final c = _tekrarCanli;
       _tekrarYenile = false;
-      await yenile();
+      _tekrarCanli = false;
+      await yenile(canli: c);
     }
   }
 
-  Future<void> _getir(String l) async {
+  bool _tekrarCanli = false;
+
+  Future<void> _getir(String l, {bool canli = false}) async {
     final baslangic = DateTime.now();
     final u = Uri.parse(l);
     // Web paneli linki (panel=tarla) uygulamaya yapıştırılırsa veri adresi olarak kullanılır.
     final adres = u.replace(queryParameters: {
       ...Map.of(u.queryParameters)..remove('panel'),
       'gun': '400',
+      if (canli) 'canli': '1',
     });
     final govde = kopru
         ? await webKopru('veri', '')
         : sahteIstek != null
             ? await sahteIstek!(adres)
-            : await _istek(adres);
+            : await _istek(adres, sure: canli ? 150 : 45);
     final ham = govde.trimLeft();
     if (ham.startsWith('<')) {
       throw VeriHatasi(
@@ -279,10 +287,12 @@ class VeriDeposu extends ChangeNotifier {
     }
     sonAlinma = simdi;
     hata = null;
-    // Bu çekim başlamadan önce kaydedilen yerel girişler artık sunucu verisinde.
-    _yerelParsel.removeWhere((e) => e.$1.isBefore(baslangic));
-    _yerelSinir.removeWhere((e) => e.$1.isBefore(baslangic));
-    _yerelDuzeltme.removeWhere((e) => e.$1.isBefore(baslangic));
+    // Verinin hazırlanmasından önce kaydedilen yerel girişler artık sunucu verisinde
+    // (hazır veri saatlik hazırlandığı için çekim zamanı değil hazırlanma zamanı esas alınır).
+    final esas = v.olusturma != null && v.olusturma!.isBefore(baslangic) ? v.olusturma! : baslangic;
+    _yerelParsel.removeWhere((e) => e.$1.isBefore(esas));
+    _yerelSinir.removeWhere((e) => e.$1.isBefore(esas));
+    _yerelDuzeltme.removeWhere((e) => e.$1.isBefore(esas));
     _yerelSezonlar = null;
     final kanca = veriGeldi;
     if (kanca != null && v.paylasim == null) unawaited(kanca(v, ham));
@@ -319,7 +329,7 @@ class VeriDeposu extends ChangeNotifier {
       if (maliDetay != null) 'maliDetay': '$maliDetay',
       if (sure != null) 'sure': '$sure',
     });
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
@@ -327,8 +337,8 @@ class VeriDeposu extends ChangeNotifier {
   /// arşivine kaydetmek için kullanılır; testlerde boş kalır).
   Future<void> Function(RaporVerisi v, String ham)? veriGeldi;
 
-  static Future<String> _istek(Uri adres) async {
-    final r = await http.get(adres).timeout(const Duration(seconds: 45));
+  static Future<String> _istek(Uri adres, {int sure = 45}) async {
+    final r = await http.get(adres).timeout(Duration(seconds: sure));
     if (r.statusCode == 404) {
       throw VeriHatasi(
           'Bağlantı adresi bulunamadı. Apps Script dağıtımı silinmiş olabilir.');
@@ -438,14 +448,14 @@ class VeriDeposu extends ChangeNotifier {
   /// Yıl açılış devri: onaylanan 31 Aralık rakamlarını uygulamanın kendi tablosuna kaydeder (kaynaklara yazılmaz).
   Future<String> acilisKaydet(int yil, List<List<Object>> satirlar) async {
     final j = await _islem('acilisKaydet', {'yil': '$yil', 'kalemler': jsonEncode(satirlar)});
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
   /// Aylık kilit: mutabık ayın resmi rakamlarını kapanış olarak uygulamanın kendi tablosuna kaydeder.
   Future<String> ayKapat(int yil, int ay, List<List<Object>> satirlar) async {
     final j = await _islem('ayKapat', {'yil': '$yil', 'ay': '$ay', 'kalemler': jsonEncode(satirlar)});
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
@@ -524,7 +534,7 @@ class VeriDeposu extends ChangeNotifier {
       final notlar = (c['notlar'] is List)
           ? (c['notlar'] as List).map((e) => e.toString()).toList()
           : const <String>[];
-      await yenile();
+      await yenile(canli: true);
       final mesaj = (c['mesaj'] ?? 'Eşitlendi.').toString();
       return notlar.isEmpty ? mesaj : '$mesaj\n${notlar.join('\n')}';
     } finally {
@@ -536,20 +546,20 @@ class VeriDeposu extends ChangeNotifier {
   /// Veteriner Kontrol Paneli'ni erişime açar ya da kapatır.
   Future<void> vetPanelDurum({required bool acik}) async {
     await _islem('vetPanelDurum', {'acik': acik ? '1' : '0'});
-    await yenile();
+    await yenile(canli: true);
   }
 
   /// Veteriner Kontrol Paneli: yeni erişim kodu üretir (etiket: görev/rol).
   Future<String> vetKodEkle(String etiket) async {
     final j = await _islem('vetKodEkle', {'etiket': etiket});
-    await yenile();
+    await yenile(canli: true);
     return (j['kod'] ?? '').toString();
   }
 
   /// Kodu kapatır (panel o kodla açılmaz) ya da yeniden açar.
   Future<void> vetKodDurum(String kod, {required bool acik}) async {
     await _islem(acik ? 'vetKodAc' : 'vetKodKapat', {'kod': kod});
-    await yenile();
+    await yenile(canli: true);
   }
 
   /// Veteriner bildiriminin durumunu (Görüldü, Düzeltildi, Katılmıyorum) ve
@@ -561,7 +571,7 @@ class VeriDeposu extends ChangeNotifier {
       'durum': durum,
       if (yanit != null) 'yanit': yanit,
     });
-    await yenile();
+    await yenile(canli: true);
   }
 
   /// Panel adresi: bağlantı linkinin anahtarsız hâli + ?panel=veteriner.
@@ -604,7 +614,7 @@ class VeriDeposu extends ChangeNotifier {
         'sezon': sezon, 'ciftlik': ciftlik, 'urun': urun, 'secim': secim,
         'deger': deger == null ? '' : '$deger'.replaceAll('.', ','), 'aciklama': aciklama,
       });
-      unawaited(yenile());
+      unawaited(yenile(canli: true));
       return (j['mesaj'] ?? 'Kaydedildi.').toString();
     } catch (_) {
       _yerelDuzeltme.remove(yerel);
@@ -635,7 +645,7 @@ class VeriDeposu extends ChangeNotifier {
         if (i >= 0) _yerelParsel[i] = yerel = (yerel.$1, kayit(sunucu));
         notifyListeners();
       }
-      if (yenilensin) unawaited(yenile());
+      if (yenilensin) unawaited(yenile(canli: true));
       return (j['mesaj'] ?? 'Kaydedildi.').toString();
     } catch (_) {
       _yerelParsel.remove(yerel);
@@ -655,7 +665,7 @@ class VeriDeposu extends ChangeNotifier {
       ParselSinir(ciftlik: ciftlik, parsel: parsel, koord: koord, durum: geriAl ? 'Geri alındı' : 'Aktif'),
     ));
     notifyListeners();
-    unawaited(yenile());
+    unawaited(yenile(canli: true));
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
@@ -665,7 +675,7 @@ class VeriDeposu extends ChangeNotifier {
     final l = j['tarlaSezonlari'];
     if (l is List) _yerelSezonlar = [for (final x in l) '$x'];
     notifyListeners();
-    unawaited(yenile());
+    unawaited(yenile(canli: true));
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
@@ -677,7 +687,7 @@ class VeriDeposu extends ChangeNotifier {
       'sezon': x.sezon, 'ciftlik': x.ciftlik, 'ada': x.ada, 'parsel': x.parsel, 'urun': x.urun,
       'alan': x.alan == null ? '' : '${x.alan}'.replaceAll('.', ','),
     });
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Silindi.').toString();
   }
 
@@ -694,28 +704,28 @@ class VeriDeposu extends ChangeNotifier {
       'ciftlik': ciftlik, 'urun': urun, 'teslim': g(teslim), 'kesinti': g(kesinti),
       'alici': alici, 'fiyat': fiyat == null ? '' : g(fiyat), 'aciklama': aciklama,
     });
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
   /// Ürünün (ya da "Tümü") hasat durumunu kaydeder: tamamlandı / devam ediyor.
   Future<String> hasatDurumuKaydet({required int sezon, required String urun, required bool tamam}) async {
     final j = await _islem('hasatDurumu', {'sezon': '$sezon', 'urun': urun, 'tamam': '$tamam'});
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
   /// ESK eksik belge / kontrol maddesini çözüldü olarak işaretler (ya da [ac] ile yeniden açar); çözüm notu açıklamaya eklenir.
   Future<String> eskBilgiCoz(String baslik, String cozum, {bool ac = false}) async {
     final j = await _islem(ac ? 'eskBilgiAc' : 'eskBilgiCoz', {'baslik': baslik, 'cozum': cozum});
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
   /// Uygulamadan girilmiş teslimat kaydını siler (tabloda "Silindi" olarak işaretlenir).
   Future<String> teslimatSil(int satir) async {
     final j = await _islem('teslimatSil', {'satir': '$satir'});
-    await yenile();
+    await yenile(canli: true);
     return (j['mesaj'] ?? 'Silindi.').toString();
   }
 
@@ -738,7 +748,7 @@ class VeriDeposu extends ChangeNotifier {
       'birim': birim,
       'anahtar': ad,
     });
-    if (yenilensin) await yenile();
+    if (yenilensin) await yenile(canli: true);
   }
 
   /// Kişi olayını Olumlu (düzeltildi) ya da Olumsuz yapar; özel veriyi yeniler.

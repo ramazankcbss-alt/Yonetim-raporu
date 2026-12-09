@@ -86,7 +86,8 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      d.yenile().then((_) => d.otomatikEsitle());
+      // Kaynak eşitlemesi sunucuda saatlik yapılır; açılışta yalnızca hazır veri alınır.
+      d.yenile();
       if (widget.guncellemeKontrolu) Guncelleme.kontrolEt(context);
     });
   }
@@ -142,7 +143,7 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                 Text(_basliklar[_sekme]),
                 if (d.sonAlinma != null)
                   Text(
-                    'Güncelleme: ${zamanBicim(d.sonAlinma!)}',
+                    'Güncelleme: ${zamanBicim(d.veri?.olusturma ?? d.sonAlinma!)}',
                     style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
