@@ -16,11 +16,7 @@ var SG_GRUPLAR_ = {
 
 /** KayitGir onOpen'ı çağırır: dosya her açılışta baştan başlar (tüm sekmeler açık, Açıklama sayfası, rehber bölümleri açık). */
 function sgAcilis_() {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), rehber = ss.getSheetByName(SG_REHBER_);
-    ss.getSheets().forEach(function (s) { if (s.isSheetHidden()) s.showSheet(); });
-    if (rehber) { rehber.activate(); rehber.expandAllRowGroups(); rehber.setActiveSelection('A1'); }
-  } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda değişiklik yapılamaz; menü yine kurulur */ }
+  // Önce menü: açılış işlemleri uzun sürse de menü hemen görünür.
   SpreadsheetApp.getUi().createMenu('Sayfa Grupları')
     .addItem('Tüm sayfalar', 'sgTumu')
     .addSeparator()
@@ -30,6 +26,11 @@ function sgAcilis_() {
     .addItem('Maliyet ve sonuç', 'sgMaliyet')
     .addItem('Depo', 'sgDepo')
     .addToUi();
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), rehber = ss.getSheetByName(SG_REHBER_);
+    ss.getSheets().forEach(function (s) { if (s.isSheetHidden()) s.showSheet(); });
+    if (rehber) rehber.activate();
+  } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda değişiklik yapılamaz */ }
 }
 
 function sgTumu() { sgUygula_(null); }
