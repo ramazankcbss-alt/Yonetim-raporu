@@ -10,8 +10,10 @@ var KORUMA_ACIKLAMA_ = /^(Formül|Başlık|Tamamı formül|Yalnızca dosya sahib
 var KORUMA_DIZI_ = /^=\s*(ARRAYFORMULA|QUERY|FILTER|SORT|SORTN|UNIQUE|MAP|BYROW|BYCOL|SEQUENCE|FLATTEN|SPLIT|IMPORTRANGE|TRANSPOSE)\s*\(/i;
 
 function formulKorumasiKur() {
-  var rapor = [];
+  var rapor = [], bas = Date.now();
   korumaDosyalari_(DriveApp.getFolderById(KORUMA_KLASOR_)).forEach(function (f) {
+    // 6 dakika sınırı: kalan dosyalar bir sonraki çalıştırmada yapılır (korunanlar atlanır).
+    if (Date.now() - bas > 4.5 * 60 * 1000) { rapor.push(f.getName() + ': süre doldu – formulKorumasiKur yeniden çalıştırılacak'); return; }
     try { rapor.push(f.getName() + ': ' + korumaDosya_(f.getId())); }
     catch (e) { rapor.push(f.getName() + ': HATA ' + e.message); }
   });
@@ -27,7 +29,7 @@ function korumaDosyalari_(klasor) {
   return l;
 }
 
-/** Tek dosya: koruma isteklerini toplar ve Sheets API ile tek seferde ekler. Dönen: özet metni. */
+/** Tek dosya: korunacak aralıkları toplar ve korumaları ekler (yalnızca dosya sahibi düzenler). Dönen: özet metni. */
 function korumaDosya_(id) {
   var ss = SpreadsheetApp.openById(id), sayfalar = ss.getSheets();
   var onceden = sayfalar.some(function (sh) {
@@ -36,7 +38,7 @@ function korumaDosya_(id) {
   });
   if (onceden) return 'zaten korunuyor, atlandı';
   var istek = [];
-  function ekle(aralik, aciklama) { istek.push({ addProtectedRange: { protectedRange: { range: aralik, description: aciklama, warningOnly: false } } }); }
+  function ekle(aralik, aciklama) { istek.push({ a: aralik, d: aciklama }); }
   sayfalar.forEach(function (sh) {
     var sid = sh.getSheetId(), ad = sh.getName().trim();
     if (/^(Açıklama|Listeler)$/i.test(ad)) { ekle({ sheetId: sid }, 'Yalnızca dosya sahibi değiştirir'); return; }
@@ -79,13 +81,19 @@ function korumaDosya_(id) {
         'Formül – yalnızca dosya sahibi değiştirir');
     });
   });
-  for (var i = 0; i < istek.length; i += 200) {
-    var y = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-      payload: JSON.stringify({ requests: istek.slice(i, i + 200) })
-    });
-    if (y.getResponseCode() !== 200) throw new Error('Sheets API ' + y.getResponseCode() + ': ' + y.getContentText().slice(0, 200));
-  }
+  var sayfaById = {};
+  sayfalar.forEach(function (sh) { sayfaById[sh.getSheetId()] = sh; });
+  istek.forEach(function (x) {
+    var sh = sayfaById[x.a.sheetId], k;
+    if (x.a.startRowIndex === undefined) k = sh.protect();
+    else {
+      var r0 = x.a.startRowIndex, r1 = x.a.endRowIndex || sh.getMaxRows();
+      var c0 = x.a.startColumnIndex || 0, c1 = x.a.endColumnIndex || sh.getMaxColumns();
+      k = sh.getRange(r0 + 1, c0 + 1, Math.max(r1 - r0, 1), Math.max(c1 - c0, 1)).protect();
+    }
+    k.setDescription(x.d);
+    k.removeEditors(k.getEditors());
+    if (k.canDomainEdit()) k.setDomainEdit(false);
+  });
   return istek.length + ' koruma eklendi';
 }
