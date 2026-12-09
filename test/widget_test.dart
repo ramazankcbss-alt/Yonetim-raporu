@@ -108,6 +108,14 @@ void main() {
     await t.pumpAndSettle();
     await t.scrollUntilVisible(paylas, 300, scrollable: liste);
     expect(paylas, findsOneWidget);
+    await t.drag(liste, const Offset(0, 3000));
+    await t.pumpAndSettle();
+    await t.tap(find.descendant(
+        of: find.byKey(const Key('rapor-liste')),
+        matching: find.text('Aylık')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(paylas, 300, scrollable: liste);
+    expect(paylas, findsOneWidget);
 
     // Asistan: KVKK kapsamında kaldırılan bölümler görünmez
     await t.tap(find.text('Asistan'));
@@ -129,11 +137,15 @@ void main() {
     final g = await gunlukRaporPdf(v, DateTime(2026, 11, 5), a);
     final h = await haftalikRaporPdf(v, DateTime(2026, 11, 2), a);
     final bos = await gunlukRaporPdf(v, DateTime(2026, 11, 1), const RaporAyari());
-    for (final b in [g, h, bos]) {
+    final ay = await aylikRaporPdf(v, DateTime(2026, 11), a);
+    final bosAy = await aylikRaporPdf(v, DateTime(2026, 3), const RaporAyari());
+    for (final b in [g, h, bos, ay, bosAy]) {
       expect(String.fromCharCodes(b.sublist(0, 5)), '%PDF-');
       expect(b.length, greaterThan(5000));
     }
     expect(gunlukDosyaAdi(DateTime(2026, 11, 5)), 'Gunluk_Rapor_05.11.2026.pdf');
     expect(haftalikDosyaAdi(DateTime(2026, 11, 2)), 'Haftalik_Rapor_45_Hafta_2026.pdf');
+    expect(aylikRaporDosyaAdi(DateTime(2026, 11)), 'Aylik_Rapor_2026_11.pdf');
+    expect(ayEtiketi(DateTime(2026, 12)), 'Aralık 2026');
   });
 }

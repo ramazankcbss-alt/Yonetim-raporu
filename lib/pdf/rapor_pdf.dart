@@ -219,6 +219,148 @@ Future<Uint8List> haftalikRaporPdf(
   return doc.save();
 }
 
+/// Dosya adı: Aylik_Rapor_2026_12.pdf
+String aylikRaporDosyaAdi(DateTime ay) =>
+    'Aylik_Rapor_${ay.year}_${ay.month.toString().padLeft(2, '0')}.pdf';
+
+/// Ayın etiketi: "Aralık 2026".
+String ayEtiketi(DateTime ay) => '${raporAylari[ay.month - 1]} ${ay.year}';
+
+/// Aylık faaliyet raporu: günlük ve haftalık raporun ay kapsamlı hâli.
+/// Devam eden ayda son veri gününe kadar olan kayıtları kapsar.
+Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async {
+  final tema = await _temaYukle();
+  final bas = DateTime(ay.year, ay.month, 1);
+  final son = DateTime(ay.year, ay.month + 1, 0);
+  final etiket = ayEtiketi(ay);
+  final g = donemGostergeler(v, bas, son);
+  final oz = canliHayvanOzeti(v, bas, son);
+  final gunler = v.gunlukDonem(bas, son);
+  final tarim = [
+    for (final f in v.tarimDonem(bas, son)) if (!f.kontrolBekliyor) f
+  ];
+  final faaliyetler = yoneticiOzeti(tarim,
+      teslimatlar: donemTeslimatlari(v.urunTeslimat, bas, son));
+
+  // Haftalara göre süt dağılımı (ay içindeki günlerle sınırlı).
+  final haftaSatirlari = <List<String>>[];
+  for (var h = haftaBasi(bas); !h.isAfter(son); h = h.add(const Duration(days: 7))) {
+    final hb = h.isBefore(bas) ? bas : h;
+    final hs0 = h.add(const Duration(days: 6));
+    final hs = hs0.isAfter(son) ? son : hs0;
+    final gl = v.gunlukDonem(hb, hs);
+    if (gl.isEmpty) continue;
+    final sut = gl.fold<double>(0, (t, x) => t + x.sut);
+    final sat = gl.fold<double>(0, (t, x) => t + x.satilan);
+    final sag = gl.fold<double>(0, (t, x) => t + x.sagmal);
+    haftaSatirlari.add([
+      '${isoHafta(h)}. Hafta (${gunAy(hb)} – ${gunAy(hs)})',
+      sayi(gl.length.toDouble()),
+      sayi(sut),
+      sayi(sat),
+      sayi(sut - sat),
+      sag > 0 ? sayi(sut / sag, ondalik: 1) : '—',
+    ]);
+  }
+  if (gunler.isNotEmpty) {
+    final sut = gunler.fold<double>(0, (t, x) => t + x.sut);
+    final sat = gunler.fold<double>(0, (t, x) => t + x.satilan);
+    final sag = gunler.fold<double>(0, (t, x) => t + x.sagmal);
+    haftaSatirlari.add([
+      'AY TOPLAMI',
+      sayi(gunler.length.toDouble()),
+      sayi(sut),
+      sayi(sat),
+      sayi(sut - sat),
+      sag > 0 ? sayi(sut / sag, ondalik: 1) : '—',
+    ]);
+  }
+
+  final devam = gunler.isNotEmpty && gunler.last.tarih.isBefore(son);
+  final kapsam = gunler.isEmpty
+      ? null
+      : '${tarihKisa(gunler.first.tarih)} – ${tarihKisa(gunler.last.tarih)} (${gunler.length} gün)';
+
+  final doc = pw.Document(title: '${a.baslik} — Aylık Rapor $etiket', author: a.hazirlayan);
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 28),
+    theme: tema,
+    footer: (c) => _altBilgi(c, a),
+    build: (c) => [
+      _bant(a, 'Aylık Rapor', devam ? '$etiket  ·  ay devam ediyor' : etiket),
+      ..._hitap(a,
+          '$etiket ayı${devam ? ' (${tarihKisa(gunler.last.tarih)} itibarıyla)' : ''} çiftlik verileri aşağıda bilgilerinize sunulmuştur.'),
+      _bolum('Özet Göstergeler'),
+      _gostergeler(g,
+          haftalik: true,
+          aylik: true,
+          ko: kayipOzeti(v, bas, son),
+          eskOlen: kayipOzeti(v, bas, son, eskDahil: true)?.toplam),
+      if (kapsam != null)
+        _not('Süt verisi: $kapsam. Toplam hayvan ve sağılan: ayın son veri günü.'
+            '${devam ? ' Ay henüz kapanmadığı için değerler kısmidir.' : ''}'),
+      _bolum('Haftalara Göre Süt Üretimi'),
+      if (haftaSatirlari.isEmpty)
+        _not('Bu ay için günlük süt verisi bulunmuyor.')
+      else ...[
+        _tablo(const ['Hafta', 'Gün', 'Süt (kg)', 'Satılan (kg)', 'Satılamayan (kg)', 'Ort. Verim'],
+            haftaSatirlari,
+            genislik: const {0: pw.FlexColumnWidth(2.6)}, vurguSon: true),
+        _not('Satılamayan = sağılan süt − satılan süt (Fethiye + Erentepe).'),
+      ],
+      _bolum('Canlı Hayvan — İşletme Bazlı'),
+      if (oz.ozetGunu == null)
+        _not('Bu ay için işletme özeti bulunmuyor.')
+      else ...[
+        _tablo(isletmeBasliklari, isletmeSatirlari(oz),
+            genislik: _isletmeGenislik, vurguSon: true, kucuk: true),
+        _not('Personel, hayvan, sağılan: ${tarihKisa(oz.ozetGunu!)}; süt ve olaylar: ay toplamı.'),
+      ],
+      ..._hareketler(v, bas, son, donem: 'ay toplamı'),
+      _bolum('Sürü Değişimi — Fethiye / Erentepe'),
+      if (gunler.isEmpty)
+        _not('Bu ay için günlük veri bulunmuyor.')
+      else
+        _tablo(
+            suruBasliklari(gunAy(gunler.first.tarih), gunAy(gunler.last.tarih)),
+            suruSatirlari(gunler.first, gunler.last),
+            genislik: _suruGenislik),
+      _bolum('Tarımsal Faaliyetler'),
+      if (faaliyetler.isEmpty)
+        _not('Bu ay için raporlanacak tarımsal faaliyet bulunmuyor.')
+      else
+        _tablo(const ['Çiftlik', 'Aylık Özet'], [
+          for (final o in faaliyetler) [o.ciftlik, _maddeler(o.maddeler)]
+        ],
+            genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(6.3)},
+            metin: const {0, 1}),
+      if (v.ekim.isNotEmpty) ...[
+        _bolum('Ekim Alanları (dekar)'),
+        _tablo(ekimBasliklari, ekimSatirlari(v.ekim), metin: const {0, 1}, vurguSon: true),
+      ],
+      if (v.hasat.isNotEmpty) ...[
+        _bolum('Hasat / Verim Özeti'),
+        _tablo(hasatBasliklari, hasatSatirlari(v.hasat),
+            genislik: const {0: pw.FlexColumnWidth(2.6)}, metin: const {0, 1}),
+      ],
+      if (v.besi.isNotEmpty) ...[
+        _bolum('Besi Planı ve Kesim'),
+        _tablo(besiBasliklari, besiSatirlari(v.besi), vurguSon: true),
+      ],
+      _bolum('Günlük Süt Üretimi'),
+      if (gunler.isEmpty)
+        _not('Bu ay için günlük süt verisi bulunmuyor.')
+      else
+        _tablo(gunlukSutBasliklari, gunlukSutSatirlari(gunler),
+            genislik: const {0: pw.FlexColumnWidth(1.6)}, vurguSon: true, kucuk: true),
+      _dipnot(),
+      ..._imza(a),
+    ],
+  ));
+  return doc.save();
+}
+
 // ---------------------------------------------------------------------------
 // Parçalar
 // ---------------------------------------------------------------------------
@@ -305,13 +447,15 @@ pw.Widget _not(String s) => pw.Padding(
 
 pw.Widget _gostergeler(Gostergeler g,
     {required bool haftalik,
+    bool aylik = false,
     ({double toplam, String aciklama})? ko,
     double? eskOlen}) {
+  final donemTop = aylik ? 'Ay toplamı' : 'Hafta toplamı';
   final kutular = <(String, String, String?)>[
     ('Toplam Hayvan', sayi(g.toplamHayvan), null),
     ('Sağılan Hayvan', sayi(g.sagilan), null),
     (
-      haftalik ? 'Haftalık Süt' : 'Süt Üretimi',
+      aylik ? 'Aylık Süt' : (haftalik ? 'Haftalık Süt' : 'Süt Üretimi'),
       kg(g.sut),
       g.ortVerim == null
           ? null
@@ -336,9 +480,9 @@ pw.Widget _gostergeler(Gostergeler g,
   final eskPers = g.eskPersonel ?? 0, eskTas = g.eskTaseron ?? 0;
   final eskKutular = <(String, String, String?)>[
     ('Besi Hayvanı', sayi(g.eskBesiHayvan), null),
-    ('Kesilen Dana', sayi(g.eskKesilen), haftalik ? 'Hafta toplamı' : null),
+    ('Kesilen Dana', sayi(g.eskKesilen), haftalik ? donemTop : null),
     ('Gelen Hayvan', sayi(g.eskGelen),
-        haftalik ? 'Hafta toplamı' : 'Dışarıdan alınan'),
+        haftalik ? donemTop : 'Dışarıdan alınan'),
     if (g.eskSonKesim != null && (g.eskKesilen ?? 0) == 0)
       ('Son Kesim', sayi(g.eskSonKesim!.adet), tarihKisa(g.eskSonKesim!.tarih)),
     if (g.eskSonGelen != null && (g.eskGelen ?? 0) == 0)
@@ -409,7 +553,8 @@ pw.Widget _gostergeler(Gostergeler g,
 }
 
 /// İşletme raporlarından: sürüden çıkanlar/kayıplar ve doğum/girişler.
-List<pw.Widget> _hareketler(RaporVerisi v, DateTime bas, DateTime son) {
+List<pw.Widget> _hareketler(RaporVerisi v, DateTime bas, DateTime son,
+    {String donem = 'hafta toplamı'}) {
   const kisa = ['Fethiye', 'Erentepe', 'Aslım', 'ESK-Taşağıl'];
   List<pw.Widget> tablo(String baslik, Map<String, Map<String, double>> t) {
     if (t.isEmpty) return const [];
@@ -439,7 +584,7 @@ List<pw.Widget> _hareketler(RaporVerisi v, DateTime bas, DateTime son) {
   }
 
   final tekGun = gunu(bas) == gunu(son);
-  final ek = tekGun ? '' : ' (hafta toplamı)';
+  final ek = tekGun ? '' : ' ($donem)';
   final ekli = [for (final b in v.bulgularDonem(bas, son)) if (b.eklendi) b];
   return [
     if (ekli.isNotEmpty) ...[

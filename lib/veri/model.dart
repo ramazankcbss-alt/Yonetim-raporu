@@ -1748,8 +1748,12 @@ Gostergeler gunlukGostergeler(RaporVerisi v, DateTime d) {
 }
 
 /// Pazartesi [bas] ile başlayan haftanın göstergeleri (E-Tablodaki üst kartlar).
-Gostergeler haftalikGostergeler(RaporVerisi v, DateTime bas) {
-  final son = gunu(bas).add(const Duration(days: 6));
+Gostergeler haftalikGostergeler(RaporVerisi v, DateTime bas) =>
+    donemGostergeler(v, bas, gunu(bas).add(const Duration(days: 6)));
+
+/// [bas]–[son] dönemi (hafta, ay) göstergeleri: süt ve olaylar dönem toplamı,
+/// hayvan ve sağılan dönemin son veri günü.
+Gostergeler donemGostergeler(RaporVerisi v, DateTime bas, DateTime son) {
   final oz = canliHayvanOzeti(v, bas, son);
   final gunler = v.gunlukDonem(bas, son);
   final esk = oz.bul(eskBesi);
