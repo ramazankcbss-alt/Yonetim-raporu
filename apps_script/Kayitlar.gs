@@ -848,6 +848,7 @@ function tiDosyaEsitle_(d, s) {
     sh.getRange(2, 6, satirlar.length, 1).setNumberFormat('#,##0.##');
     sh.getRange(2, 7, satirlar.length, 1).setNumberFormat('@');
   }
+  try { tiTarlaListesi_(ss, sp); } catch (e) { /* liste güncellenemezse eşitleme yine tamamdır */ }
   p.setProperty(anahtar, String(Date.now()));
   return degisen || eklenen ? 'Tarla haritası ' + s + ': icmalden ' + degisen + ' parsel güncellendi, ' + eklenen + ' parsel eklendi' : '';
 }
@@ -863,5 +864,28 @@ function tiSil_(sezon, cf, parsel) {
       if (String(v[i][1]).trim().toLocaleLowerCase('tr') === cf.toLocaleLowerCase('tr') &&
           String(v[i][2]).trim().toLocaleLowerCase('tr') === parsel.toLocaleLowerCase('tr')) sh.deleteRow(i + 2);
     }
+  });
+}
+
+/** İcmalin Listeler sayfasındaki tarla listeleri (Tarla Haritası'ndaki tüm sezonların parsel adları):
+ * "Parsel (tümü)" ve her çiftlik için "Parsel – <ÇİFTLİK>". Formlarda ve açılır kutularda kullanılır. */
+function tiTarlaListesi_(ss, sp) {
+  var ls = ss.getSheetByName('Listeler');
+  if (!ls || sp.getLastRow() < 2) return;
+  var adlar = { 'Şekersüt': 'ŞEKERSÜT', 'Aslım': 'ASLIM', 'Taşağıl': 'TAŞAĞIL', 'Fidanlık': 'FİDANLIK' }, m = {}, tum = {};
+  sp.getRange(2, 2, sp.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    var cf = adlar[ciftlikAdi_(r[0])], pr = String(r[1]).trim();
+    if (!cf || !pr) return;
+    (m[cf] = m[cf] || {})[pr] = true; tum[pr] = true;
+  });
+  function sirala(o) { return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, 'tr', { numeric: true }); }); }
+  var bas = ls.getRange(1, 1, 1, Math.max(ls.getLastColumn(), 1)).getValues()[0].map(function (x) { return String(x).trim(); });
+  var sutunlar = [['Parsel (tümü)', sirala(tum)]].concat(Object.keys(adlar).map(function (k) { return ['Parsel – ' + adlar[k], sirala(m[adlar[k]] || {})]; }));
+  sutunlar.forEach(function (x) {
+    var c = bas.indexOf(x[0]) + 1;
+    if (!c) { c = bas.length + 1; bas.push(x[0]); ls.getRange(1, c).setValue(x[0]); }
+    var n = Math.max(ls.getLastRow(), 2);
+    ls.getRange(2, c, n - 1, 1).clearContent();
+    if (x[1].length) ls.getRange(2, c, x[1].length, 1).setValues(x[1].map(function (v) { return [v]; }));
   });
 }

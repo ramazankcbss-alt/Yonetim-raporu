@@ -81,7 +81,7 @@ function tarimIslemOku_() {
 var ICMAL_YENI_DUZEN_YILI_ = 2027;
 
 function icmalYillikOku_() {
-  return onbellekli_('icmalYillik_v1', 1800, function () {
+  return onbellekli_('icmalYillik_v2', 1800, function () {
     var o = { ekimPlani: [], tarimsalUretim: {}, resmiParsel: {} };
     icmalDosyalari_().forEach(function (d) {
       if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_) return;
@@ -92,19 +92,30 @@ function icmalYillikOku_() {
         var p = sayi_(r[2]);
         if (String(r[0]).trim() && String(r[1]).trim() && p !== '' && p > 0) o.ekimPlani.push([y, ciftlikAdi_(r[0]), String(r[1]).trim(), p]);
       });
-      // Üretim sonucu: Tarımsal Faaliyet › ÇİFTLİK BAZINDA ile aynı sütun sırası (A:M)
+      // Üretim sonucu (tarla bazında): başlık adıyla okunur; Tarımsal Faaliyet › ÇİFTLİK BAZINDA düzenine (A:M) çevrilir.
       var us = sayfa('ÜRETİM SONUÇ');
       if (us.length) {
-        var satirlar = [['İŞLETMELER'].concat(us[0].slice(1, 13).map(String))];
+        var h = us[0].map(function (x) { return String(x).trim(); });
+        function s_(re) { for (var i = 0; i < h.length; i++) if (re.test(h[i])) return i; return -1; }
+        var ix = [s_(/^ÇİFTLİK$/), s_(/^ÜRÜN( ADI)?$/), s_(/ÇEŞİT/), s_(/EKİLEN DEKAR/), s_(/DEKARA VERİM/), s_(/TONAJ/), s_(/BİRİM SATIŞ/),
+          s_(/TOPLAM SATIŞ/), s_(/DEKAR MALİYETİ/), s_(/KG MALİYETİ/), s_(/TOPLAM MALİYET/), s_(/NET KAZANÇ/), s_(/AÇIKLAMA/)];
+        var ip = s_(/^PARSEL/);
+        var satirlar = [['İŞLETMELER'].concat(ix.slice(1).map(function (i) { return i < 0 ? '' : h[i]; }))];
         us.slice(1).forEach(function (r) {
-          if (!String(r[0]).trim() || !String(r[1]).trim()) return;
-          satirlar.push(r.slice(0, 13).map(function (x) { return x instanceof Date ? '' : x; }));
+          if (ix[0] < 0 || !String(r[ix[0]]).trim() || !String(r[ix[1]]).trim()) return;
+          var x = ix.map(function (i) { var v = i < 0 ? '' : r[i]; return v instanceof Date ? '' : v; });
+          // Tarla adı çeşit bilgisinin başına yazılır (ör. "8. pivot · Altındane").
+          var tarla = ip >= 0 ? String(r[ip]).trim() : '';
+          if (tarla) x[2] = tarla + (String(x[2]).trim() ? ' · ' + String(x[2]).trim() : '');
+          satirlar.push(x);
         });
         // Ek gelirler: gelir kalemi toplamları (B etiket, C tutar)
-        var ek = {};
-        sayfa('EK GELİRLER').slice(1).forEach(function (r) {
-          var t = sayi_(r[5]);
-          if (String(r[1]).trim() && t !== '' && t !== 0) ek[String(r[1]).trim()] = (ek[String(r[1]).trim()] || 0) + t;
+        var eg = sayfa('EK GELİRLER'), eh = eg.length ? eg[0].map(function (x) { return String(x).trim(); }) : [];
+        var ik = eh.indexOf('GELİR KALEMİ'), it = eh.indexOf('TUTAR (₺)'), ek = {};
+        eg.slice(1).forEach(function (r) {
+          if (ik < 0 || it < 0) return;
+          var t = sayi_(r[it]), k = String(r[ik]).trim();
+          if (k && t !== '' && t !== 0) ek[k] = (ek[k] || 0) + t;
         });
         Object.keys(ek).forEach(function (k) { satirlar.push(['', k, ek[k], '']); });
         o.tarimsalUretim[y] = { dosya: ss.getName(), urunBasligi: y + ' YILI ÇİFTLİKLER ÜRETİM SONUÇ', satirlar: satirlar };

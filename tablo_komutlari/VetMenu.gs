@@ -5,7 +5,7 @@
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Başlık → Listeler sayfasındaki liste adı. */
 var VM_LISTE_ = [
@@ -73,6 +73,11 @@ function vmAlanlar_(sh, listeler) {
     var b = String(bas[c]).trim();
     if (!b || form[c]) continue;
     var ln = ozel[b];
+    // Tarla (parsel) listesi; resmî PARSEL sayfasındaki ada-parsel numarası hariç.
+    if (!ln && /^PARSEL( \/ TARLA)?$/.test(b) && sh.getName() !== 'PARSEL') {
+      var fk = 'Parsel – ' + sh.getName().replace(/\s+/g, '').toLocaleUpperCase('tr-TR');
+      ln = listeler[fk] ? fk : 'Parsel (tümü)';
+    }
     if (!ln && listeler[b]) ln = b;  // Listeler'de başlıkla aynı adlı liste
     if (!ln) for (var i = 0; i < VM_LISTE_.length; i++) if (VM_LISTE_[i][0].test(b)) { ln = VM_LISTE_[i][1]; break; }
     var tur = /zaman(ı)?$/i.test(b) ? 'zaman' : /TARİH|[Tt]arih/.test(b) || /dd|yyyy/.test(bicim[c]) ? 'tarih' : c === 0 && /^(Kayıt|Talep|Bakım kayıt) no$/i.test(b) ? 'sira' : VM_KIMLIK_.test(b) ? 'kimlik' :
@@ -80,6 +85,13 @@ function vmAlanlar_(sh, listeler) {
     alan.push({ b: b, c: c + 1, tur: tur, liste: ln && listeler[ln] ? listeler[ln] : null });
   }
   return alan;
+}
+
+/** Listeler'deki "Parsel – <ÇİFTLİK>" sütunları: { 'ASLIM': [...], ... }. */
+function vmParseller_(listeler) {
+  var o = {};
+  Object.keys(listeler).forEach(function (k) { var m = /^Parsel – (.+)$/.exec(k); if (m) o[m[1].trim().toLocaleUpperCase('tr-TR')] = listeler[k]; });
+  return o;
 }
 
 function vmSayfalar_(ss) {
@@ -115,7 +127,7 @@ function vetFormuAc() {
   sayfalar.forEach(function (s) { tanim[s.getName()] = vmAlanlar_(s, listeler); });
   var adlar = sayfalar.map(function (s) { return s.getName(); });
   if (adlar.indexOf(aktif) < 0) aktif = adlar[0];
-  var veri = JSON.stringify({ t: tanim, a: adlar, s: aktif }).replace(/</g, '\\u003c');
+  var veri = JSON.stringify({ t: tanim, a: adlar, s: aktif, p: vmParseller_(listeler) }).replace(/</g, '\\u003c');
   var html = VM_STIL_ +
     '<label>Kayıt türü (sayfa)</label><select id="sayfa" onchange="kur()"></select>' +
     '<div class="izgara" id="alanlar"></div>' +
@@ -128,6 +140,8 @@ function vetFormuAc() {
     'if(a.tur=="tarih")x.type="date";else if(a.tur=="zaman")x.type="datetime-local";else if(a.tur=="sayi"){x.type="number";x.step="any";}' +
     'if(a.tur=="sira")x.placeholder="Boş bırakılırsa sıradaki numara verilir";' +
     'if(a.liste){var d=el("datalist");d.id="l"+i;a.liste.forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});x.setAttribute("list","l"+i);k.appendChild(d);}' +
+    // Çiftlik seçilince tarla listesi o çiftliğin tarlalarına daralır.
+    'if(a.b=="ÇİFTLİK")x.addEventListener("change",function(){var t=V.p[x.value.trim().toLocaleUpperCase("tr")];V.t[s].forEach(function(z,j){if(/^PARSEL/.test(z.b)&&z.liste&&s!="PARSEL"){var d=document.getElementById("l"+j);d.innerHTML="";(t||z.liste).forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});}});});' +
     'if(seri[s]&&seri[s][a.b]!=null&&a.tur!="kimlik"&&a.tur!="sira")x.value=seri[s][a.b];' +
     'var d2=el("div");d2.appendChild(l);d2.appendChild(x);k.appendChild(d2);});document.getElementById("sonuc").textContent="";}' +
     'function kaydet(){var s=document.getElementById("sayfa").value,d={sayfa:s,deger:{}};seri[s]={};' +
@@ -249,22 +263,26 @@ function tfSayfalar_(ss) {
 function tfFormuAc() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), l = vmListeler_(ss), sayfalar = tfSayfalar_(ss).map(function (s) { return s.getName(); });
   var aktif = ss.getActiveSheet().getName();
-  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [],
+  var pl = vmParseller_(l), tarla = {};
+  // Çiftlik sayfası adı ("ŞEKER SÜT") → Listeler'deki çiftlik adı ("ŞEKERSÜT")
+  sayfalar.forEach(function (n) { tarla[n] = pl[n.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')] || l['Parsel (tümü)'] || []; });
+  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [], t: tarla,
     bugun: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') }).replace(/</g, '\\u003c');
   var html = VM_STIL_ + '<style>.satir{border:1px solid #ddd;border-radius:6px;padding:6px 8px;margin-top:8px}.sil{background:#999;margin:4px 0 0;padding:4px 10px;font-size:12px}' +
     '.ikinci{background:#fff;color:#3d7a55;border:1px solid #3d7a55}</style>' +
     '<div class="izgara"><div><label>Çiftlik</label><select id="cf"></select></div><div><label>Tarih</label><input type="date" id="tarih"></div></div>' +
     '<label style="font-weight:normal"><input type="checkbox" id="yok" style="width:auto" onchange="yokDegisti()"> Bu gün zirai faaliyet yapılmadı</label>' +
     '<div id="satirlar"></div><button class="ikinci" id="ekle" onclick="satirEkle()">+ Faaliyet satırı ekle</button>' +
-    '<div class="not">Her faaliyet bir satır olarak yazılır. Ürün listeden seçilir; dekar her satıra yazılır. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
+    '<div class="not">Her faaliyet bir satır olarak yazılır. Tarla (parsel) ve ürün listeden seçilir; dekar her satıra yazılır. İşlem hangi tarlada yapıldıysa o tarla seçilir. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
-    '<datalist id="urunler"></datalist>' +
+    '<datalist id="urunler"></datalist><datalist id="tarlalar"></datalist>' +
     '<script>var V=' + veri + ';function el(t){return document.createElement(t);}' +
     'var cf=document.getElementById("cf");V.s.forEach(function(n){var o=el("option");o.textContent=n;cf.appendChild(o);});cf.value=V.a;' +
+    'function tarlaKur(){var d=document.getElementById("tarlalar");d.innerHTML="";(V.t[cf.value]||[]).forEach(function(u){var o=el("option");o.value=u;d.appendChild(o);});}cf.onchange=tarlaKur;tarlaKur();' +
     'document.getElementById("tarih").value=V.bugun;var dl=document.getElementById("urunler");V.u.forEach(function(u){var o=el("option");o.value=u;dl.appendChild(o);});' +
     'var A=[["urun","Ürün","text"],["alan","Zirai alan (da)","number"],["uygulama","Uygulama","text"],["gubre","Gübreleme - ilaçlama","text"],["parsel","Parsel","text"],["aciklama","Açıklama","text"]];' +
     'function satirEkle(){var d=el("div");d.className="satir";var g=el("div");g.className="izgara";A.forEach(function(a){var w=el("div"),l=el("label"),x=el("input");l.textContent=a[1];x.type=a[2];x.dataset.k=a[0];' +
-    'if(a[2]=="number")x.step="any";if(a[0]=="urun")x.setAttribute("list","urunler");w.appendChild(l);w.appendChild(x);g.appendChild(w);});d.appendChild(g);' +
+    'if(a[2]=="number")x.step="any";if(a[0]=="urun")x.setAttribute("list","urunler");if(a[0]=="parsel")x.setAttribute("list","tarlalar");w.appendChild(l);w.appendChild(x);g.appendChild(w);});d.appendChild(g);' +
     'var s=el("button");s.className="sil";s.textContent="Satırı sil";s.onclick=function(){d.remove();};d.appendChild(s);document.getElementById("satirlar").appendChild(d);}' +
     'function yokDegisti(){var y=document.getElementById("yok").checked;document.getElementById("satirlar").style.display=y?"none":"";document.getElementById("ekle").style.display=y?"none":"";}' +
     'function kaydet(){var d={sayfa:cf.value,tarih:document.getElementById("tarih").value,yok:document.getElementById("yok").checked,satirlar:[]};' +
