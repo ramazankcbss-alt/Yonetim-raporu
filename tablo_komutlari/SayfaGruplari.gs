@@ -29,7 +29,20 @@ function onSelectionChange(e) {
     if (!tumu && !SG_GRUPLAR_[ad]) return;
     // Yalnızca rehber süzülür (tek işlem, hızlı). Sekmeler gizlenmez: Google'da her sekme ayrı işlem olduğundan yavaştı.
     sgSatirlar_(sh, tumu ? null : ad);
+    sgBasaGit_(sh, tumu ? null : ad);
   } catch (err) { /* seçimi engellemesin */ }
+}
+
+/** İmleci seçilen grubun başlığına (TÜMÜ'nde ilk bölüme) taşır; görünüm oraya kayar ve aynı kutuya yeniden tıklanabilir.
+ *  Başlığın B hücresi seçilir: o hücrede grup adı yazmadığından seçim yeniden süzme yapmaz. */
+function sgBasaGit_(sh, grup) {
+  var n = Math.min(sh.getLastRow(), 60), v = sh.getRange(1, 1, n, 1).getDisplayValues(), satir = 3;
+  for (var i = 2; i < n; i++) {
+    var ad = sgAd_(v[i][0]);
+    if (ad === 'AÇIKLAMALAR') break;
+    if (SG_GRUPLAR_[ad] && (!grup || ad === grup)) { satir = i + 1; break; }
+  }
+  sh.getRange(satir, 2).activate();
 }
 
 /** adlar: gösterilecek sayfalar (null = tümü). Rehber sayfası her zaman görünür. */
