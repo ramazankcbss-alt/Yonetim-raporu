@@ -37,6 +37,8 @@ function onOpen() {
     /İŞLETME RAPORU/i.test(ad) ? 'İşletme İşlemleri' : 'Yönetici İşlemleri';
   var m = SpreadsheetApp.getUi().createMenu(baslik);
   if (tfSayfalar_(ss).length) m.addItem('Tarımsal faaliyet ekle', 'tfFormuAc');
+  // İşletme raporu (GunlukRapor.gs): günlük giriş tek ekranda.
+  if (typeof grFormuAc === 'function' && ss.getSheetByName('HAYVAN SAYISI') && ss.getSheetByName('PERSONEL SAYISI')) m.addItem('Günlük rapor gir', 'grFormuAc');
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
   if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('PARSEL')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
