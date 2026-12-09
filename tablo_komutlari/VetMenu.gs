@@ -5,7 +5,7 @@
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Başlık → Listeler sayfasındaki liste adı. */
 var VM_LISTE_ = [
@@ -15,7 +15,8 @@ var VM_LISTE_ = [
   [/^KESİM ŞEKLİ$/, 'Kesim şekli'], [/^UYGULANAN GRUP$/, 'Aşı grubu'], [/^GELDİĞİ YER$/, 'Çiftlik / yer'],
   // Tarım icmali
   [/^ÜRÜN( ADI)?$/, 'Ürün'], [/^ÇİFTLİK$/, 'Çiftlik'], [/^GİDER KALEMİ$/, 'Gider kalemi'], [/^GELİR KALEMİ$/, 'Gelir kalemi'],
-  [/^GELİŞİM DÖNEMİ$/, 'Gelişim dönemi'], [/^HAREKET TÜRÜ$/, 'Stok hareketi'], [/^ALICI TÜRÜ$/, 'Alıcı türü']
+  [/^GELİŞİM DÖNEMİ$/, 'Gelişim dönemi'], [/^HAREKET TÜRÜ$/, 'Stok hareketi'], [/^ALICI TÜRÜ$/, 'Alıcı türü'],
+  [/^MALZEME$/, 'Girdi malzemesi'], [/^GİRDİ HAREKETİ$/, 'Girdi hareketi']
 ];
 /** Sayfaya özel başlık eşleşmeleri. */
 var VM_SAYFA_LISTE_ = {
