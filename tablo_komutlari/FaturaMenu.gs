@@ -100,6 +100,15 @@ function faturaFormuAc() {
 function fmSayi_(x) { var n = Number(String(x || '').replace(',', '.')); return isNaN(n) ? 0 : n; }
 function fmKod_(x) { return String(x || '').replace(/\s+/g, ''); }
 
+/** SAT numaraları 2 ile, SAS numaraları 3 ile başlar; karıştırılmasın diye kontrol edilir. */
+function fmNoKontrol_(no, tur, yer) {
+  if (!no) return;
+  if (!/^\d+$/.test(no)) throw new Error((yer ? yer + ': ' : '') + tur + ' numarası yalnızca rakamdan oluşmalı (' + no + ').');
+  var bas = tur === 'SAT' ? '2' : '3', diger = tur === 'SAT' ? 'SAS' : 'SAT';
+  if (no.charAt(0) !== bas) throw new Error((yer ? yer + ': ' : '') + no + ' bir ' + tur + ' numarası değil gibi görünüyor. ' +
+    tur + ' numaraları ' + bas + ' ile başlar; ' + (no.charAt(0) === (bas === '2' ? '3' : '2') ? 'bu bir ' + diger + ' numarası olabilir.' : 'numarayı kontrol edin.'));
+}
+
 /** Sayfada A sütunundaki (tarih) son dolu satırdan sonraki satır. */
 function fmBosSatir_(sh) {
   var n = Math.max(sh.getLastRow(), 2), a = sh.getRange(2, 1, n - 1, 1).getValues();
@@ -117,6 +126,7 @@ function faturaKaydet(d) {
   d.pay.forEach(function (p, i) { if (fmSayi_(p.mik) > 0) paylar.push({ c: FM_CIFTLIK_[i], p: p, mik: fmSayi_(p.mik) }); });
   if (!paylar.length) throw new Error('Hiçbir çiftliğe miktar ya da tutar yazılmadı.');
   if (paylar.length > 1 && !(fmSayi_(d.genel) > 0)) throw new Error('Fatura birden çok çiftliğe bölünüyor: faturanın genel toplamını (KDV dahil) yazın.');
+  paylar.forEach(function (x) { fmNoKontrol_(fmKod_(x.p.sat), 'SAT', x.c.ad); fmNoKontrol_(fmKod_(x.p.sas), 'SAS', x.c.ad); });
   var ss = SpreadsheetApp.getActiveSpreadsheet(), t = d.tarih.split('-'), tarih = new Date(+t[0], +t[1] - 1, +t[2]);
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   var toplam = 0, eksik = 0, notlar = [];
@@ -247,6 +257,8 @@ function satKaydet(d) {
     }
   });
   if (!paylar.length) throw new Error('Hiçbir çiftliğe miktar yazılmadı.');
+  paylar.forEach(function (x) { fmNoKontrol_(x.sat, 'SAT', x.c.ad); });
+  fmNoKontrol_(fmKod_(d.sas), 'SAS');
   var ss = SpreadsheetApp.getActiveSpreadsheet(), lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
     var sh = fmSatSayfa_(ss), n = sh.getLastRow(), mevcut = n > 1 ? sh.getRange(2, 1, n - 1, 4).getValues() : [];
@@ -319,6 +331,7 @@ function sasFormuAc() {
 function sasKaydet(d) {
   var sas = fmKod_(d.sas);
   if (!sas) throw new Error('SAS numarası yazılmadı.');
+  fmNoKontrol_(sas, 'SAS');
   if (!d.satir.length) throw new Error('Hiçbir SAT kaydı işaretlenmedi.');
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = fmSatSayfa_(ss), lock = LockService.getDocumentLock(); lock.waitLock(20000);
   var notlar = [], fs = 0;
@@ -393,7 +406,10 @@ function faturaDagitKaydet(d) {
   if (!d.firma) throw new Error('Firma yazılmadı.');
   var kalem = d.kalem.filter(function (k) { return fmSayi_(k.mik) > 0; });
   if (!kalem.length) throw new Error('Hiçbir SAT işaretlenmedi ya da miktar yazılmadı.');
-  kalem.forEach(function (k) { if (!(fmSayi_(k.fiyat) > 0)) throw new Error(k.sat + ' / ' + k.ciftlik + ' için birim fiyatı yazılmadı.'); });
+  kalem.forEach(function (k) {
+    if (!(fmSayi_(k.fiyat) > 0)) throw new Error(k.sat + ' / ' + k.ciftlik + ' için birim fiyatı yazılmadı.');
+    fmNoKontrol_(fmKod_(k.sas), 'SAS', k.ciftlik);
+  });
   if (kalem.length > 1 && !(fmSayi_(d.genel) > 0)) throw new Error('Fatura birden çok SAT\'a bölünüyor: faturanın genel toplamını (KDV dahil) yazın.');
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = fmSatSayfa_(ss), tarih = fmTarih_(d.tarih), kdv = fmSayi_(d.kdv);
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
