@@ -1384,14 +1384,9 @@ function hazirVeriOku_() {
 function hazirVeriGuncelle() {
   var saat = Number(Utilities.formatDate(new Date(), 'Europe/Istanbul', 'H'));
   if (saat < 6 || saat > 22) return;
-  var bas = Date.now();
   try { esitle_(); } catch (e) { /* eşitleme hatası hazır veriyi engellemez */ }
-  if (Date.now() - bas > 3.5 * 60 * 1000) {
-    // Eşitleme uzun sürdüyse hazır veri ayrı çalışmada yazılır (6 dakika sınırı).
-    ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
-    return;
-  }
-  hazirVeriYaz_(veriTopla_(400));
+  // Hazır veri her zaman ayrı çalışmada yazılır: eşitleme + toplama tek çalışmada 6 dakika sınırını aşıyor.
+  ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
 }
 
 function hazirVeriSonra_() {
