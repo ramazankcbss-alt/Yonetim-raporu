@@ -548,7 +548,7 @@ void _urunTakibi(RaporVerisi v, _Soru q, List<CevapBolumu> b) {
       for (final u in c.urunler) {
         if (q.urunler.isNotEmpty && !q.urunler.any(trKucuk(u.ad).contains)) continue;
         if (u.dekar == 0 && u.satis == 0) continue;
-        par.add('${c.ciftlik} ${u.ad}: ${sayi(u.dekar)} da, verim ${sayi(u.dekaraVerim)} kg/da, satış ${sayi(u.satis)} ₺, '
+        par.add('${c.ciftlik} ${u.ad}: ${sayi(u.dekar)} da, verim ${sayi(u.dekaraVerim)} kg/da, satış ${sayi(u.satis)} ₺${u.stokDegeri > 0 ? ' (+ stok / kullanım değeri ${sayi(u.stokDegeri)} ₺)' : ''}, '
             'maliyet ${sayi(u.maliyet)} ₺, net kazanç ${sayi(u.netKazanc)} ₺ (dekara ${sayi(u.dekarKazanc)} ₺).');
       }
     }

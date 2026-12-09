@@ -48,4 +48,16 @@ void main() {
   test('veri yoksa boş', () {
     expect(TarimsalUretim.json(null).bos, true);
   });
+
+  test('2027 düzeni: stok / kullanım değeri net kazanca eklenir', () {
+    final u = TarimsalUretim.json({
+      'urunBasligi': '2027 YILI ÇİFTLİKLER ÜRETİM SONUÇ',
+      'satirlar': [
+        ['İŞLETMELER', 'ÜRÜN ADI', 'ÇEŞİT', 'EKİLEN DEKAR', 'DEKARA VERİM', 'TONAJ', 'BİRİM', 'TOPLAM SATIŞ', '', '', 'TOPLAM MALİYET', 'NET', 'AÇIKLAMA', 'STOK / KULLANIM'],
+        ['ÖRNEK', 'BUĞDAY', 'Tarla', 10, 100, 1000, 2, 1800, '', '', 500, 1500, '', 200],
+      ],
+    });
+    final k = u.ciftlikler.first.urunler.first;
+    expect([k.satis, k.stokDegeri, k.urunDegeri, k.netKazanc], [1800, 200, 2000, 1500]);
+  });
 }

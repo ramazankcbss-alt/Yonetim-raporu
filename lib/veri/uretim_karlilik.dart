@@ -15,6 +15,7 @@ class UretimKalemi {
     this.birimFiyat = 0,
     this.satis = 0,
     this.maliyet = 0,
+    this.stokDegeri = 0,
   });
 
   /// Çiftlik ya da ürün adı.
@@ -27,8 +28,14 @@ class UretimKalemi {
   final String alt;
   double dekar, toplamVerim, birimFiyat, satis, maliyet;
 
+  /// Satılmayan (stokta duran / işletmede kullanılan) ürünün güncel fiyatla değeri (2027+ ÜRETİM SONUÇ).
+  double stokDegeri;
+
+  /// Ürün değeri: fiili satış + stok / kullanım değeri.
+  double get urunDegeri => satis + stokDegeri;
+
   double get dekaraVerim => dekar > 0 ? toplamVerim / dekar : 0;
-  double get netKazanc => satis - maliyet;
+  double get netKazanc => urunDegeri - maliyet;
   double get dekarKazanc => dekar > 0 ? netKazanc / dekar : 0;
 
   void ekle(UretimKalemi k) {
@@ -36,6 +43,7 @@ class UretimKalemi {
     toplamVerim += k.toplamVerim;
     satis += k.satis;
     maliyet += k.maliyet;
+    stokDegeri += k.stokDegeri;
   }
 }
 
@@ -169,6 +177,7 @@ class TarimsalUretim {
             birimFiyat: n(r, 6),
             satis: n(r, 7),
             maliyet: n(r, 10),
+            stokDegeri: n(r, 13),
           ));
     }
     final yil = RegExp(r'(20\d\d)').firstMatch('${v['urunBasligi'] ?? ''}')?[1] ?? '';

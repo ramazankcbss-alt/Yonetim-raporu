@@ -82,7 +82,7 @@ function tarimIslemOku_() {
 var ICMAL_YENI_DUZEN_YILI_ = 2027;
 
 function icmalYillikOku_() {
-  return onbellekli_('icmalYillik_v3', 1800, function () {
+  return onbellekli_('icmalYillik_v4', 1800, function () {
     var o = { ekimPlani: [], tarimsalUretim: {}, resmiParsel: {} };
     icmalDosyalari_().forEach(function (d) {
       if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_) return;
@@ -99,7 +99,7 @@ function icmalYillikOku_() {
         var h = us[0].map(function (x) { return String(x).trim(); });
         function s_(re) { for (var i = 0; i < h.length; i++) if (re.test(h[i])) return i; return -1; }
         var ix = [s_(/^ÇİFTLİK$/), s_(/^ÜRÜN( ADI)?$/), s_(/ÇEŞİT/), s_(/EKİLEN DEKAR/), s_(/DEKARA VERİM/), s_(/TONAJ/), s_(/BİRİM SATIŞ/),
-          s_(/TOPLAM SATIŞ/), s_(/DEKAR MALİYETİ/), s_(/KG MALİYETİ/), s_(/TOPLAM MALİYET/), s_(/NET KAZANÇ/), s_(/AÇIKLAMA/)];
+          s_(/TOPLAM SATIŞ/), s_(/DEKAR MALİYETİ/), s_(/KG MALİYETİ/), s_(/TOPLAM MALİYET/), s_(/NET KAZANÇ/), s_(/AÇIKLAMA/), s_(/STOK \/ KULLANIM/)];
         var ip = s_(/^PARSEL/);
         var satirlar = [['İŞLETMELER'].concat(ix.slice(1).map(function (i) { return i < 0 ? '' : h[i]; }))];
         us.slice(1).forEach(function (r) {

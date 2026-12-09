@@ -175,7 +175,7 @@ class UrunKarlilik {
         al(k.ad, c.ciftlik)
           ..dekar += k.dekar
           ..planKg += k.toplamVerim
-          ..planSatis += k.satis
+          ..planSatis += k.urunDegeri
           ..tfMaliyet += k.maliyet;
       }
     }

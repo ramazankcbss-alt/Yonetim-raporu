@@ -172,6 +172,7 @@ class _GenelToplam extends StatelessWidget {
       child: Column(children: [
         _Satir('Ekim alanı', '${sayi(g.dekar)} da'),
         _Satir('Planlanan satış', _tl(g.planSatis)),
+        if (g.stokDegeri > 0) _Satir('  · Stok / kullanım değeri', _tl(g.stokDegeri)),
         _Satir('Toplam maliyet', _tl(g.maliyet)),
         _Satir('Planlanan net kazanç', _tl(g.planNet), renk: g.planNet >= 0 ? Renk.yesil : Renk.kirmizi, kalin: true),
         if (u.ekGelirler.isNotEmpty) ...[
@@ -224,6 +225,10 @@ class _UrunKarti extends StatelessWidget {
         if (d.cesitler.isNotEmpty) _Satir('Çeşit', d.cesitler.join(', ')),
         _Satir('Beklenen verim', d.dekar > 0 ? '${sayi(d.planVerim / d.dekar)} kg/da · ${_ton(d.planVerim)}' : _ton(d.planVerim)),
         _Satir('Planlanan satış', '${_tl(d.planSatis)}${d.planFiyat > 0 ? ' (${sayi(d.planFiyat, ondalik: 2)} ₺/kg)' : ''}'),
+        if (d.stokDegeri > 0) ...[
+          _Satir('  · Fiili satış', _tl(d.planSatis - d.stokDegeri)),
+          _Satir('  · Stok / kullanım değeri', _tl(d.stokDegeri)),
+        ],
         _Satir('Toplam maliyet', '${_tl(d.maliyet)}${d.dekar > 0 ? ' (${sayi(d.maliyet / d.dekar)} ₺/da)' : ''}'),
         _Satir('Planlanan net kazanç', _tl(d.planNet), renk: planKar ? Renk.yesil : Renk.kirmizi),
         const SizedBox(height: 8),

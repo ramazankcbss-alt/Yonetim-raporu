@@ -131,6 +131,9 @@ class UrunDurumu {
   /// Plan (Tarımsal Faaliyet dosyası).
   double dekar = 0, planVerim = 0, planSatis = 0, maliyet = 0;
   double planFiyat = 0;
+
+  /// Planlanan satışın içindeki stok / kullanım değeri (satılmayan ürün, güncel fiyatla).
+  double stokDegeri = 0;
   final Set<String> cesitler = {};
 
   /// Gerçekleşen (teslimat kayıtları).
@@ -191,7 +194,8 @@ class UrunTakibi {
         final d = al(k.ad, c.ciftlik)
           ..dekar += k.dekar
           ..planVerim += k.toplamVerim
-          ..planSatis += k.satis
+          ..planSatis += k.urunDegeri
+          ..stokDegeri += k.stokDegeri
           ..maliyet += k.maliyet;
         if (k.birimFiyat > 0) d.planFiyat = k.birimFiyat;
         if (k.cesit.trim().isNotEmpty) d.cesitler.add(k.cesit.trim());
@@ -234,6 +238,7 @@ class UrunTakibi {
       t.dekar += d.dekar;
       t.planVerim += d.planVerim;
       t.planSatis += d.planSatis;
+      t.stokDegeri += d.stokDegeri;
       t.maliyet += d.maliyet;
       t.cesitler.addAll(d.cesitler);
       t.gunler.addAll(d.gunler);
