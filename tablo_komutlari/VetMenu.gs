@@ -36,6 +36,7 @@ function onOpen() {
   if (tfSayfalar_(ss).length) m.addItem('Tarımsal faaliyet ekle', 'tfFormuAc');
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
+  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('PARSEL')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
   // Sayfa grupları (SayfaGruplari.gs) bu menünün alt menüsü olarak da eklenir.
   if (typeof sgUygula_ === 'function') m.addSeparator().addSubMenu(SpreadsheetApp.getUi().createMenu('Sayfa grupları')
     .addItem('Tüm sayfalar', 'sgTumu').addSeparator()
@@ -46,6 +47,8 @@ function onOpen() {
   if (typeof thMenu_ === 'function') thMenu_();
   // Sayfa grupları (SayfaGruplari.gs) varsa açılışta tüm sayfaları görünür yap.
   if (typeof sgAcilis_ === 'function') sgAcilis_();
+  // ÜRÜN GELİŞİM: PARSEL'de olup henüz satırı açılmamış tarla + ürünler eklenir.
+  try { ugSatirlariTamamla_(ss); } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda yazılamaz */ }
 }
 
 /** Başlık satırı: ilk 6 satırda en az 3 dolu hücresi olan ilk satır (yoksa 1). */
@@ -374,6 +377,52 @@ function tfKaydet(d) {
 /* ---------- Tarla listesi çiftliğe göre (tarım icmali) ---------- */
 /** ÇİFTLİK hücresi değişince aynı satırdaki tarla (PARSEL) kutusunun listesi o çiftliğin tarlalarına daralır.
  * Basit tetikleyici: yalnızca bu dosyada çalışır, dışarıya veri göndermez. */
+/** Menü: ÜRÜN GELİŞİM satırlarını PARSEL'e göre tamamlar. */
+function ugSatirlariGuncelle() {
+  var n = ugSatirlariTamamla_(SpreadsheetApp.getActiveSpreadsheet());
+  SpreadsheetApp.getActiveSpreadsheet().toast(n ? n + ' yeni satır açıldı.' : 'Tüm tarla + ürün satırları zaten açık.', 'Ürün gelişim', 5);
+}
+
+/**
+ * ÜRÜN GELİŞİM: PARSEL'deki her tarla + ürün için bir satır (ÇİFTLİK, ÜRÜN, PARSEL / TARLA) açar.
+ * İki ürünlü tarla ("ARPA 110 da + BUĞDAY 290 da") iki satır olur; ürün adı Listeler › Ürün listesinden tanınır
+ * (listede olmayan "ISLAH EDİLEN ALAN" gibi kullanımlar atlanır). Var olan satırlara dokunulmaz, satır silinmez;
+ * yeni satırlar son dolu satırın altına eklenir. Ekilen dekar sayfadaki formülle PARSEL'den gelir.
+ */
+function ugSatirlariTamamla_(ss) {
+  var ug = ss.getSheetByName('ÜRÜN GELİŞİM'), ps = ss.getSheetByName('PARSEL'), ls = ss.getSheetByName('Listeler');
+  if (!ug || !ps || !ls || ps.getLastRow() < 2) return 0;
+  function b_(x) { return String(x).trim().toLocaleUpperCase('tr-TR'); }
+  var urunler = ls.getRange(2, 1, Math.max(ls.getLastRow() - 1, 1), 1).getValues()
+    .map(function (r) { return String(r[0]).trim(); }).filter(String)
+    .sort(function (a, b) { return b.length - a.length; });
+  var p = ps.getRange(1, 1, ps.getLastRow(), ps.getLastColumn()).getValues(), h = p[0].map(function (x) { return String(x).trim(); });
+  var iC = h.indexOf('ÇİFTLİK'), iT = h.indexOf('PARSEL / TARLA'), iU = h.indexOf('ÜRÜN');
+  var gh = ug.getRange(1, 1, 1, ug.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
+  var gC = gh.indexOf('ÇİFTLİK'), gU = gh.indexOf('ÜRÜN'), gT = gh.indexOf('PARSEL / TARLA');
+  if (iC < 0 || iT < 0 || iU < 0 || gC < 0 || gU !== gC + 1 || gT !== gC + 2) return 0;
+  var son = ug.getLastRow(), var_ = {}, dolu = 1;
+  if (son > 1) ug.getRange(2, gC + 1, son - 1, 3).getValues().forEach(function (r, i) {
+    if (String(r[0]).trim() || String(r[1]).trim() || String(r[2]).trim()) dolu = i + 2;
+    var_[b_(r[0]) + '|' + b_(r[1]) + '|' + b_(r[2])] = 1;
+  });
+  var yeni = [];
+  p.slice(1).forEach(function (r) {
+    var c = String(r[iC]).trim(), t = String(r[iT]).trim();
+    if (!c || !t) return;
+    String(r[iU]).split('+').forEach(function (parca) {
+      var s = b_(parca), ad = urunler.filter(function (u) { return s.indexOf(b_(u)) === 0; })[0];
+      if (!ad) return;
+      var k = b_(c) + '|' + b_(ad) + '|' + b_(t);
+      if (var_[k]) return;
+      var_[k] = 1;
+      yeni.push([c, ad, t]);
+    });
+  });
+  if (yeni.length) ug.getRange(dolu + 1, gC + 1, yeni.length, 3).setValues(yeni);
+  return yeni.length;
+}
+
 function onEdit(e) {
   try { tfTarlaListesiDaralt_(e.range); } catch (err) { /* düzenlemeyi engellemesin */ }
   try { tfMalzemeListesiDaralt_(e.range); } catch (err) { /* düzenlemeyi engellemesin */ }
