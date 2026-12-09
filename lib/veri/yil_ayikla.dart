@@ -52,6 +52,8 @@ Map<String, dynamic> yilAyikla(Map<String, dynamic> j, int? yil, {Set<String> ha
   return {
     for (final e in j.entries)
       if (!_baskaYilAnahtari(e.key, yil)) e.key: haric.contains(e.key) ? e.value : _ayikla(e.value, yil),
+    // Yıla bağlı kaynak seçimi için (ör. 2027'den itibaren üretim sonucu yıllık tarım icmalinden gelir).
+    '_secilenYil': yil,
   };
 }
 

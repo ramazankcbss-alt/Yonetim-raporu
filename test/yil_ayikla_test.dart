@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/veri/model.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart';
 import 'package:yonetim_raporu/veri/yil_ayikla.dart';
 import 'package:yonetim_raporu/veri/yil_karsilastirma.dart';
@@ -31,6 +32,24 @@ void main() {
     expect((a['satirlar'] as List).length, 2);
     expect(a['dosyalar'], j['dosyalar']);
     expect(identical(yilAyikla(j, null), j), isTrue);
+  });
+
+  test('2027 ve sonrası: üretim sonucu ve parseller yıllık icmalden', () {
+    final j = <String, dynamic>{
+      'tarimsalUretim': {'urunBasligi': '2025 YILI', 'satirlar': [['İŞLETMELER'], ['ASLIM', 'BUĞDAY', '', 100, 0, 50000, 10, 500000, 0, 0, 1000]]},
+      'tarimsalUretimYillik': {
+        '2027': {'urunBasligi': '2027 YILI ÇİFTLİKLER ÜRETİM SONUÇ', 'satirlar': [['İŞLETMELER'], ['ŞEKERSÜT', 'ARPA', '', 20, 0, 9000, 9, 81000, 0, 0, 500]]}
+      },
+      'resmiParsel': [['Aslım', 'Karapınar', 'Köy', '1', '2', 10, 'BUĞDAY']],
+      'resmiParselYillik': {'2027': <dynamic>[]},
+    };
+    final y27 = RaporVerisi.json(yilAyikla(j, 2027));
+    expect(y27.tarimsalUretim.yilBasligi, '2027');
+    expect(y27.tarimsalUretim.urunler.single.ad.toUpperCase(), contains('ARPA'));
+    expect(y27.resmiParsel, isEmpty);
+    final y26 = RaporVerisi.json(yilAyikla(j, 2026));
+    expect(y26.tarimsalUretim.yilBasligi, '2025');
+    expect(y26.resmiParsel.length, 1);
   });
 
   test('kayitYili: tek başına ay numarası yıl sayılmaz', () {

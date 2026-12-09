@@ -1328,13 +1328,19 @@ class RaporVerisi {
   factory RaporVerisi.json(Map<String, dynamic> j) {
     List<T> oku<T extends Object>(String alan, T? Function(Object?) f) =>
         _liste(j[alan]).map(f).whereType<T>().toList();
+    // Seçili yılın yıllık tarım icmalinde karşılığı varsa (2027 ve sonrası) eski dosyanın yerine o kullanılır.
+    Object? yillik(String alan) {
+      final y = j['_secilenYil'], m = j[alan];
+      return y != null && m is Map && m.containsKey('$y') ? m['$y'] : null;
+    }
+    final parselYil = yillik('resmiParselYillik');
     return RaporVerisi(
       ozet: oku('hayvanOzet', OzetSatir.oku),
       gunluk: oku('hayvanGunluk', GunlukSatir.oku),
       detay: oku('hayvanDetay', DetaySatir.oku),
       bulgular: oku('driveBulgular', DriveBulgu.oku),
       mali: MaliVeri.json(j['mali']),
-      tarimsalUretim: TarimsalUretim.json(j['tarimsalUretim']),
+      tarimsalUretim: TarimsalUretim.json(yillik('tarimsalUretimYillik') ?? j['tarimsalUretim']),
       urunTeslimat: UrunTeslimat.json(j['urunTeslimat']),
       suruHareketleri: SuruHareketleri.json(j['suruHareketleri']),
       stokSayimi: StokSayimi.json(j['stokSayimi']),
@@ -1377,7 +1383,9 @@ class RaporVerisi {
       ayKapanis: [for (final r in _liste(j['ayKapanis'])) if (r is List) [...r]],
       yilDosyalari: j['yilDosyalari'] is Map<String, dynamic> ? j['yilDosyalari'] as Map<String, dynamic> : const {},
       ekimDuzeltme: oku('ekimDuzeltme', EkimDuzeltme.oku),
-      resmiParsel: oku('resmiParsel', ResmiParsel.oku),
+      resmiParsel: parselYil is List
+          ? parselYil.map(ResmiParsel.oku).whereType<ResmiParsel>().toList()
+          : oku('resmiParsel', ResmiParsel.oku),
       sezonParsel: oku('sezonParsel', SezonParsel.oku),
       sezonParselSiniri: sayiOku(j['sezonParselSiniri'])?.round() ?? 60,
       tarlaSezonlari: [for (final x in _liste(j['tarlaSezonlari'])) if (x is String) x],
