@@ -24,9 +24,10 @@ function onSelectionChange(e) {
   try {
     var r = e.range, sh = r.getSheet();
     if (sh.getName() !== SG_REHBER_ || r.getNumRows() !== 1) return;
-    var ad = sgAd_(r.getDisplayValue());
-    if (SG_TUMU_.indexOf(ad) >= 0) { sgGoster_(sh.getParent(), null); sgSatirlar_(sh, null); }
-    else if (SG_GRUPLAR_[ad]) { sgGoster_(sh.getParent(), SG_GRUPLAR_[ad]); sgSatirlar_(sh, ad); }
+    var ad = sgAd_(r.getDisplayValue()), tumu = SG_TUMU_.indexOf(ad) >= 0;
+    if (!tumu && !SG_GRUPLAR_[ad]) return;
+    try { sgSatirlar_(sh, tumu ? null : ad); } catch (err) { /* rehber süzülemese de sekmeler değişsin */ }  // önce rehber (tek işlem)
+    sgGoster_(sh.getParent(), tumu ? null : SG_GRUPLAR_[ad]);
   } catch (err) { /* seçimi engellemesin */ }
 }
 
@@ -45,33 +46,42 @@ function sgGoster_(ss, adlar) {
   });
 }
 
-/** Rehber satırları: seçili grubun bölümü ve açıklamalardaki o gruba ait sayfa satırları görünür;
- *  başka grubun satırları gizlenir. Genel açıklamalar (sorumlu, KVKK vb.) her zaman görünür. grup = null → tümü. */
-function sgSatirlar_(sh, grup) {
+var SG_ETIKET_SUTUN_ = 8;   // H: gizli grup etiketi (süzgeç bu sütuna göre çalışır)
+var SG_HEPSI_ = 'HEPSİ';
+
+/** Rehber satırlarına grup etiketi yazar: grup adı, HEPSİ (her zaman görünür) veya '-' (yalnızca TÜMÜ'nde görünür). */
+function sgEtiketle_(sh) {
   var son = sh.getLastRow();
-  if (son < 3) return;
-  sh.showRows(3, son - 2);
-  if (!grup) return;
+  if (son < 3) return 0;
   var sayfaGrup = {};
   Object.keys(SG_GRUPLAR_).forEach(function (g) { SG_GRUPLAR_[g].forEach(function (n) { sayfaGrup[n.toLocaleUpperCase('tr-TR')] = g; }); });
-  var v = sh.getRange(1, 1, son, 1).getDisplayValues(), bolum = null, rehber = true, gizle = [];
+  var v = sh.getRange(1, 1, son, 1).getDisplayValues(), bolum = '-', rehber = true, et = [[SG_HEPSI_]];
   for (var i = 2; i < son; i++) {
     var a = String(v[i][0]).trim(), au = a.toLocaleUpperCase('tr-TR'), g;
-    if (au === 'AÇIKLAMALAR') { rehber = false; continue; }
+    if (au === 'AÇIKLAMALAR') { rehber = false; et.push([SG_HEPSI_]); continue; }
     if (rehber) {
       if (SG_GRUPLAR_[sgAd_(a)]) bolum = sgAd_(a);
       else if (a && !sayfaGrup[au]) bolum = '-';   // grubu olmayan satır (ör. Listeler)
       g = bolum;
-    } else g = sayfaGrup[au] || null;           // açıklamalarda yalnızca sayfa adı satırları gruba bağlıdır
-    if (g && g !== grup) gizle.push(i + 1);
+    } else g = sayfaGrup[au] || SG_HEPSI_;          // açıklamalarda yalnızca sayfa adı satırları gruba bağlıdır
+    et.push([g]);
   }
-  // Ardışık satırları tek seferde gizle.
-  for (var k = 0; k < gizle.length;) {
-    var bas = gizle[k], n = 1;
-    while (k + n < gizle.length && gizle[k + n] === bas + n) n++;
-    sh.hideRows(bas, n);
-    k += n;
+  sh.getRange(2, SG_ETIKET_SUTUN_, et.length, 1).setValues(et);
+  if (!sh.isColumnHiddenByUser(SG_ETIKET_SUTUN_)) sh.hideColumns(SG_ETIKET_SUTUN_);
+  return son;
+}
+
+/** Rehber satırlarını süzer: seçili grup + HEPSİ görünür (grup = null → tümü). Tek süzgeç işlemiyle yapılır. */
+function sgSatirlar_(sh, grup) {
+  var f = sh.getFilter();
+  if (!f) {
+    var son = sgEtiketle_(sh);
+    if (!son) return;
+    sh.showRows(3, son - 2);   // önceki sürümün elle gizlediği satırlar
+    f = sh.getRange(2, SG_ETIKET_SUTUN_, son - 1, 1).createFilter();
   }
+  if (!grup) { f.removeColumnFilterCriteria(SG_ETIKET_SUTUN_); return; }
+  f.setColumnFilterCriteria(SG_ETIKET_SUTUN_, SpreadsheetApp.newFilterCriteria().setVisibleValues([grup, SG_HEPSI_]).build());
 }
 
 /** Dosya açılırken tüm sayfaları görünür yapar (başka kullanıcı gizli bırakmış olabilir). onOpen içinden çağrılır. */
@@ -80,6 +90,10 @@ function sgAcilis_() {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     sgGoster_(ss, null);
     var sh = ss.getSheetByName(SG_REHBER_);
-    if (sh) sgSatirlar_(sh, null);
+    if (sh) {
+      if (sh.getFilter()) sh.getFilter().remove();
+      if (sh.getLastRow() > 2) sh.showRows(3, sh.getLastRow() - 2);
+      sgSatirlar_(sh, null);   // etiketleri yeniler ve süzgeci kurar
+    }
   } catch (err) { /* açılışı engellemesin */ }
 }
