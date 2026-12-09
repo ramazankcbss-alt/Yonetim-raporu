@@ -397,7 +397,11 @@ function kaynakTabloTanimlari_() {
     ['ziraat', 'Tarım günlük icmali – özet sayfaları', TARIM_ICMAL_ID, /^(ÖZE|ÖZET 2027)$/],
     ['ziraat', 'Ekim planı – aylık raporlar', EKIM_PLANI_ID, /^(OCAK|ŞUBAT|MART|NİSAN|MAYIS|HAZİRAN|TEMMUZ|AĞUSTOS|EYLÜL|EKİM|KASIM|ARALIK)$/],
     ['urun', 'Patates fire listesi – fatura ve özet', PATATES_FIRE_ID, /^(fatura edilecek miktar|Pivot Tablo 1)$/]
-  ];
+  ].concat(icmalDosyalari_().filter(function (d) { return d.yil !== null && d.yil >= ICMAL_YENI_DUZEN_YILI_; }).map(function (d) {
+    // Yıllık icmal: ürün takibi, üretim sonucu, maliyet ve aylık faaliyet sayfaları (kişi sütunu yok)
+    return ['ziraat', 'Tarım icmali ' + d.yil + ' – ürün takibi, üretim ve maliyet', d.id,
+      /^(ÜRÜN GELİŞİM|ÜRÜN SATIŞ|ÜRÜN STOK HAREKETİ|ÜRÜN STOK DURUMU|ÜRETİM ÖZETİ|ÜRETİM SONUÇ|ÜRÜN MALİYET|EK GELİRLER|AYLIK FAALİYET RAPORU|PARSEL)$/];
+  }));
 }
 
 /** 2B görüntü değerleri → boş satırlarla ayrılmış bloklar [{satirlar: [[...]]}] (boş sütunlar kırpılır). */

@@ -341,7 +341,18 @@ function veriTopla_(gun) {
     // Parsel_Adları: Çiftlik | Haritadaki ad | Kullanılacak ad (haritadaki parsel adını değiştirir)
     parselAdi: basitOku_('Parsel_Adları', 3, tz),
     // Ekim Planı dosyası: Yıl, Çiftlik, Ürün, Plan (da) — münavebe için tüm yıllar
-    ekimPlani: (function () { try { return ekimPlaniOku_(); } catch (err) { return []; } })(),
+    ekimPlani: (function () {
+      var l = [], yeni = { ekimPlani: [] };
+      try { l = ekimPlaniOku_(); } catch (err) { l = []; }
+      try { yeni = icmalYillikOku_(); } catch (err) { /* yıllık icmal okunamazsa eski plan kalır */ }
+      var yillar = {};
+      yeni.ekimPlani.forEach(function (r) { yillar[r[0]] = true; });
+      // Yıllık icmalde planı olan yıl, eski Ekim Planı dosyasından alınmaz (yeni dosya esastır).
+      return l.filter(function (r) { return !yillar[r[0]]; }).concat(yeni.ekimPlani);
+    })(),
+    // 2027 ve sonrası: yıllık icmal dosyasındaki ÜRETİM SONUÇ ve PARSEL (anahtar: yıl)
+    tarimsalUretimYillik: (function () { try { return icmalYillikOku_().tarimsalUretim; } catch (err) { return {}; } })(),
+    resmiParselYillik: (function () { try { return icmalYillikOku_().resmiParsel; } catch (err) { return {}; } })(),
     // Tarımsal Faaliyet › ÇİFTLİK BAZINDA: ekim alanı, verim, satış, maliyet, net kazanç
     tarimsalUretim: (function () { try { return tarimsalUretimOku_(); } catch (err) { return null; } })(),
     // Tarım günlük icmali › aylık işlem özeti: Ay, Çiftlik, Ürün, Sınıf (hasat/ekim/bakım), İşlem sayısı (kişi bilgisi yok)

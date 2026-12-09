@@ -72,3 +72,50 @@ function tarimIslemOku_() {
     return Object.keys(m).sort().map(function (k) { return k.split('|').concat([m[k]]); });
   });
 }
+
+// ---------------------------------------------------------------------------
+// 2027 VE SONRASI: Tarımsal Faaliyet ve Ekim Planı düzeni yıllık icmal dosyasına
+// taşındı ("TARIM GÜNLÜK İCMAL <yıl>" › ÖZET <yıl>, ÜRETİM SONUÇ, EK GELİRLER, PARSEL).
+// Uygulama seçili yıl için bu kaynakları eski dosyaların yerine kullanır.
+// KVKK: bu sayfalarda kişi sütunu yoktur; yalnızca çiftlik, ürün, alan ve tutarlar okunur.
+var ICMAL_YENI_DUZEN_YILI_ = 2027;
+
+function icmalYillikOku_() {
+  return onbellekli_('icmalYillik_v1', 1800, function () {
+    var o = { ekimPlani: [], tarimsalUretim: {}, resmiParsel: {} };
+    icmalDosyalari_().forEach(function (d) {
+      if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_) return;
+      var ss = SpreadsheetApp.openById(d.id), y = String(d.yil);
+      function sayfa(ad) { var sh = ss.getSheetByName(ad); return sh && sh.getLastRow() > 1 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : []; }
+      // Ekim planı: ÖZET <yıl> › ÇİFTLİK, ÜRÜN, PLAN DEKAR
+      sayfa('ÖZET ' + y).slice(1).forEach(function (r) {
+        var p = sayi_(r[2]);
+        if (String(r[0]).trim() && String(r[1]).trim() && p !== '' && p > 0) o.ekimPlani.push([y, ciftlikAdi_(r[0]), String(r[1]).trim(), p]);
+      });
+      // Üretim sonucu: Tarımsal Faaliyet › ÇİFTLİK BAZINDA ile aynı sütun sırası (A:M)
+      var us = sayfa('ÜRETİM SONUÇ');
+      if (us.length) {
+        var satirlar = [['İŞLETMELER'].concat(us[0].slice(1, 13).map(String))];
+        us.slice(1).forEach(function (r) {
+          if (!String(r[0]).trim() || !String(r[1]).trim()) return;
+          satirlar.push(r.slice(0, 13).map(function (x) { return x instanceof Date ? '' : x; }));
+        });
+        // Ek gelirler: gelir kalemi toplamları (B etiket, C tutar)
+        var ek = {};
+        sayfa('EK GELİRLER').slice(1).forEach(function (r) {
+          var t = sayi_(r[5]);
+          if (String(r[1]).trim() && t !== '' && t !== 0) ek[String(r[1]).trim()] = (ek[String(r[1]).trim()] || 0) + t;
+        });
+        Object.keys(ek).forEach(function (k) { satirlar.push(['', k, ek[k], '']); });
+        o.tarimsalUretim[y] = { dosya: ss.getName(), urunBasligi: y + ' YILI ÇİFTLİKLER ÜRETİM SONUÇ', satirlar: satirlar };
+      }
+      // Parseller: ÇİFTLİK, İLÇE, KÖY, ADA, PARSEL, ALAN (da), ÜRÜN
+      o.resmiParsel[y] = sayfa('PARSEL').slice(1).filter(function (r) { return String(r[0]).trim() && String(r[4]).trim(); })
+        .map(function (r) {
+          var alan = sayi_(r[5]);
+          return [ciftlikAdi_(r[0]), String(r[1]).trim(), String(r[2]).trim(), String(r[3]).trim(), String(r[4]).trim(), alan === '' ? '' : alan, String(r[6]).trim()];
+        });
+    });
+    return o;
+  });
+}
