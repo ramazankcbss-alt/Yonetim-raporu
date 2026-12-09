@@ -81,7 +81,8 @@ function sgSatirlar_(sh, grup) {
     f = sh.getRange(2, SG_ETIKET_SUTUN_, son - 1, 1).createFilter();
   }
   if (!grup) { f.removeColumnFilterCriteria(SG_ETIKET_SUTUN_); return; }
-  f.setColumnFilterCriteria(SG_ETIKET_SUTUN_, SpreadsheetApp.newFilterCriteria().setVisibleValues([grup, SG_HEPSI_]).build());
+  var gizle = Object.keys(SG_GRUPLAR_).filter(function (g) { return g !== grup; }).concat(['-']);
+  f.setColumnFilterCriteria(SG_ETIKET_SUTUN_, SpreadsheetApp.newFilterCriteria().setHiddenValues(gizle).build());
 }
 
 /** Dosya açılırken tüm sayfaları görünür yapar (başka kullanıcı gizli bırakmış olabilir). onOpen içinden çağrılır. */

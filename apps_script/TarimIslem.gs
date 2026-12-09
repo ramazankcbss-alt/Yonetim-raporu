@@ -21,9 +21,10 @@ function icmalDosyalari_() {
   var l = [{ id: TARIM_ICMAL_ID, yil: null }], goruldu = {};
   goruldu[TARIM_ICMAL_ID] = true;
   try {
-    var it = DriveApp.searchFiles("title contains 'TARIM GÜNLÜK İCMAL' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+    // 2027'den itibaren dosya adı "TARIM YÖNETİM DOSYASI <yıl>"; eski ad da tanınır.
+    var it = DriveApp.searchFiles("(title contains 'TARIM GÜNLÜK İCMAL' or title contains 'TARIM YÖNETİM DOSYASI') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
     while (it.hasNext()) {
-      var f = it.next(), m = f.getName().match(/İCMAL\s+(20\d\d)\s*$/i);
+      var f = it.next(), m = f.getName().match(/(?:İCMAL|DOSYASI)\s+(20\d\d)\s*$/i);
       if (!m || goruldu[f.getId()]) continue;
       goruldu[f.getId()] = true;
       l.push({ id: f.getId(), yil: +m[1] });
