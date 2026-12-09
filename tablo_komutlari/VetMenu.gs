@@ -317,3 +317,32 @@ function tfKaydet(d) {
     return d.sayfa + ' · ' + d.tarih.split('-').reverse().join('.') + ': ' + (d.yok ? 'faaliyet yapılmadı olarak kaydedildi.' : satirlar.length + ' faaliyet kaydedildi (satır ' + r + (satirlar.length > 1 ? '–' + (r + satirlar.length - 1) : '') + ').');
   } finally { lock.releaseLock(); }
 }
+
+/* ---------- Tarla listesi çiftliğe göre (tarım icmali) ---------- */
+/** ÇİFTLİK hücresi değişince aynı satırdaki tarla (PARSEL) kutusunun listesi o çiftliğin tarlalarına daralır.
+ * Basit tetikleyici: yalnızca bu dosyada çalışır, dışarıya veri göndermez. */
+function onEdit(e) {
+  try { tfTarlaListesiDaralt_(e.range); } catch (err) { /* düzenlemeyi engellemesin */ }
+}
+
+function tfTarlaListesiDaralt_(rng) {
+  var sh = rng.getSheet();
+  if (sh.getName() === 'PARSEL' || VM_HARIC_.indexOf(sh.getName()) >= 0 || sh.getLastColumn() < 2) return;
+  var hs = vmBaslikSatiri_(sh), bas = sh.getRange(hs, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+  var cc = bas.indexOf('ÇİFTLİK') + 1, pc = 0;
+  for (var i = 0; i < bas.length; i++) if (/^PARSEL( \/ TARLA)?$/.test(bas[i])) { pc = i + 1; break; }
+  if (!cc || !pc || rng.getColumn() > cc || rng.getLastColumn() < cc) return;
+  var ls = sh.getParent().getSheetByName('Listeler');
+  if (!ls) return;
+  var lb = ls.getRange(1, 1, 1, ls.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+  var tum = lb.indexOf('Parsel (tümü)') + 1;
+  var r0 = Math.max(rng.getRow(), hs + 1), r1 = rng.getLastRow();
+  if (r1 < r0) return;
+  var cfl = sh.getRange(r0, cc, r1 - r0 + 1, 1).getDisplayValues();
+  cfl.forEach(function (x, k) {
+    var c = lb.indexOf('Parsel – ' + String(x[0]).trim().toLocaleUpperCase('tr-TR')) + 1 || tum;
+    if (!c) return;
+    var kural = SpreadsheetApp.newDataValidation().requireValueInRange(ls.getRange(2, c, 199, 1), true).setAllowInvalid(true).build();
+    sh.getRange(r0 + k, pc).setDataValidation(kural);
+  });
+}
