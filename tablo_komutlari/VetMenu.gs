@@ -36,6 +36,11 @@ function onOpen() {
   if (tfSayfalar_(ss).length) m.addItem('Tarımsal faaliyet ekle', 'tfFormuAc');
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
+  // Sayfa grupları (SayfaGruplari.gs) bu menünün alt menüsü olarak da eklenir.
+  if (typeof sgUygula_ === 'function') m.addSeparator().addSubMenu(SpreadsheetApp.getUi().createMenu('Sayfa grupları')
+    .addItem('Tüm sayfalar', 'sgTumu').addSeparator()
+    .addItem('Genel', 'sgGenel').addItem('Günlük faaliyet', 'sgGunluk').addItem('Ürün takibi', 'sgUrun')
+    .addItem('Maliyet ve sonuç', 'sgMaliyet').addItem('Depo', 'sgDepo'));
   m.addToUi();
   // Aynı dosyada Tarla Haritası menüsü de varsa (TarlaHaritaMenu.gs) onu da ekle.
   if (typeof thMenu_ === 'function') thMenu_();
