@@ -1,12 +1,14 @@
 /**
- * Kayıt gir menüsü (2027 veteriner, bakım onarım, ESK ve tarım icmal dosyalarında aynı kod).
+ * Kayıt gir menüsü (2027 veteriner, bakım onarım, ESK, tarım icmal ve işletme raporu dosyalarında aynı kod).
  * Formu sayfanın başlık satırından kurar (ilk 6 satırda en az 3 dolu hücresi olan ilk satır; çoğunda 1., tarım
  * icmalinin çiftlik sayfalarında 4. satır); formüllü (gri) sütunlara yazmaz; seçenekleri Listeler sayfasından alır.
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'AYLIK ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
+/** Her güne tek satır yazılan sayfalar: aynı tarih ikinci kez yazılmaz (işletme raporu). */
+var VM_GUNLUK_ = ['HAYVAN SAYISI', 'SÜT', 'SÜRÜDEN ÇIKANLAR', 'PERSONEL SAYISI', 'BAKIM HİZMET GİDERİ'];
 /** Başlık → Listeler sayfasındaki liste adı. */
 var VM_LISTE_ = [
   [/^HAYVAN GRUBU$/, 'Hayvan grubu'], [/^GEBELİK DURUMU$/, 'Gebelik durumu'], [/^TEŞHİS$/, 'Teşhis'],
@@ -27,11 +29,12 @@ var VM_SAYFA_LISTE_ = {
 /** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
 var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO|KARTELA|BİLET NO|KANTAR FİŞİ|PLAKA|İRSALİYE/;
 /** Yalnızca bu başlıklar sayı kutusu olur; diğerlerine (uygulama yapan, konum, ahır …) yazı yazılır. */
-var VM_SAYI_ = /Miktar$|MİKTAR|DEKAR|\(da\)|^Tutar|[Ss]aati \/ km|Periyot|Model yılı|SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
+var VM_SAYI_ = /Miktar$|MİKTAR|DEKAR|\(da\)|^Tutar|[Ss]aati \/ km|Periyot|Model yılı|SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)|\(BAŞ\)|\(KİŞİ\)/;
 
 function onOpen() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), ad = ss.getName();
-  var baslik = /VETER[İI]NER/i.test(ad) ? 'Veteriner İşlemleri' : /TARIM/i.test(ad) ? 'Tarım İşlemleri' : 'Yönetici İşlemleri';
+  var baslik = /VETER[İI]NER/i.test(ad) ? 'Veteriner İşlemleri' : /TARIM/i.test(ad) ? 'Tarım İşlemleri' :
+    /İŞLETME RAPORU/i.test(ad) ? 'İşletme İşlemleri' : 'Yönetici İşlemleri';
   var m = SpreadsheetApp.getUi().createMenu(baslik);
   if (tfSayfalar_(ss).length) m.addItem('Tarımsal faaliyet ekle', 'tfFormuAc');
   m.addItem('Kayıt gir', 'vetFormuAc');
@@ -207,6 +210,10 @@ function vetKaydet(d) {
   vmStokDenetle_(ss, alan, d.deger);
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
+    if (VM_GUNLUK_.indexOf(d.sayfa) >= 0 && ilk.c === 1 && d.deger[1]) {
+      var ayni = vmAyniTarih_(sh, vmTarih_(d.deger[1]));
+      if (ayni) throw new Error('Bu tarihin kaydı ' + d.sayfa + ' sayfasında zaten var (satır ' + ayni + '). Düzeltme gerekiyorsa o satırı doğrudan düzeltin.');
+    }
     var r = vmBosSatir_(sh), yeniNo = '';
     alan.forEach(function (a) {
       var v = String(d.deger[a.c] == null ? '' : d.deger[a.c]).trim();
@@ -222,6 +229,15 @@ function vetKaydet(d) {
     });
     return 'Kaydedildi (' + d.sayfa + ', satır ' + r + (yeniNo ? ', no ' + yeniNo : '') + '). Aynı türden sonraki kayıt için yalnızca numaraları değiştirip yeniden Kaydet\'e basabilirsiniz.';
   } finally { lock.releaseLock(); }
+}
+
+/** A sütununda aynı tarih varsa satır numarası, yoksa 0. */
+function vmAyniTarih_(sh, t) {
+  var n = sh.getLastRow();
+  if (n < 2) return 0;
+  var a = sh.getRange(2, 1, n - 1, 1).getValues(), k = t.toDateString();
+  for (var i = 0; i < a.length; i++) if (a[i][0] instanceof Date && a[i][0].toDateString() === k) return i + 2;
+  return 0;
 }
 
 /** Depodan kullanım: malzeme çiftliğin deposunda olmalı, kullanılan miktar kalanı aşmamalı. */
