@@ -10,7 +10,7 @@ BEYAZ = Font(bold=True, color='FFFFFF', size=9); ORTA = Alignment(horizontal='ce
 TL = '#,##0.00 ₺'; SAYI = '#,##0.##'; SON = 1000
 
 # Listeler (hedef dosyada A: Ürün mevcut; B..D eklenir). Değerler 2026 dosyalarındaki gerçek adlardan.
-CIFTLIK = ['ŞEKERSÜT', 'ASLIM', 'TAŞAĞIL', 'TAŞAĞIL ORMANLIK ALANI', 'FİDANLIK']
+CIFTLIK = ['ŞEKERSÜT', 'ASLIM', 'TAŞAĞIL', 'FİDANLIK']
 GIDER = ['Toprak hazırlığı (mazot)', 'Pulluk ile sürüm', 'Kürüm / merdane', 'Gübre serimi', 'Elektrik (sulama)', 'Taban gübresi',
          'Üst gübre (%46 üre)', 'Sıvı gübre', 'Makro-mikro element', 'İlaç ve ilaçlama', 'Tohum', 'Ekim bedeli', 'Biçim / hasat',
          'Balya basım', 'Nakliye', 'Sulama işçiliği', 'İşçilik', 'Tarla kira bedeli', 'Diğer']

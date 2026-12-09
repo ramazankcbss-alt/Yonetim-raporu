@@ -39,7 +39,7 @@ def formul(ws, c, f, son=SON, nf=None):
 wb = Workbook()
 ls = wb.active; ls.title = 'Listeler'
 ls.cell(1, 1, 'Ürün'); ls.cell(1, 2, 'Çiftlik')
-for i, c in enumerate(['ŞEKERSÜT', 'ASLIM', 'TAŞAĞIL', 'TAŞAĞIL ORMANLIK ALANI', 'FİDANLIK'], 2): ls.cell(i, 2, c)
+for i, c in enumerate(['ŞEKERSÜT', 'ASLIM', 'TAŞAĞIL', 'FİDANLIK'], 2): ls.cell(i, 2, c)
 for i, (a, x) in enumerate(LST):
     ls.cell(1, 5 + i, a)
     for r, y in enumerate(x, 2): ls.cell(r, 5 + i, y)
@@ -84,7 +84,7 @@ ws.auto_filter.ref = 'A1:I%d' % SON
 ws = wb.create_sheet('ÜRÜN STOK DURUMU')
 G, S, H = "'ÜRÜN GELİŞİM'!", "'ÜRÜN SATIŞ'!", "'ÜRÜN STOK HAREKETİ'!"
 ws.cell(1, 1, 'ÇİFTLİK').font = Font(bold=True); ws.cell(1, 2, 'TÜMÜ').fill = OZ
-dv = DataValidation(type='list', formula1='"TÜMÜ,ŞEKERSÜT,ASLIM,TAŞAĞIL,TAŞAĞIL ORMANLIK ALANI,FİDANLIK"', allow_blank=False); dv.add('B1'); ws.add_data_validation(dv)
+dv = DataValidation(type='list', formula1='"TÜMÜ,ŞEKERSÜT,ASLIM,TAŞAĞIL,FİDANLIK"', allow_blank=False); dv.add('B1'); ws.add_data_validation(dv)
 ws.cell(1, 3, 'Çiftlik seçilir; TÜMÜ tüm çiftliklerin toplamıdır. Tamamı formüldür.').font = Font(italic=True, size=9)
 bas = ['ÜRÜN', 'DEVİR (KG)', 'HASAT (KG)', 'SATIŞ (KG)', 'İŞLETME KULLANIMI (KG)', 'TOHUMLUK (KG)', 'FİRE / KAYIP (KG)',
        'SAYIM FARKI (KG)', 'DİĞER ÇIKIŞ (KG)', 'KALAN STOK (KG)', 'SATIŞ TUTARI (₺)', 'TAHSİL EDİLEN (₺)', 'KALAN ALACAK (₺)']
