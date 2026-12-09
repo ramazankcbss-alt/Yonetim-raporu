@@ -11,7 +11,8 @@
  */
 var TH_ANAHTAR_ = 'TARLA_HARITA_BAGLANTISI';
 
-function onOpen() {
+/** Menü: aynı projedeki VetMenu.gs'in onOpen'ı çağırır (iki dosya birlikte kullanılır). */
+function thMenu_() {
   SpreadsheetApp.getUi().createMenu('Tarla Haritası')
     .addItem('Haritayı aç', 'tarlaHaritasiAc')
     .addSeparator()

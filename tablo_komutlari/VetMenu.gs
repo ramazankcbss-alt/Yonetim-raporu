@@ -1,17 +1,21 @@
 /**
- * Veteriner İşlemleri menüsü (2027 … VETERİNER HEKİM UYGULAMALARI dosyaları; dört çiftlikte aynı kod).
- * Formu sayfanın 1. satırındaki başlıklardan kurar; formüllü (gri) sütunlara yazmaz; seçenekleri Listeler sayfasından alır.
+ * Kayıt gir menüsü (2027 veteriner, bakım onarım, ESK ve tarım icmal dosyalarında aynı kod).
+ * Formu sayfanın başlık satırından kurar (ilk 6 satırda en az 3 dolu hücresi olan ilk satır; çoğunda 1., tarım
+ * icmalinin çiftlik sayfalarında 4. satır); formüllü (gri) sütunlara yazmaz; seçenekleri Listeler sayfasından alır.
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Başlık → Listeler sayfasındaki liste adı. */
 var VM_LISTE_ = [
   [/^HAYVAN GRUBU$/, 'Hayvan grubu'], [/^GEBELİK DURUMU$/, 'Gebelik durumu'], [/^TEŞHİS$/, 'Teşhis'],
   [/CİNSİYET$/, 'Cinsiyet'], [/^DÜVE \/ İNEK$/, 'Düve / İnek'], [/^İKİZ \/ TEK$/, 'İkiz / Tek'], [/IRK$/, 'Irk'],
   [/^BUZAĞI \d DURUM$/, 'Buzağı durumu'], [/^TESPİT$/, 'Tespit'], [/^SİGORTA$/, 'Sigorta'], [/^KESİM TİPİ$/, 'Kesim tipi'],
-  [/^KESİM ŞEKLİ$/, 'Kesim şekli'], [/^UYGULANAN GRUP$/, 'Aşı grubu'], [/^GELDİĞİ YER$/, 'Çiftlik / yer']
+  [/^KESİM ŞEKLİ$/, 'Kesim şekli'], [/^UYGULANAN GRUP$/, 'Aşı grubu'], [/^GELDİĞİ YER$/, 'Çiftlik / yer'],
+  // Tarım icmali
+  [/^ÜRÜN( ADI)?$/, 'Ürün'], [/^ÇİFTLİK$/, 'Çiftlik'], [/^GİDER KALEMİ$/, 'Gider kalemi'], [/^GELİR KALEMİ$/, 'Gelir kalemi'],
+  [/^GELİŞİM DÖNEMİ$/, 'Gelişim dönemi'], [/^HAREKET TÜRÜ$/, 'Stok hareketi'], [/^ALICI TÜRÜ$/, 'Alıcı türü']
 ];
 /** Sayfaya özel başlık eşleşmeleri. */
 var VM_SAYFA_LISTE_ = {
@@ -22,14 +26,26 @@ var VM_SAYFA_LISTE_ = {
 /** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
 var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO|KARTELA|BİLET NO|KANTAR FİŞİ|PLAKA|İRSALİYE/;
 /** Yalnızca bu başlıklar sayı kutusu olur; diğerlerine (uygulama yapan, konum, ahır …) yazı yazılır. */
-var VM_SAYI_ = /Miktar$|^Tutar|[Ss]aati \/ km|Periyot|Model yılı|SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
+var VM_SAYI_ = /Miktar$|MİKTAR|DEKAR|\(da\)|^Tutar|[Ss]aati \/ km|Periyot|Model yılı|SAYISI|ADET$|TARTIM|TONAJ|AĞIRLI|^İCMAL$|EKSİK|ÖLEN$|^ÖLÜ \/ KESİM$|\(KG\)|₺|\(L\)|°C|\(%\)|^PH$|LAKTİK|YOĞUNLUK|SOMATİK|BAKTERİ|^ERKEK$|^DİŞİ$|MAMA|UYGULANAN$|İNEK|DÜVE|GÖSTEREN|TOHUMLANAN|GÜN\)/;
 
 function onOpen() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var vet = /VETER[İI]NER/i.test(ss.getName());
-  var m = SpreadsheetApp.getUi().createMenu(vet ? 'Veteriner İşlemleri' : 'Yönetici İşlemleri').addItem('Kayıt gir', 'vetFormuAc');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), ad = ss.getName();
+  var baslik = /VETER[İI]NER/i.test(ad) ? 'Veteriner İşlemleri' : /TARIM/i.test(ad) ? 'Tarım İşlemleri' : 'Yönetici İşlemleri';
+  var m = SpreadsheetApp.getUi().createMenu(baslik).addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
   m.addToUi();
+  // Aynı dosyada Tarla Haritası menüsü de varsa (TarlaHaritaMenu.gs) onu da ekle.
+  if (typeof thMenu_ === 'function') thMenu_();
+}
+
+/** Başlık satırı: ilk 6 satırda en az 3 dolu hücresi olan ilk satır (yoksa 1). */
+function vmBaslikSatiri_(sh) {
+  var sut = Math.max(sh.getLastColumn(), 1), n = Math.min(Math.max(sh.getLastRow(), 1), 6);
+  var v = sh.getRange(1, 1, n, sut).getDisplayValues();
+  for (var i = 0; i < v.length; i++) {
+    if (v[i].filter(function (x) { return String(x).trim() !== ''; }).length >= 3) return i + 1;
+  }
+  return 1;
 }
 
 function vmListeler_(ss) {
@@ -49,7 +65,7 @@ function vmListeler_(ss) {
 function vmAlanlar_(sh, listeler) {
   var sut = sh.getLastColumn();
   if (sut < 1) return [];
-  var bas = sh.getRange(1, 1, 1, sut).getDisplayValues()[0], r2 = sh.getRange(2, 1, 1, sut);
+  var hs = vmBaslikSatiri_(sh), bas = sh.getRange(hs, 1, 1, sut).getDisplayValues()[0], r2 = sh.getRange(hs + 1, 1, 1, sut);
   var form = r2.getFormulas()[0], bicim = r2.getNumberFormats()[0], ozel = VM_SAYFA_LISTE_[sh.getName()] || {}, alan = [];
   for (var c = 0; c < sut; c++) {
     var b = String(bas[c]).trim();
@@ -70,9 +86,9 @@ function vmSayfalar_(ss) {
 
 /** A sütunundaki son dolu satırdan sonraki satır (formüller aşağı doğru hazır olduğu için getLastRow kullanılmaz). */
 function vmBosSatir_(sh) {
-  var n = Math.max(sh.getLastRow(), 2), a = sh.getRange(2, 1, n - 1, 1).getValues();
-  for (var i = a.length - 1; i >= 0; i--) if (a[i][0] !== '' && a[i][0] !== null) return i + 3;
-  return 2;
+  var ilk = vmBaslikSatiri_(sh) + 1, n = Math.max(sh.getLastRow(), ilk), a = sh.getRange(ilk, 1, n - ilk + 1, 1).getValues();
+  for (var i = a.length - 1; i >= 0; i--) if (a[i][0] !== '' && a[i][0] !== null) return ilk + i + 1;
+  return ilk;
 }
 
 /** Sütundaki YIL-NNNN biçimli en büyük numaradan sonraki numara (yıl, dosyadaki 4 haneli yıldan; yoksa bu yıl). */
