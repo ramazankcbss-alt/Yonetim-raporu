@@ -25,8 +25,8 @@ function onSelectionChange(e) {
     var r = e.range, sh = r.getSheet();
     if (sh.getName() !== SG_REHBER_ || r.getNumRows() !== 1) return;
     var ad = sgAd_(r.getDisplayValue());
-    if (SG_TUMU_.indexOf(ad) >= 0) sgGoster_(sh.getParent(), null);
-    else if (SG_GRUPLAR_[ad]) sgGoster_(sh.getParent(), SG_GRUPLAR_[ad]);
+    if (SG_TUMU_.indexOf(ad) >= 0) { sgGoster_(sh.getParent(), null); sgSatirlar_(sh, null); }
+    else if (SG_GRUPLAR_[ad]) { sgGoster_(sh.getParent(), SG_GRUPLAR_[ad]); sgSatirlar_(sh, ad); }
   } catch (err) { /* seçimi engellemesin */ }
 }
 
@@ -45,7 +45,41 @@ function sgGoster_(ss, adlar) {
   });
 }
 
+/** Rehber satırları: seçili grubun bölümü ve açıklamalardaki o gruba ait sayfa satırları görünür;
+ *  başka grubun satırları gizlenir. Genel açıklamalar (sorumlu, KVKK vb.) her zaman görünür. grup = null → tümü. */
+function sgSatirlar_(sh, grup) {
+  var son = sh.getLastRow();
+  if (son < 3) return;
+  sh.showRows(3, son - 2);
+  if (!grup) return;
+  var sayfaGrup = {};
+  Object.keys(SG_GRUPLAR_).forEach(function (g) { SG_GRUPLAR_[g].forEach(function (n) { sayfaGrup[n.toLocaleUpperCase('tr-TR')] = g; }); });
+  var v = sh.getRange(1, 1, son, 1).getDisplayValues(), bolum = null, rehber = true, gizle = [];
+  for (var i = 2; i < son; i++) {
+    var a = String(v[i][0]).trim(), au = a.toLocaleUpperCase('tr-TR'), g;
+    if (au === 'AÇIKLAMALAR') { rehber = false; continue; }
+    if (rehber) {
+      if (SG_GRUPLAR_[sgAd_(a)]) bolum = sgAd_(a);
+      else if (a && !sayfaGrup[au]) bolum = '-';   // grubu olmayan satır (ör. Listeler)
+      g = bolum;
+    } else g = sayfaGrup[au] || null;           // açıklamalarda yalnızca sayfa adı satırları gruba bağlıdır
+    if (g && g !== grup) gizle.push(i + 1);
+  }
+  // Ardışık satırları tek seferde gizle.
+  for (var k = 0; k < gizle.length;) {
+    var bas = gizle[k], n = 1;
+    while (k + n < gizle.length && gizle[k + n] === bas + n) n++;
+    sh.hideRows(bas, n);
+    k += n;
+  }
+}
+
 /** Dosya açılırken tüm sayfaları görünür yapar (başka kullanıcı gizli bırakmış olabilir). onOpen içinden çağrılır. */
 function sgAcilis_() {
-  try { sgGoster_(SpreadsheetApp.getActiveSpreadsheet(), null); } catch (err) { /* açılışı engellemesin */ }
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    sgGoster_(ss, null);
+    var sh = ss.getSheetByName(SG_REHBER_);
+    if (sh) sgSatirlar_(sh, null);
+  } catch (err) { /* açılışı engellemesin */ }
 }
