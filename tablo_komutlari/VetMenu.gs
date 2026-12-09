@@ -70,9 +70,12 @@ function vmAlanlar_(sh, listeler) {
   if (sut < 1) return [];
   var hs = vmBaslikSatiri_(sh), bas = sh.getRange(hs, 1, 1, sut).getDisplayValues()[0], r2 = sh.getRange(hs + 1, 1, 1, sut);
   var form = r2.getFormulas()[0], bicim = r2.getNumberFormats()[0], ozel = VM_SAYFA_LISTE_[sh.getName()] || {}, alan = [];
+  // Depodan kullanım sayfası (ÜRÜN MALİYET): MALZEME yalnızca çiftliğin deposundaki stoktan seçilir.
+  var stokSayfa = bas.some(function (x) { return String(x).trim() === 'DEKARA MİKTAR'; });
   for (var c = 0; c < sut; c++) {
     var b = String(bas[c]).trim();
     if (!b || form[c]) continue;
+    if (stokSayfa && b === 'MALZEME') { alan.push({ b: b, c: c + 1, tur: 'stok', liste: null }); continue; }
     var ln = ozel[b];
     // Tarla (parsel) listesi; resmî PARSEL sayfasındaki ada-parsel numarası hariç.
     if (!ln && /^PARSEL( \/ TARLA)?$/.test(b) && sh.getName() !== 'PARSEL') {
@@ -86,6 +89,22 @@ function vmAlanlar_(sh, listeler) {
     alan.push({ b: b, c: c + 1, tur: tur, liste: ln && listeler[ln] ? listeler[ln] : null });
   }
   return alan;
+}
+
+/** Listeler'deki "Stok – <ÇİFTLİK>" / "Stok miktarı – <ÇİFTLİK>" sütunları: { 'ASLIM': [[malzeme, kalan, birim], ...] }. */
+function vmStoklar_(listeler) {
+  var o = {}, birim = {}, ad = listeler['Girdi malzemesi'] || [], br = listeler['Girdi birimi'] || [];
+  ad.forEach(function (m, i) { birim[m] = br[i] || ''; });
+  Object.keys(listeler).forEach(function (k) {
+    var m = /^Stok – (.+)$/.exec(k);
+    if (!m) return;
+    var cf = m[1].trim().toLocaleUpperCase('tr-TR'), mik = listeler['Stok miktarı – ' + m[1].trim()] || [];
+    o[cf] = listeler[k].map(function (x, i) {
+      var n = Number(String(mik[i] || '0').replace(/\./g, '').replace(',', '.'));
+      return [x, isNaN(n) ? 0 : n, birim[x] || ''];
+    });
+  });
+  return o;
 }
 
 /** Listeler'deki "Parsel – <ÇİFTLİK>" sütunları: { 'ASLIM': [...], ... }. */
@@ -128,23 +147,31 @@ function vetFormuAc() {
   sayfalar.forEach(function (s) { tanim[s.getName()] = vmAlanlar_(s, listeler); });
   var adlar = sayfalar.map(function (s) { return s.getName(); });
   if (adlar.indexOf(aktif) < 0) aktif = adlar[0];
-  var veri = JSON.stringify({ t: tanim, a: adlar, s: aktif, p: vmParseller_(listeler) }).replace(/</g, '\\u003c');
+  var veri = JSON.stringify({ t: tanim, a: adlar, s: aktif, p: vmParseller_(listeler), m: vmStoklar_(listeler) }).replace(/</g, '\\u003c');
   var html = VM_STIL_ +
     '<label>Kayıt türü (sayfa)</label><select id="sayfa" onchange="kur()"></select>' +
     '<div class="izgara" id="alanlar"></div>' +
-    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar; listede olmayan bir değer de yazılabilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
+    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar. MALZEME yalnızca seçilen çiftliğin deposunda stoğu olan malzemelerden, kalan miktarıyla seçilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
     '<script>var V=' + veri + ',seri={};' +
     'function el(t){return document.createElement(t);}' +
     'function kur(){var s=document.getElementById("sayfa").value,k=document.getElementById("alanlar");k.innerHTML="";' +
-    'V.t[s].forEach(function(a,i){var l=el("label");l.textContent=a.b;var x=el("input");x.id="a"+i;' +
+    'V.t[s].forEach(function(a,i){var l=el("label");l.textContent=a.b;var x=el(a.tur=="stok"?"select":"input");x.id="a"+i;' +
     'if(a.tur=="tarih")x.type="date";else if(a.tur=="zaman")x.type="datetime-local";else if(a.tur=="sayi"){x.type="number";x.step="any";}' +
     'if(a.tur=="sira")x.placeholder="Boş bırakılırsa sıradaki numara verilir";' +
     'if(a.liste){var d=el("datalist");d.id="l"+i;a.liste.forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});x.setAttribute("list","l"+i);k.appendChild(d);}' +
     // Çiftlik seçilince tarla listesi o çiftliğin tarlalarına daralır.
-    'if(a.b=="ÇİFTLİK")x.addEventListener("change",function(){var t=V.p[x.value.trim().toLocaleUpperCase("tr")];V.t[s].forEach(function(z,j){if(/^PARSEL/.test(z.b)&&z.liste&&s!="PARSEL"){var d=document.getElementById("l"+j);d.innerHTML="";(t||z.liste).forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});}});});' +
+    'if(a.b=="ÇİFTLİK")x.addEventListener("change",function(){var t=V.p[x.value.trim().toLocaleUpperCase("tr")];V.t[s].forEach(function(z,j){if(/^PARSEL/.test(z.b)&&z.liste&&s!="PARSEL"){var d=document.getElementById("l"+j);d.innerHTML="";(t||z.liste).forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});}});mlz(s);});' +
+    // Malzeme seçilince BİRİM kendiliğinden yazılır.
+    'if(a.tur=="stok")x.addEventListener("change",function(){var o=x.options[x.selectedIndex],b=o&&o.dataset.b;if(b)V.t[s].forEach(function(z,j){if(z.b=="BİRİM")document.getElementById("a"+j).value=b;});});' +
     'if(seri[s]&&seri[s][a.b]!=null&&a.tur!="kimlik"&&a.tur!="sira")x.value=seri[s][a.b];' +
-    'var d2=el("div");d2.appendChild(l);d2.appendChild(x);k.appendChild(d2);});document.getElementById("sonuc").textContent="";}' +
+    'var d2=el("div");d2.appendChild(l);d2.appendChild(x);k.appendChild(d2);});mlz(s);document.getElementById("sonuc").textContent="";}' +
+    // Depodaki stok: yalnızca kalanı olan malzemeler, kalan miktarıyla.
+    'function mlz(s){var cf="";V.t[s].forEach(function(z,j){if(z.b=="ÇİFTLİK")cf=document.getElementById("a"+j).value.trim().toLocaleUpperCase("tr");});' +
+    'V.t[s].forEach(function(z,j){if(z.tur!="stok")return;var x=document.getElementById("a"+j),eski=x.value||(seri[s]&&seri[s][z.b])||"";x.innerHTML="";' +
+    'var o=el("option");o.value="";o.textContent=cf?"— Depo dışı gider (malzeme yok) —":"— Önce çiftlik seçin —";x.appendChild(o);' +
+    'var L=(V.m[cf]||[]).filter(function(r){return r[1]>0;});L.forEach(function(r){var p=el("option");p.value=r[0];p.dataset.b=r[2];p.textContent=r[0]+" — kalan "+r[1].toLocaleString("tr-TR")+" "+r[2];x.appendChild(p);});' +
+    'if(cf&&!L.length){var q=el("option");q.value="";q.disabled=true;q.textContent="Bu çiftliğin deposunda stok yok";x.appendChild(q);}x.value=eski;if(x.value!==eski)x.value="";});}' +
     'function kaydet(){var s=document.getElementById("sayfa").value,d={sayfa:s,deger:{}};seri[s]={};' +
     'V.t[s].forEach(function(a,i){var v=document.getElementById("a"+i).value.trim();d.deger[a.c]=v;seri[s][a.b]=v;});' +
     'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
@@ -166,6 +193,7 @@ function vetKaydet(d) {
   if (ilk.c === 1 && (ilk.tur === 'tarih' || ilk.tur === 'zaman') && !d.deger[1]) throw new Error(ilk.b + ' yazılmadı.');
   if (!alan.some(function (a) { return a.tur !== 'sira' && a.tur !== 'tarih' && a.tur !== 'zaman' && String(d.deger[a.c] || '') !== ''; }))
     throw new Error('Tarih ve numaradan başka hiçbir bilgi yazılmadı.');
+  vmStokDenetle_(ss, alan, d.deger);
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
     var r = vmBosSatir_(sh), yeniNo = '';
@@ -183,6 +211,23 @@ function vetKaydet(d) {
     });
     return 'Kaydedildi (' + d.sayfa + ', satır ' + r + (yeniNo ? ', no ' + yeniNo : '') + '). Aynı türden sonraki kayıt için yalnızca numaraları değiştirip yeniden Kaydet\'e basabilirsiniz.';
   } finally { lock.releaseLock(); }
+}
+
+/** Depodan kullanım: malzeme çiftliğin deposunda olmalı, kullanılan miktar kalanı aşmamalı. */
+function vmStokDenetle_(ss, alan, deger) {
+  var ma = alan.filter(function (a) { return a.tur === 'stok'; })[0];
+  if (!ma) return;
+  var malz = String(deger[ma.c] || '').trim();
+  if (!malz) return;
+  function v(b) { var a = alan.filter(function (x) { return x.b === b; })[0]; return a ? String(deger[a.c] || '').trim() : ''; }
+  function n(b) { var x = Number(v(b).replace(',', '.')); return isNaN(x) ? 0 : x; }
+  var cf = v('ÇİFTLİK').toLocaleUpperCase('tr-TR');
+  if (!cf) throw new Error('Depodan malzeme için önce ÇİFTLİK seçilmelidir.');
+  var stok = (vmStoklar_(vmListeler_(ss))[cf] || []).filter(function (r) { return r[0] === malz; })[0];
+  if (!stok) throw new Error('"' + malz + '" ' + cf + ' deposunda kayıtlı değil; listeden seçin.');
+  var kul = n('DEKARA MİKTAR') > 0 && n('UYGULANAN DEKAR') > 0 ? n('DEKARA MİKTAR') * n('UYGULANAN DEKAR') : n('TOPLU MİKTAR (dekar dışı)');
+  if (!(kul > 0)) throw new Error('Kullanılan miktar yazılmadı: dekara miktar ve uygulanan dekar girin.');
+  if (kul > stok[1] + 1e-9) throw new Error('Depoda yeterli stok yok: ' + malz + ' kalan ' + stok[1].toLocaleString('tr-TR') + ' ' + stok[2] + ', kullanılmak istenen ' + kul.toLocaleString('tr-TR') + '.');
 }
 
 /* ---------- Tedavi sonucunu güncelle ---------- */
@@ -324,6 +369,29 @@ function tfKaydet(d) {
  * Basit tetikleyici: yalnızca bu dosyada çalışır, dışarıya veri göndermez. */
 function onEdit(e) {
   try { tfTarlaListesiDaralt_(e.range); } catch (err) { /* düzenlemeyi engellemesin */ }
+  try { tfMalzemeListesiDaralt_(e.range); } catch (err) { /* düzenlemeyi engellemesin */ }
+}
+
+/** ÜRÜN MALİYET: ÇİFTLİK seçilince aynı satırdaki MALZEME listesi o çiftliğin deposundaki malzemelere daralır; liste dışı ad kabul edilmez. */
+function tfMalzemeListesiDaralt_(rng) {
+  var sh = rng.getSheet();
+  if (sh.getLastColumn() < 2) return;
+  var hs = vmBaslikSatiri_(sh), bas = sh.getRange(hs, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+  var cc = bas.indexOf('ÇİFTLİK') + 1, mc = bas.indexOf('MALZEME') + 1;
+  if (!cc || !mc || bas.indexOf('DEKARA MİKTAR') < 0 || rng.getColumn() > cc || rng.getLastColumn() < cc) return;
+  var ls = sh.getParent().getSheetByName('Listeler');
+  if (!ls) return;
+  var lb = ls.getRange(1, 1, 1, ls.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+  var tum = lb.indexOf('Girdi malzemesi') + 1;
+  var r0 = Math.max(rng.getRow(), hs + 1), r1 = rng.getLastRow();
+  if (r1 < r0) return;
+  sh.getRange(r0, cc, r1 - r0 + 1, 1).getDisplayValues().forEach(function (x, k) {
+    var c = lb.indexOf('Stok – ' + String(x[0]).trim().toLocaleUpperCase('tr-TR')) + 1 || tum;
+    if (!c) return;
+    var kural = SpreadsheetApp.newDataValidation().requireValueInRange(ls.getRange(2, c, 149, 1), true).setAllowInvalid(false)
+      .setHelpText('Bu çiftliğin deposundaki malzemelerden seçin.').build();
+    sh.getRange(r0 + k, mc).setDataValidation(kural);
+  });
 }
 
 function tfTarlaListesiDaralt_(rng) {
