@@ -39,6 +39,8 @@ function onOpen() {
   m.addToUi();
   // Aynı dosyada Tarla Haritası menüsü de varsa (TarlaHaritaMenu.gs) onu da ekle.
   if (typeof thMenu_ === 'function') thMenu_();
+  // Sayfa grupları (SayfaGruplari.gs) varsa açılışta tüm sayfaları görünür yap.
+  if (typeof sgAcilis_ === 'function') sgAcilis_();
 }
 
 /** Başlık satırı: ilk 6 satırda en az 3 dolu hücresi olan ilk satır (yoksa 1). */
