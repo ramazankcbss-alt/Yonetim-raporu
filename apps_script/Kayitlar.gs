@@ -729,6 +729,8 @@ function sezonParsel_(g) {
     }
     if (g.tur === 'sezonParselGeriAl') {
       if (satir > 0) sh.deleteRow(satir);
+      // Yıllık icmaldeki aynası da silinir; yoksa sonraki eşitlemede geri eklenirdi.
+      try { tiSil_(sezon, cf, parsel); } catch (e) { /* icmal yoksa önemli değil */ }
       return { ok: true, mesaj: 'Parsel girişi kaldırıldı.' };
     }
     // Bölünmüş parsel, tohum adı ve çizilen bölgeler için 400 karakter (uygulama sezonParselSiniri ile bilir).
@@ -743,6 +745,9 @@ function sezonParsel_(g) {
     var b = spBol_(urun), deger = [[sezon, cf, parsel, b[0], b[1], alan, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm')]];
     if (satir > 0) sh.getRange(satir, 1, 1, 7).setValues(deger);
     else sh.appendRow(deger[0]);
+    SpreadsheetApp.flush();
+    // Yıllık tarım icmalindeki TARLA HARİTASI sayfası da hemen güncellenir (2027 ve sonrası).
+    try { tarlaIcmalEsitle_(sezon); } catch (e) { /* icmal güncellenemezse saatlik eşitlemede yazılır */ }
     return { ok: true, urun: urun, mesaj: sezon + ' · ' + parsel + ': ' + b[0] + (b[1] ? ' · tohum: ' + b[1] : '') +
       (alan === '' ? '' : ' · ' + alan + ' da') + ' kaydedildi.' };
   } finally {
@@ -765,4 +770,98 @@ function cksSil_(g) {
     }
   }
   return { ok: false, hata: 'ÇKS kaydı bulunamadı (tabloda değişmiş olabilir).' };
+}
+
+// ---------------------------------------------------------------------------
+// TARLA HARİTASI ↔ YILLIK TARIM İCMALİ (2027 ve sonrası)
+// "TARIM GÜNLÜK İCMAL <yıl>" dosyasındaki "TARLA HARİTASI" sayfası, Tarla Haritası'nın
+// <yıl-1>-<yıl> sezon kayıtlarının (Sezon_Parselleri) aynasıdır; iki yönlü eşitlenir:
+//  • Haritada kaydedilen parsel anında sayfaya yazılır.
+//  • Sayfada değiştirilen ya da eklenen satır, saatlik eşitlemede (ve Anlık güncellemede) haritaya geçer.
+//  • Aynı parsel iki yerde de değiştiyse son eşitlemeden sonra haritada yapılan değişiklik geçerlidir.
+//  • Sayfadan silinen satır haritadan silinmez (yanlışlıkla silmeye karşı); sonraki eşitlemede geri yazılır.
+// KVKK: kişi adı yoktur; yalnızca çiftlik, parsel, ürün, tohum ve alan.
+var TI_SAYFA_ = 'TARLA HARİTASI';
+var TI_BASLIK_ = ['SEZON', 'ÇİFTLİK', 'PARSEL', 'ÜRÜN', 'TOHUM / ÇEŞİT', 'ALAN (da)', 'SON DEĞİŞİKLİK'];
+
+function tiZaman_(x) {
+  if (x instanceof Date) return x.getTime();
+  var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(x || '').trim());
+  return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
+}
+
+/** Tüm yıllık icmal dosyaları (2027 ve sonrası) için eşitler; [sezon] verilirse yalnızca o sezonun dosyası. Not listesi döner. */
+function tarlaIcmalEsitle_(sezon) {
+  var notlar = [];
+  icmalDosyalari_().forEach(function (d) {
+    if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_) return;
+    var s = (d.yil - 1) + '-' + d.yil;
+    if (sezon && sezon !== s) return;
+    try { notlar.push(tiDosyaEsitle_(d, s)); } catch (e) { notlar.push('Tarla haritası ' + s + ' icmale eşitlenemedi: ' + e); }
+  });
+  return notlar.filter(String);
+}
+
+function tiDosyaEsitle_(d, s) {
+  var tz = 'Europe/Istanbul', simdi = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm');
+  var p = PropertiesService.getScriptProperties(), anahtar = 'TI_SON_' + d.id, sonEsitleme = Number(p.getProperty(anahtar) || 0);
+  var ss = SpreadsheetApp.openById(d.id), sh = ss.getSheetByName(TI_SAYFA_);
+  if (!sh) {
+    sh = ss.insertSheet(TI_SAYFA_);
+    sh.getRange(1, 1, 1, TI_BASLIK_.length).setValues([TI_BASLIK_]).setFontWeight('bold').setFontColor('#ffffff').setBackground('#3D7A55');
+    sh.setFrozenRows(1);
+    [70, 150, 170, 220, 140, 80, 120].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  }
+  var sp = spSayfa_(), son = sp.getLastRow(), harita = {}, sira = [];
+  var hv = son >= 2 ? sp.getRange(2, 1, son - 1, 7).getValues() : [];
+  function k(cf, pr) { return String(cf).trim().toLocaleLowerCase('tr') + '|' + String(pr).trim().toLocaleLowerCase('tr'); }
+  hv.forEach(function (r, i) { if (String(r[0]).trim() === s && String(r[2]).trim()) harita[k(r[1], r[2])] = { satir: i + 2, r: r }; });
+  var degisen = 0, eklenen = 0;
+  if (sh.getLastRow() >= 2) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) {
+      var cf = String(r[1]).trim(), pr = String(r[2]).trim(), ur = String(r[3]).trim();
+      if (!cf || !pr || !ur) return;
+      var alan = sayi_(r[5]), h = harita[k(cf, pr)];
+      if (h) {
+        var ayni = String(h.r[3]).trim() === ur && String(h.r[4]).trim() === String(r[4]).trim() && String(sayi_(h.r[5])) === String(alan);
+        // Haritada son eşitlemeden sonra değiştiyse harita geçerlidir.
+        if (ayni || tiZaman_(h.r[6]) + 60000 > sonEsitleme) return; // zaman dakika hassasiyetinde
+        sp.getRange(h.satir, 4, 1, 4).setValues([[ur, String(r[4]).trim(), alan, simdi]]);
+        degisen++;
+      } else {
+        sp.appendRow([s, cf, pr, ur, String(r[4]).trim(), alan, simdi]);
+        eklenen++;
+      }
+    });
+  }
+  // Sayfayı haritanın güncel haliyle yeniden yaz.
+  son = sp.getLastRow();
+  var satirlar = (son >= 2 ? sp.getRange(2, 1, son - 1, 7).getValues() : []).filter(function (r) {
+    return String(r[0]).trim() === s && String(r[2]).trim();
+  }).map(function (r) {
+    return [s, String(r[1]).trim(), String(r[2]).trim(), String(r[3]).trim(), String(r[4]).trim(), sayi_(r[5]),
+      r[6] instanceof Date ? Utilities.formatDate(r[6], tz, 'dd.MM.yyyy') : String(r[6] || '')];
+  }).sort(function (a, b) { return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[2].localeCompare(b[2], 'tr', { numeric: true }); });
+  if (sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 7).clearContent();
+  if (satirlar.length) {
+    sh.getRange(2, 1, satirlar.length, 7).setValues(satirlar);
+    sh.getRange(2, 6, satirlar.length, 1).setNumberFormat('#,##0.##');
+    sh.getRange(2, 7, satirlar.length, 1).setNumberFormat('@');
+  }
+  p.setProperty(anahtar, String(Date.now()));
+  return degisen || eklenen ? 'Tarla haritası ' + s + ': icmalden ' + degisen + ' parsel güncellendi, ' + eklenen + ' parsel eklendi' : '';
+}
+
+/** Haritada geri alınan parselin yıllık icmaldeki satırını siler. */
+function tiSil_(sezon, cf, parsel) {
+  icmalDosyalari_().forEach(function (d) {
+    if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_ || (d.yil - 1) + '-' + d.yil !== sezon) return;
+    var sh = SpreadsheetApp.openById(d.id).getSheetByName(TI_SAYFA_);
+    if (!sh || sh.getLastRow() < 2) return;
+    var v = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+    for (var i = v.length - 1; i >= 0; i--) {
+      if (String(v[i][1]).trim().toLocaleLowerCase('tr') === cf.toLocaleLowerCase('tr') &&
+          String(v[i][2]).trim().toLocaleLowerCase('tr') === parsel.toLocaleLowerCase('tr')) sh.deleteRow(i + 2);
+    }
+  });
 }

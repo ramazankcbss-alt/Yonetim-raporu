@@ -847,6 +847,8 @@ function esitle_() {
     }
     SpreadsheetApp.flush();
     if (sonuc.detay) sonuc.notlar.push('İşletme raporları: ' + sonuc.detay + ' işletme-gün güncellendi');
+    // Tarla Haritası ↔ yıllık tarım icmali (TARLA HARİTASI sayfası) iki yönlü eşitleme
+    try { tarlaIcmalEsitle_().forEach(function (n) { sonuc.notlar.push(n); }); } catch (err) { sonuc.notlar.push('Tarla haritası icmale eşitlenemedi: ' + err); }
     sonuc.mesaj = (sonuc.ozet + sonuc.gunluk + sonuc.tarim + (sonuc.detay || 0)) === 0
       ? 'Kaynaklarda yeni veri yok; rapor güncel.'
       : 'Eklendi: ' + sonuc.ozet + ' özet günü, ' + sonuc.gunluk +
