@@ -37,6 +37,7 @@ function onOpen() {
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
   if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('PARSEL')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
+  if (ss.getSheetByName('TARLA HARİTASI') && ss.getSheetByName('PARSEL')) m.addItem('Tarla haritası anlık aktarımını kur (bir kez, dosya sahibi)', 'thAktarimKur');
   // Sayfa grupları (SayfaGruplari.gs) bu menünün alt menüsü olarak da eklenir.
   if (typeof sgUygula_ === 'function') m.addSeparator().addSubMenu(SpreadsheetApp.getUi().createMenu('Sayfa grupları')
     .addItem('Tüm sayfalar', 'sgTumu').addSeparator()
@@ -421,6 +422,80 @@ function ugSatirlariTamamla_(ss) {
   });
   if (yeni.length) ug.getRange(dolu + 1, gC + 1, yeni.length, 3).setValues(yeni);
   return yeni.length;
+}
+
+/**
+ * TARLA HARİTASI sayfasında yapılan değişiklik (personel dahil) anında PARSEL'e (alan ve ürün) yazılır,
+ * yeni tarla PARSEL'e ve ÜRÜN GELİŞİM'e eklenir. Haritaya (uygulama) saatlik eşitlemede ya da Anlık güncellemede geçer.
+ * Yüklenebilir onEdit tetikleyicisi dosya sahibi adına çalışır; bu yüzden kilitli PARSEL'e yazabilir. Bir kez kurulur.
+ */
+function thAktarimKur() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var kurulu = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'thDuzenleme'; });
+  if (!kurulu) ScriptApp.newTrigger('thDuzenleme').forSpreadsheet(ss).onEdit().create();
+  var n = thParselGuncelle_(ss);
+  ss.toast('Anlık aktarım etkin. PARSEL kontrol edildi (' + n + ' satır güncellendi / eklendi).', 'Tarla haritası', 6);
+}
+
+function thDuzenleme(e) {
+  var r = e && e.range;
+  if (!r || r.getSheet().getName() !== 'TARLA HARİTASI' || r.getLastRow() < 2) return;
+  var ss = r.getSheet().getParent();
+  thParselGuncelle_(ss);
+  try { ugSatirlariTamamla_(ss); } catch (err) { /* ürün gelişim satırları açılışta tamamlanır */ }
+}
+
+/** "Arpa:230+Buğday:230/140,50" → "ARPA 230 da + BUĞDAY 230 da" (sunucudaki tiUrunMetni_ ile aynı kural). */
+function thUrunMetni_(ur) {
+  var ozel = { 'silajlık mısır': 'MISIR SİLAJI', 'yağlık ayçiçeği': 'AYÇİÇEĞİ' };
+  function ad(x) {
+    var p = String(x).split('#'), a = p[0].trim();
+    a = ozel[a.toLocaleLowerCase('tr')] || a.toLocaleUpperCase('tr');
+    return p[1] ? a + ' (' + p[1].trim() + ')' : a;
+  }
+  var par = String(ur).replace(/\/[^+]*$/, '').trim().split('+');
+  if (par.length < 2) return ad(par[0].replace(/:.*$/, ''));
+  return par.map(function (x) { var m = x.split(':'); return ad(m[0]) + (m[1] ? ' ' + m[1].trim() + ' da' : ''); }).join(' + ');
+}
+
+function thCiftlik_(x) {
+  var k = String(x).trim().toLocaleLowerCase('tr');
+  if (k.indexOf('şeker') === 0 || k.indexOf('fethiye') >= 0) return 'ŞEKERSÜT';
+  if (k.indexOf('aslım') >= 0) return 'ASLIM';
+  if (k.indexOf('taşağıl') >= 0 || k.indexOf('ormanlık') >= 0) return 'TAŞAĞIL';
+  if (k.indexOf('fidanlık') >= 0) return 'FİDANLIK';
+  return String(x).trim().toLocaleUpperCase('tr');
+}
+
+/** PARSEL'i TARLA HARİTASI sayfasına göre günceller (alan, ürün; yeni tarla eklenir; tapu bilgisine ve satır silmeye dokunulmaz). */
+function thParselGuncelle_(ss) {
+  var th = ss.getSheetByName('TARLA HARİTASI'), ps = ss.getSheetByName('PARSEL');
+  if (!th || !ps || th.getLastRow() < 2 || ps.getLastRow() < 1) return 0;
+  var bas = ps.getRange(1, 1, 1, ps.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
+  var c = { cf: bas.indexOf('ÇİFTLİK'), tr: bas.indexOf('PARSEL / TARLA'), alan: bas.indexOf('ALAN (da)'), urun: bas.indexOf('ÜRÜN') };
+  if (c.cf < 0 || c.tr < 0 || c.alan < 0 || c.urun < 0) return 0;
+  function k(cf, tr) { return thCiftlik_(cf) + '|' + String(tr).trim().toLocaleLowerCase('tr'); }
+  var n = ps.getLastRow() - 1, v = n > 0 ? ps.getRange(2, 1, n, bas.length).getValues() : [], yer = {}, yeni = [], degisen = 0;
+  v.forEach(function (r, i) { if (String(r[c.tr]).trim()) yer[k(r[c.cf], r[c.tr])] = i; });
+  th.getRange(2, 2, th.getLastRow() - 1, 5).getValues().forEach(function (s) {
+    var cf = String(s[0]).trim(), tr = String(s[1]).trim(), ur = String(s[2]).trim();
+    if (!cf || !tr || !ur) return;
+    var alan = typeof s[4] === 'number' ? s[4] : Number(String(s[4]).replace(/\./g, '').replace(',', '.')) || 0;
+    var urun = thUrunMetni_(ur), i = yer[k(cf, tr)];
+    if (i === undefined) {
+      var r = bas.map(function () { return ''; });
+      r[c.cf] = thCiftlik_(cf); r[c.tr] = tr; r[c.alan] = alan; r[c.urun] = urun;
+      yer[k(cf, tr)] = -1; yeni.push(r);
+    } else if (i >= 0 && (Number(v[i][c.alan]) !== alan || String(v[i][c.urun]).trim() !== urun)) {
+      v[i][c.alan] = alan; v[i][c.urun] = urun; degisen++;
+    }
+  });
+  if (degisen) {
+    ps.getRange(2, c.alan + 1, n, 1).setValues(v.map(function (r) { return [r[c.alan]]; }));
+    ps.getRange(2, c.urun + 1, n, 1).setValues(v.map(function (r) { return [r[c.urun]]; }));
+  }
+  if (yeni.length) ps.getRange(n + 2, 1, yeni.length, bas.length).setValues(yeni);
+  return degisen + yeni.length;
 }
 
 function onEdit(e) {
