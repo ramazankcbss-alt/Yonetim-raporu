@@ -1329,6 +1329,13 @@ function eskBilgiCoz_(g) {
 var HAZIR_VERI_ADI_ = 'Yönetim Raporu – hazır veri (silmeyin).json';
 
 function hazirVeriYaz_(v) {
+  // Aynı anda gelen istekler ayrı ayrı dosya açmasın: yazan tek olur, diğerleri atlar.
+  var kilit = LockService.getScriptLock();
+  if (!kilit.tryLock(2000)) return;
+  try { hazirVeriYazKilitli_(v); } finally { kilit.releaseLock(); }
+}
+
+function hazirVeriYazKilitli_(v) {
   var metin = JSON.stringify(v);
   var p = PropertiesService.getScriptProperties();
   var id = p.getProperty('HAZIR_VERI_ID'), f = null;
@@ -1341,7 +1348,12 @@ function hazirVeriYaz_(v) {
   if (!f) {
     f = DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_).createFile(HAZIR_VERI_ADI_, metin, 'application/json');
     p.setProperty('HAZIR_VERI_ID', f.getId());
-    if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* eski dosya yok */ } }
+  }
+  // Aynı adlı eski kopyalar çöp kutusuna taşınır (yalnızca bu dosya adı).
+  var it = DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_).getFilesByName(HAZIR_VERI_ADI_);
+  while (it.hasNext()) {
+    var x = it.next();
+    if (x.getId() !== f.getId()) { try { x.setTrashed(true); } catch (e) { /* atla */ } }
   }
   p.setProperty('HAZIR_VERI_ZAMAN', String(Date.now()));
 }
