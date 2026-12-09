@@ -3,7 +3,7 @@
  * Menüden bir grup seçilince alttaki sekmelerde yalnızca o grubun sayfaları (ve Açıklama) kalır; "Tüm sayfalar" hepsini açar.
  * Hız için tüm sekmeler tek istekte değiştirilir (Hizmetler › Google Sheets API). Hizmet eklenmemişse sekmeler tek tek değiştirilir.
  * Menü, aynı projedeki KayitGir (VetMenu) onOpen'ı içinden sgAcilis_() ile kurulur.
- * Yalnızca bu dosyada çalışır, dışarıya veri göndermez. Gizleme dosyayı açan herkes için geçerlidir.
+ * Yalnızca bu dosyada çalışır, dışarıya veri göndermez. Dosya her açılışta baştan başlar (tüm sekmeler açık).
  */
 var SG_REHBER_ = 'Açıklama';
 var SG_GRUPLAR_ = {
@@ -14,8 +14,13 @@ var SG_GRUPLAR_ = {
   'DEPO': ['GİRDİ STOK HAREKETİ', 'GİRDİ STOK DURUMU']
 };
 
-/** KayitGir onOpen'ı çağırır. */
+/** KayitGir onOpen'ı çağırır: dosya her açılışta baştan başlar (tüm sekmeler açık, Açıklama sayfası, rehber bölümleri açık). */
 function sgAcilis_() {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), rehber = ss.getSheetByName(SG_REHBER_);
+    ss.getSheets().forEach(function (s) { if (s.isSheetHidden()) s.showSheet(); });
+    if (rehber) { rehber.activate(); rehber.expandAllRowGroups(); rehber.setActiveSelection('A1'); }
+  } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda değişiklik yapılamaz; menü yine kurulur */ }
   SpreadsheetApp.getUi().createMenu('Sayfa Grupları')
     .addItem('Tüm sayfalar', 'sgTumu')
     .addSeparator()
