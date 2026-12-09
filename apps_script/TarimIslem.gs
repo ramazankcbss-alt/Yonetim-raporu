@@ -81,7 +81,7 @@ function tarimIslemOku_() {
 var ICMAL_YENI_DUZEN_YILI_ = 2027;
 
 function icmalYillikOku_() {
-  return onbellekli_('icmalYillik_v2', 1800, function () {
+  return onbellekli_('icmalYillik_v3', 1800, function () {
     var o = { ekimPlani: [], tarimsalUretim: {}, resmiParsel: {} };
     icmalDosyalari_().forEach(function (d) {
       if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_) return;
@@ -120,11 +120,15 @@ function icmalYillikOku_() {
         Object.keys(ek).forEach(function (k) { satirlar.push(['', k, ek[k], '']); });
         o.tarimsalUretim[y] = { dosya: ss.getName(), urunBasligi: y + ' YILI ÇİFTLİKLER ÜRETİM SONUÇ', satirlar: satirlar };
       }
-      // Parseller: ÇİFTLİK, İLÇE, KÖY, ADA, PARSEL, ALAN (da), ÜRÜN
-      o.resmiParsel[y] = sayfa('PARSEL').slice(1).filter(function (r) { return String(r[0]).trim() && String(r[4]).trim(); })
+      // Parseller (başlık adıyla): yalnızca tapu parseli yazılı satırlar; tarla adı ürünün başına yazılır.
+      var ps = sayfa('PARSEL'), ph = ps.length ? ps[0].map(function (x) { return String(x).trim(); }) : [];
+      function p_(re) { for (var i = 0; i < ph.length; i++) if (re.test(ph[i])) return i; return -1; }
+      var pi = { cf: p_(/^ÇİFTLİK$/), tr: p_(/^PARSEL \/ TARLA$/), il: p_(/^İLÇE/), ky: p_(/^KÖY/), ada: p_(/^ADA$/), pa: p_(/^PARSEL$/), al: p_(/^ALAN/), ur: p_(/^ÜRÜN/) };
+      o.resmiParsel[y] = ps.slice(1).filter(function (r) { return pi.cf >= 0 && pi.pa >= 0 && String(r[pi.cf]).trim() && String(r[pi.pa]).trim(); })
         .map(function (r) {
-          var alan = sayi_(r[5]);
-          return [ciftlikAdi_(r[0]), String(r[1]).trim(), String(r[2]).trim(), String(r[3]).trim(), String(r[4]).trim(), alan === '' ? '' : alan, String(r[6]).trim()];
+          function g(i) { return i < 0 ? '' : String(r[i]).trim(); }
+          var alan = pi.al < 0 ? '' : sayi_(r[pi.al]), tarla = g(pi.tr), ur = g(pi.ur);
+          return [ciftlikAdi_(r[pi.cf]), g(pi.il), g(pi.ky), g(pi.ada), g(pi.pa), alan === '' ? '' : alan, tarla ? tarla + (ur ? ' · ' + ur : '') : ur];
         });
     });
     return o;

@@ -849,6 +849,7 @@ function tiDosyaEsitle_(d, s) {
     sh.getRange(2, 7, satirlar.length, 1).setNumberFormat('@');
   }
   try { tiTarlaListesi_(ss, sp); } catch (e) { /* liste güncellenemezse eşitleme yine tamamdır */ }
+  try { tiParselSayfasi_(ss, satirlar); } catch (e) { /* PARSEL sayfası güncellenemezse eşitleme yine tamamdır */ }
   p.setProperty(anahtar, String(Date.now()));
   return degisen || eklenen ? 'Tarla haritası ' + s + ': icmalden ' + degisen + ' parsel güncellendi, ' + eklenen + ' parsel eklendi' : '';
 }
@@ -869,6 +870,48 @@ function tiSil_(sezon, cf, parsel) {
 
 /** İcmalin Listeler sayfasındaki tarla listeleri (Tarla Haritası'ndaki tüm sezonların parsel adları):
  * "Parsel (tümü)" ve her çiftlik için "Parsel – <ÇİFTLİK>". Formlarda ve açılır kutularda kullanılır. */
+/** Haritadaki ürün yazımını PARSEL sayfasına çevirir: "Arpa:230+Buğday:230/140,50" → "ARPA 230 da + BUĞDAY 230 da". */
+function tiUrunMetni_(ur) {
+  var ozel = { 'silajlık mısır': 'MISIR SİLAJI', 'yağlık ayçiçeği': 'AYÇİÇEĞİ' };
+  function ad(x) {
+    var p = String(x).split('#'), a = p[0].trim();
+    a = ozel[a.toLocaleLowerCase('tr')] || a.toLocaleUpperCase('tr');
+    return p[1] ? a + ' (' + p[1].trim() + ')' : a;
+  }
+  var par = String(ur).replace(/\/[^+]*$/, '').trim().split('+');
+  if (par.length < 2) return ad(par[0].replace(/:.*$/, ''));
+  return par.map(function (x) { var m = x.split(':'); return ad(m[0]) + (m[1] ? ' ' + m[1].trim() + ' da' : ''); }).join(' + ');
+}
+
+/** İcmal › PARSEL: haritadaki her tarla bir satırdır. Alan ve ürün haritadan güncellenir, yeni tarla eklenir.
+ *  İlçe, köy, ada, parsel ve açıklama elle girilir; bunlara dokunulmaz, satır silinmez. */
+function tiParselSayfasi_(ss, satirlar) {
+  var sh = ss.getSheetByName('PARSEL');
+  if (!sh || !satirlar.length) return;
+  var bas = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
+  var c = { cf: bas.indexOf('ÇİFTLİK'), tr: bas.indexOf('PARSEL / TARLA'), alan: bas.indexOf('ALAN (da)'), urun: bas.indexOf('ÜRÜN') };
+  if (c.cf < 0 || c.tr < 0 || c.alan < 0 || c.urun < 0) return;
+  var adlar = { 'Şekersüt': 'ŞEKERSÜT', 'Aslım': 'ASLIM', 'Taşağıl': 'TAŞAĞIL', 'Fidanlık': 'FİDANLIK' };
+  function cfAd(x) { return adlar[ciftlikAdi_(x)] || String(x).trim().toLocaleUpperCase('tr'); }
+  function k(cf, tr) { return cfAd(cf) + '|' + String(tr).trim().toLocaleLowerCase('tr'); }
+  var n = sh.getLastRow() - 1, v = n > 0 ? sh.getRange(2, 1, n, bas.length).getValues() : [], yer = {}, yeni = [];
+  v.forEach(function (r, i) { if (String(r[c.tr]).trim()) yer[k(r[c.cf], r[c.tr])] = i; });
+  satirlar.forEach(function (s) {
+    var i = yer[k(s[1], s[2])], urun = tiUrunMetni_(s[3]);
+    if (i === undefined) {
+      var r = bas.map(function () { return ''; });
+      r[c.cf] = cfAd(s[1]); r[c.tr] = s[2]; r[c.alan] = s[5]; r[c.urun] = urun;
+      yer[k(s[1], s[2])] = -1;
+      yeni.push(r);
+    } else if (i >= 0) { v[i][c.alan] = s[5]; v[i][c.urun] = urun; }
+  });
+  if (n > 0) {
+    sh.getRange(2, c.alan + 1, n, 1).setValues(v.map(function (r) { return [r[c.alan]]; }));
+    sh.getRange(2, c.urun + 1, n, 1).setValues(v.map(function (r) { return [r[c.urun]]; }));
+  }
+  if (yeni.length) sh.getRange(n + 2, 1, yeni.length, bas.length).setValues(yeni);
+}
+
 function tiTarlaListesi_(ss, sp) {
   var ls = ss.getSheetByName('Listeler');
   if (!ls || sp.getLastRow() < 2) return;
