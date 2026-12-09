@@ -1,7 +1,7 @@
 /**
  * Fatura İşlemleri menüsü (2027 Çiftlikler İş Birimi Gelen Fatura Raporları).
- * SAT, SAS ve fatura her sırayla gelebilir: SAT açılır (ya da SAP listesinden aktarılır), SAS ile tamamlanır,
- * fatura ile tamamlanır. SAT TAKİBİ'nde faturalanan miktar, tutar, SAS, fiyat kontrolü ve durum çiftlik
+ * SAT, SAS ve fatura her sırayla gelebilir: SAT açılır, SAS ile tamamlanır, fatura ile tamamlanır.
+ * SAT TAKİBİ'nde faturalanan miktar, tutar, SAS, fiyat kontrolü (birebir) ve durum çiftlik
  * sayfalarından formülle hesaplanır; elle girilen fatura satırları da sayılır.
  * Formlar faturayı çiftliklere miktar ya da tutar oranında böler; depo yeri ve masraf yeri çiftliğe göre gelir.
  * Birden çok çiftliğe bölünen fatura ORTAK FATURALAR sayfasına bir kez kaydedilir.
@@ -28,7 +28,6 @@ function onOpen() {
     .addItem('3) Fatura ile tamamla (SAT\'tan seç)', 'faturaDagitAc')
     .addSeparator()
     .addItem('Fatura gir (SAT kaydı olmadan)', 'faturaFormuAc')
-    .addItem('SAP SAT listesini SAT TAKİBİ\'ne aktar', 'sapAktar')
     .addItem('SAT / SAS bekleyen faturaları göster', 'fmBekleyenler')
     .addToUi();
 }
@@ -164,7 +163,7 @@ function fmOrtakEkle_(ss, d, tarih) {
   return ' Ortak fatura kontrolü: ORTAK FATURALAR sayfasında DURUM sütununa bakın (faturanın başka kalemi varsa onu da aynı fatura no ile girin).';
 }
 
-/* ---------- SAT TAKİBİ: 1) SAT aç  2) SAS ile tamamla  3) fatura ile tamamla  · SAP listesinden aktarım ----------
+/* ---------- SAT TAKİBİ: 1) SAT aç  2) SAS ile tamamla  3) fatura ile tamamla ----------
  * Girdi sütunları A–J ve S; K–R formülle hesaplanır (yazılmaz). */
 var FM_SAT_ = 'SAT TAKİBİ';
 var FM_SAT_GIRDI_ = 10;   // A SAT NO … J SAS BİRİM FİYATI
@@ -188,13 +187,6 @@ function fmCiftlik_(ad) { return FM_CIFTLIK_.filter(function (x) { return x.ad =
 
 /** SAT TAKİBİ'nde A sütunundaki son dolu satırdan sonraki satır (K–R formülleri tüm satırlarda durur). */
 function fmSatBos_(sh) { return fmBosSatir_(sh); }
-
-/** Üretim yeri + depo yerinden çiftlik (SAP listesi için). */
-function fmCiftlikKoddan_(uy, depo) {
-  uy = fmKod_(uy); depo = fmKod_(depo);
-  if (uy === '1611') return FM_CIFTLIK_.filter(function (c) { return c.uy === '1611' && c.depo === depo; })[0];
-  return FM_CIFTLIK_.filter(function (c) { return c.uy === uy && c.uy !== '1611'; })[0];
-}
 
 function satFormuAc() {
   var satirlar = FM_CIFTLIK_.map(function (c, i) {
@@ -292,7 +284,7 @@ function sasFormuAc() {
     '<div><label>SAS birim fiyatı (KDV hariç, tüm işaretlilere)</label><input id="sfiyat" type="number" step="any" min="0" oninput="ortak()"></div></div>' +
     '<label>Bu SAS\'ın kapsadığı SAT kayıtlarını işaretleyin</label><input id="ara" placeholder="Ara: SAT no, çiftlik ya da malzeme" oninput="listele()">' +
     '<div style="max-height:380px;overflow:auto"><table id="tablo"></table></div>' +
-    '<div class="not">SAS, işaretlenen SAT kayıtlarına ve bu SAT ile girilmiş SAS\'sız fatura satırlarına yazılır. Birim fiyat yazılırsa fatura fiyatıyla karşılaştırılır.</div>' +
+    '<div class="not">SAS, işaretlenen SAT kayıtlarına ve bu SAT ile girilmiş SAS\'sız fatura satırlarına yazılır. Birim fiyat yazılırsa fatura fiyatıyla birebir karşılaştırılır.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
     '<script>var L=' + veri + ';function v(id){var e=document.getElementById(id);return e?e.value.trim():"";}' +
     'function ortak(){L.forEach(function(s,i){if(document.getElementById("c"+i).checked)document.getElementById("f"+i).value=v("sfiyat");});}' +
@@ -351,7 +343,7 @@ function faturaDagitAc() {
     '<div style="max-height:270px;overflow:auto"><table id="tablo"></table></div>' +
     '<div class="iki"><div><label>Faturadaki toplam miktar</label><input id="toplamMik" type="number" step="any" min="0"></div>' +
     '<div><label>&nbsp;</label><button type="button" style="margin:0;width:100%" onclick="dagit()">İşaretli SAT\'lara kalan miktar oranında böl</button></div></div>' +
-    '<div class="not">Fatura miktarı çiftliklere göre yazılı değilse toplam miktarı yazıp bu düğmeye basın; miktar SAT\'ların kalan miktarı oranında bölünür. SAS fiyatından farklı fiyat girilirse uyarı verilir.</div>' +
+    '<div class="not">Fatura miktarı çiftliklere göre yazılı değilse toplam miktarı yazıp bu düğmeye basın; miktar SAT\'ların kalan miktarı oranında bölünür. Birim fiyat SAS fiyatıyla birebir aynı olmalıdır; farklıysa uyarı verilir.</div>' +
     '<div class="iki"><div><label>Faturanın genel toplamı (KDV dahil)</label><input id="genel" type="number" step="any" min="0"></div>' +
     '<div><label>Açıklama</label><input id="aciklama"></div></div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
@@ -376,7 +368,7 @@ function faturaDagitAc() {
     'var kalan=T;sec.forEach(function(i,j){var m=j==sec.length-1?kalan:Math.round(T*L[i].kalan/top*1000)/1000;kalan=Math.round((kalan-m)*1000)/1000;document.getElementById("m"+i).value=m;});}' +
     'function kaydet(){var d={tarih:v("tarih"),tur:v("tur"),no:v("no").replace(/\\s+/g,"").toUpperCase(),firma:v("firma"),kdv:v("kdv"),' +
     'genel:v("genel"),aciklama:v("aciklama"),kalem:[]};var uyari=[];L.forEach(function(s,i){if(document.getElementById("c"+i).checked){' +
-    'var f=v("f"+i)||v("fiyat");if(s.sfiyat&&Number(f)&&Math.abs(Number(f)/s.sfiyat-1)>0.005)uyari.push(s.sat+" "+s.ciftlik+": fatura "+f+" / SAS "+s.sfiyat);' +
+    'var f=v("f"+i)||v("fiyat");if(s.sfiyat&&Number(f)&&Math.round(Number(f)*10000)!==Math.round(s.sfiyat*10000))uyari.push(s.sat+" "+s.ciftlik+": fatura "+f+" / SAS "+s.sfiyat);' +
     'd.kalem.push({r:s.r,sat:s.sat,ciftlik:s.ciftlik,mik:v("m"+i),fiyat:f,sas:v("s"+i)||v("sas"),masraf:v("ms"+i)});}});' +
     'if(uyari.length&&!confirm("Birim fiyat SAS fiyatından farklı:\\n"+uyari.join("\\n")+"\\n\\nYine de kaydedilsin mi?"))return;' +
     'var s=document.getElementById("sonuc");s.style.color="#333";s.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
@@ -419,79 +411,4 @@ function faturaDagitKaydet(d) {
     if (kalem.length > 1 || fmSayi_(d.genel) > 0) mesaj += fmOrtakEkle_(ss, d, tarih);
     return mesaj + ' Bu faturadan yazılan KDV dahil tutar: ' + fmTl_(toplam);
   } finally { lock.releaseLock(); }
-}
-
-/* ---------- SAP listesinden aktarım (ME5A: satınalma talepleri) ----------
- * SAP'den alınan Excel listesi "SAP AKTARIM" sayfasına başlıklarıyla yapıştırılır; menüden aktarılır.
- * SAT + kalem zaten varsa yalnızca boş SAS / SAS fiyatı doldurulur, yoksa yeni SAT kaydı eklenir. */
-var FM_SAP_ = 'SAP AKTARIM';
-var FM_SAP_BASLIK_ = {
-  sat: ['SATINALMA TALEBI', 'STNLM.TALEBI', 'SAT NO', 'SAT', 'TALEP'],
-  kalem: ['TALEP KALEMI', 'KALEM', 'KLM'],
-  malzeme: ['KISA METIN', 'MALZEME TANIMI', 'MALZEME KISA METNI'],
-  miktar: ['TALEP MIKTARI', 'MIKTAR'],
-  birim: ['OLCU BIRIMI', 'BIRIM', 'OB'],
-  uy: ['URETIM YERI', 'UR.YERI', 'URETIM Y.'],
-  depo: ['DEPO YERI', 'DEPO'],
-  tarih: ['TALEP TARIHI', 'TESLIMAT TARIHI', 'TARIH'],
-  sas: ['SATINALMA SIPARISI', 'SA SPRS', 'SA SPRS.', 'SIPARIS', 'SAS'],
-  fiyat: ['NET FIYAT', 'DEGERLEME FIYATI', 'FIYAT']
-};
-function fmAscii_(x) {
-  return String(x || '').replace(/İ/g, 'I').replace(/ı/g, 'i').toUpperCase().replace(/Ş/g, 'S').replace(/Ğ/g, 'G')
-    .replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/\s+/g, ' ').trim();
-}
-/** Başlık satırından sütunları bulur: önce tam eşleşme, sonra "ile başlar". */
-function fmSapSutun_(baslik) {
-  var b = baslik.map(fmAscii_), o = {};
-  Object.keys(FM_SAP_BASLIK_).forEach(function (k) {
-    var adlar = FM_SAP_BASLIK_[k], i = -1;
-    adlar.forEach(function (a) { if (i < 0) i = b.indexOf(a); });
-    // "ile başlar" yalnızca çok sözcüklü adlarda (ör. "SATINALMA TALEBI (ÖZET)"); tek sözcükler yanlış sütunu tutmasın
-    adlar.forEach(function (a) { if (i < 0 && /[ .]/.test(a)) b.forEach(function (x, j) { if (i < 0 && x.indexOf(a) === 0) i = j; }); });
-    o[k] = i;
-  });
-  return o;
-}
-
-function sapAktar() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), ui = SpreadsheetApp.getUi(), ap = ss.getSheetByName(FM_SAP_);
-  if (!ap || ap.getLastRow() < 2) { ui.alert('SAP AKTARIM sayfası boş. SAP\'den (ME5A) alınan listeyi başlık satırıyla birlikte A1 hücresinden itibaren yapıştırın.'); return; }
-  var v = ap.getDataRange().getValues(), c = fmSapSutun_(v[0]);
-  var eksik = ['sat', 'malzeme', 'miktar', 'uy'].filter(function (k) { return c[k] < 0; });
-  if (eksik.length) { ui.alert('Listede şu sütunlar bulunamadı: ' + eksik.join(', ') + '.\nBulunan başlıklar: ' + v[0].filter(String).join(' | ')); return; }
-  var sh = fmSatSayfa_(ss), lock = LockService.getDocumentLock(); lock.waitLock(30000);
-  var yeni = 0, guncel = 0, atla = [], tz = Session.getScriptTimeZone();
-  try {
-    var n = fmSatBos_(sh), mevcut = n > 2 ? sh.getRange(2, 1, n - 2, FM_SAT_GIRDI_).getValues() : [], dizin = {};
-    mevcut.forEach(function (m, i) { dizin[fmKod_(m[0]) + '|' + fmKod_(m[1]) + '|' + m[3]] = i + 2; });
-    var ekle = [];
-    for (var i = 1; i < v.length; i++) {
-      var r = v[i], sat = fmKod_(r[c.sat]);
-      if (!sat) continue;
-      if (!/^2\d+$/.test(sat)) { atla.push('satır ' + (i + 1) + ': ' + sat + ' SAT numarası değil'); continue; }
-      var depo = c.depo >= 0 ? fmKod_(r[c.depo]) : '', cf = fmCiftlikKoddan_(r[c.uy], depo);
-      if (!cf) { atla.push('satır ' + (i + 1) + ': üretim yeri ' + r[c.uy] + (depo ? ' / depo ' + depo : '') + ' tanınmadı'); continue; }
-      var kalem = c.kalem >= 0 ? fmKod_(r[c.kalem]) : '', sas = c.sas >= 0 ? fmKod_(r[c.sas]) : '';
-      if (sas && !/^3\d+$/.test(sas)) sas = '';
-      var fiyat = c.fiyat >= 0 ? fmSayi_(r[c.fiyat]) : 0, key = sat + '|' + kalem + '|' + cf.ad;
-      if (dizin[key]) {
-        var row = dizin[key], s = sh.getRange(row, 9, 1, 2).getValues()[0], deg = false;
-        if (sas && !fmKod_(s[0])) { s[0] = sas; deg = true; }
-        if (fiyat > 0 && !fmSayi_(s[1])) { s[1] = fiyat; deg = true; }
-        if (deg) { sh.getRange(row, 9, 1, 2).setValues([s]); guncel++; }
-        continue;
-      }
-      var t = c.tarih >= 0 ? r[c.tarih] : '';
-      if (!(t instanceof Date)) { var m = /^(\d{2})\.(\d{2})\.(\d{4})/.exec(String(t)); t = m ? new Date(+m[3], +m[2] - 1, +m[1]) : ''; }
-      ekle.push([sat, kalem, t, cf.ad, String(r[c.malzeme]).trim(), fmSayi_(r[c.miktar]), c.birim >= 0 ? String(r[c.birim]).trim() : '',
-        depo || cf.depo, sas, fiyat > 0 ? fiyat : '']);
-      dizin[key] = -1; yeni++;
-    }
-    if (ekle.length) sh.getRange(fmSatBos_(sh), 1, ekle.length, FM_SAT_GIRDI_).setValues(ekle);
-    SpreadsheetApp.flush();
-  } finally { lock.releaseLock(); }
-  ui.alert('SAP listesi aktarıldı: ' + yeni + ' yeni SAT kaydı, ' + guncel + ' kayıtta SAS / fiyat tamamlandı.' +
-    (atla.length ? '\n\nAktarılmayan ' + atla.length + ' satır:\n' + atla.slice(0, 15).join('\n') + (atla.length > 15 ? '\n…' : '') : '') +
-    '\n\nAktarılan liste SAP AKTARIM sayfasında duruyor; isterseniz silebilirsiniz.');
 }
