@@ -31,7 +31,9 @@ var VM_SAYI_ = /Miktar$|MİKTAR|DEKAR|\(da\)|^Tutar|[Ss]aati \/ km|Periyot|Model
 function onOpen() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), ad = ss.getName();
   var baslik = /VETER[İI]NER/i.test(ad) ? 'Veteriner İşlemleri' : /TARIM/i.test(ad) ? 'Tarım İşlemleri' : 'Yönetici İşlemleri';
-  var m = SpreadsheetApp.getUi().createMenu(baslik).addItem('Kayıt gir', 'vetFormuAc');
+  var m = SpreadsheetApp.getUi().createMenu(baslik);
+  if (tfSayfalar_(ss).length) m.addItem('Tarımsal faaliyet ekle', 'tfFormuAc');
+  m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
   m.addToUi();
   // Aynı dosyada Tarla Haritası menüsü de varsa (TarlaHaritaMenu.gs) onu da ekle.
@@ -230,5 +232,70 @@ function vetSonucKaydet(sayfa, satir, kupe, sonuc, bitis) {
     sh.getRange(satir, k.sonuc + 1).setValue(sonuc);
     if (bitis && k.bitis >= 0) sh.getRange(satir, k.bitis + 1).setValue(vmTarih_(bitis));
     return 'Satır ' + satir + ' güncellendi: ' + sonuc + '.';
+  } finally { lock.releaseLock(); }
+}
+
+
+/* ---------- Tarımsal faaliyet ekle (tarım icmali: çiftlik sayfalarına gün gün) ---------- */
+/** Çiftlik faaliyet sayfaları: başlık satırında TARİH ve UYGULAMA bulunan sayfalar. */
+function tfSayfalar_(ss) {
+  return ss.getSheets().filter(function (sh) {
+    if (VM_HARIC_.indexOf(sh.getName()) >= 0 || sh.getLastColumn() < 3) return false;
+    var b = sh.getRange(vmBaslikSatiri_(sh), 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+    return b.indexOf('TARİH') >= 0 && b.some(function (x) { return x === 'UYGULAMA'; });
+  });
+}
+
+function tfFormuAc() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), l = vmListeler_(ss), sayfalar = tfSayfalar_(ss).map(function (s) { return s.getName(); });
+  var aktif = ss.getActiveSheet().getName();
+  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [],
+    bugun: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') }).replace(/</g, '\\u003c');
+  var html = VM_STIL_ + '<style>.satir{border:1px solid #ddd;border-radius:6px;padding:6px 8px;margin-top:8px}.sil{background:#999;margin:4px 0 0;padding:4px 10px;font-size:12px}' +
+    '.ikinci{background:#fff;color:#3d7a55;border:1px solid #3d7a55}</style>' +
+    '<div class="izgara"><div><label>Çiftlik</label><select id="cf"></select></div><div><label>Tarih</label><input type="date" id="tarih"></div></div>' +
+    '<label style="font-weight:normal"><input type="checkbox" id="yok" style="width:auto" onchange="yokDegisti()"> Bu gün zirai faaliyet yapılmadı</label>' +
+    '<div id="satirlar"></div><button class="ikinci" id="ekle" onclick="satirEkle()">+ Faaliyet satırı ekle</button>' +
+    '<div class="not">Her faaliyet bir satır olarak yazılır. Ürün listeden seçilir; dekar her satıra yazılır. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
+    '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
+    '<datalist id="urunler"></datalist>' +
+    '<script>var V=' + veri + ';function el(t){return document.createElement(t);}' +
+    'var cf=document.getElementById("cf");V.s.forEach(function(n){var o=el("option");o.textContent=n;cf.appendChild(o);});cf.value=V.a;' +
+    'document.getElementById("tarih").value=V.bugun;var dl=document.getElementById("urunler");V.u.forEach(function(u){var o=el("option");o.value=u;dl.appendChild(o);});' +
+    'var A=[["urun","Ürün","text"],["alan","Zirai alan (da)","number"],["uygulama","Uygulama","text"],["gubre","Gübreleme - ilaçlama","text"],["parsel","Parsel","text"],["aciklama","Açıklama","text"]];' +
+    'function satirEkle(){var d=el("div");d.className="satir";var g=el("div");g.className="izgara";A.forEach(function(a){var w=el("div"),l=el("label"),x=el("input");l.textContent=a[1];x.type=a[2];x.dataset.k=a[0];' +
+    'if(a[2]=="number")x.step="any";if(a[0]=="urun")x.setAttribute("list","urunler");w.appendChild(l);w.appendChild(x);g.appendChild(w);});d.appendChild(g);' +
+    'var s=el("button");s.className="sil";s.textContent="Satırı sil";s.onclick=function(){d.remove();};d.appendChild(s);document.getElementById("satirlar").appendChild(d);}' +
+    'function yokDegisti(){var y=document.getElementById("yok").checked;document.getElementById("satirlar").style.display=y?"none":"";document.getElementById("ekle").style.display=y?"none":"";}' +
+    'function kaydet(){var d={sayfa:cf.value,tarih:document.getElementById("tarih").value,yok:document.getElementById("yok").checked,satirlar:[]};' +
+    'if(!d.yok)document.querySelectorAll(".satir").forEach(function(s){var r={};s.querySelectorAll("input").forEach(function(x){r[x.dataset.k]=x.value.trim();});if(r.urun||r.uygulama||r.gubre||r.aciklama)d.satirlar.push(r);});' +
+    'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
+    'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;document.getElementById("btn").disabled=false;document.getElementById("satirlar").innerHTML="";satirEkle();})' +
+    '.withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;document.getElementById("btn").disabled=false;}).tfKaydet(d);}' +
+    'satirEkle();</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(720).setHeight(720), 'Tarımsal faaliyet ekle');
+}
+
+function tfKaydet(d) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(d.sayfa);
+  if (!sh || tfSayfalar_(ss).map(function (s) { return s.getName(); }).indexOf(d.sayfa) < 0) throw new Error('Çiftlik sayfası bulunamadı: ' + d.sayfa);
+  if (!d.tarih) throw new Error('Tarih seçilmedi.');
+  if (!d.yok && !d.satirlar.length) throw new Error('Faaliyet yazılmadı. Faaliyet yoksa "Bu gün zirai faaliyet yapılmadı" kutusunu işaretleyin.');
+  var hs = vmBaslikSatiri_(sh), bas = sh.getRange(hs, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+  function sut(re) { for (var i = 0; i < bas.length; i++) if (re.test(bas[i])) return i + 1; return 0; }
+  var c = { tarih: sut(/^TARİH$/), urun: sut(/^ÜRÜN$/), alan: sut(/ALAN|DEKAR/), uygulama: sut(/^UYGULAMA$/), gubre: sut(/GÜBRELEME|İLAÇLAMA/),
+    parsel: sut(/^PARSEL$/), aciklama: sut(/^AÇIKLAMA$/) };
+  var satirlar = d.yok ? [{ aciklama: 'ZİRAİ FAALİYET YAPILMAMIŞTIR.' }] : d.satirlar;
+  var lock = LockService.getDocumentLock(); lock.waitLock(20000);
+  try {
+    var r = vmBosSatir_(sh), t = vmTarih_(d.tarih);
+    satirlar.forEach(function (x, i) {
+      var v = []; for (var j = 0; j < bas.length; j++) v.push(null);
+      function koy(k, deger) { if (c[k] && deger !== undefined && deger !== '') v[c[k] - 1] = deger; }
+      koy('tarih', t); koy('urun', x.urun); koy('uygulama', x.uygulama); koy('gubre', x.gubre); koy('parsel', x.parsel); koy('aciklama', x.aciklama);
+      if (x.alan) koy('alan', Number(String(x.alan).replace(',', '.')));
+      v.forEach(function (deger, j) { if (deger !== null) sh.getRange(r + i, j + 1).setValue(deger); });
+    });
+    return d.sayfa + ' · ' + d.tarih.split('-').reverse().join('.') + ': ' + (d.yok ? 'faaliyet yapılmadı olarak kaydedildi.' : satirlar.length + ' faaliyet kaydedildi (satır ' + r + (satirlar.length > 1 ? '–' + (r + satirlar.length - 1) : '') + ').');
   } finally { lock.releaseLock(); }
 }
