@@ -3,9 +3,8 @@
  * Kayıt gir, kayıt güncelle / cevap yaz, iki aşamalı değerlendirme, kritik olay bildir.
  * Değerlendirme iki aşamalıdır: Listeler!K3'teki kişi ilk değerlendirmeyi, Listeler!K2'deki kişi son onayı verir
  * (sütunlar başlığı "DEĞERLENDİRMESİ" ve "ONAYI" ile biten sütunlardır).
- * "Yalnızca yönetim arasında kalsın" seçilen kayıtlar ortak dosyaya değil, yalnızca bu iki kişiye açık
- * yönetim görüşmeleri dosyasına yazılır (dosya kimliği belge özelliklerinde tutulur, kodda yoktur);
- * o dosyaya erişimi olmayanlara bu seçenek görünmez.
+ * Yönetim görüşmeleri dosyası yalnızca onay için kullanılır; bu formlar o dosyaya kayıt yazmaz
+ * (dosya kimliği belge özelliklerinde tutulur, kodda yoktur).
  * Yalnızca bu iki tabloya yazar; dışarıya veri göndermez.
  */
 var OT_IS_ = 'İŞ TAKİP';
@@ -17,7 +16,7 @@ var OT_STIL_ = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{di
   'textarea{height:70px}table{width:100%;border-collapse:collapse;margin-top:6px}td,th{border:1px solid #ccc;padding:3px;font-size:12px;vertical-align:top}' +
   'th{background:#3d7a55;color:#fff;position:sticky;top:0}.iki{display:flex;gap:8px}.iki>div{flex:1}' +
   'button{margin-top:12px;padding:9px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}' +
-  '#sonuc{margin-top:10px;font-weight:bold}.not{color:#555;font-size:12px}.gizli{background:#fff4d6;padding:6px;margin-top:8px}</style>';
+  '#sonuc{margin-top:10px;font-weight:bold}.not{color:#555;font-size:12px}</style>';
 
 /* ---------- ortak ---------- */
 function otMenuEkle_(menu) {
@@ -92,7 +91,7 @@ function otVeri_() {
   return {
     birim: otListe_(L, 'A2:A30'), konu: otListe_(L, 'B2:B40'), tur: otListe_(L, 'C2:C15'),
     durum: otListe_(L, 'D2:D15'), sorumlu: otListe_(L, 'E2:E40'), olay: otListe_(L, 'F2:F30'),
-    kisi: otListe_(L, 'K2:K15'), mat: mat, gizli: !!otGizli_(), yon: otYonetim_()
+    kisi: otListe_(L, 'K2:K15'), mat: mat
   };
 }
 
@@ -111,12 +110,11 @@ function otKayitFormu() {
     '<div class="iki"><div><label>Tarih</label><input id="tarih" type="date"></div>' +
     '<div><label>Kayıt türü</label><select id="tur"></select></div>' +
     '<div><label>Yazan</label><select id="yazan"></select></div></div>' +
-    '<div id="gizliKutu" class="gizli" style="display:none"><label><input type="checkbox" id="gizli" onchange="gz()"> <span id="gizliYazi"></span></label></div>' +
     '<div class="iki"><div><label>Birim</label><select id="birim"></select></div>' +
     '<div><label>Konu</label><select id="konu" onchange="altlar()"></select></div>' +
-    '<div id="altKutu"><label>Alt konu</label><select id="alt" onchange="kisiler()"></select></div></div>' +
+    '<div><label>Alt konu</label><select id="alt" onchange="kisiler()"></select></div></div>' +
     '<label>Açıklama</label><textarea id="aciklama"></textarea>' +
-    '<div class="iki" id="kisiKutu"><div><label>Sorumlu</label><select id="sorumlu"></select></div>' +
+    '<div class="iki"><div><label>Sorumlu</label><select id="sorumlu"></select></div>' +
     '<div><label>Bilgi verecekler</label><input id="bilgi"></div></div>' +
     '<div class="iki"><div><label>Hedef tarih (varsa)</label><input id="hedef" type="date"></div>' +
     '<div><label>Öncelik</label><select id="oncelik"><option>Normal</option><option>Acil</option></select></div></div>' +
@@ -125,13 +123,11 @@ function otKayitFormu() {
     '<script>var D=' + otJson_(otVeri_()) + ';' + OT_JS_ORTAK_ +
     'document.getElementById("tarih").valueAsDate=new Date();doldur("tur",D.tur,"Seçin");doldur("yazan",D.kisi,"Seçin");' +
     'doldur("birim",D.birim,"Seçin");doldur("konu",D.konu,"Seçin");doldur("sorumlu",D.sorumlu,"Seçin");' +
-    'if(D.gizli){document.getElementById("gizliKutu").style.display="block";document.getElementById("gizliYazi").textContent="Yalnızca "+D.yon.son+" ile "+D.yon.ilk+" arasında kalsın (ortak dosyaya yazılmaz)";}' +
     'function altlar(){var k=v("konu");doldur("alt",D.mat.filter(function(m){return m[0]==k;}).map(function(m){return m[1];}),"Seçin");kisiler();}' +
     'function kisiler(){var k=v("konu"),a=v("alt"),m=D.mat.filter(function(x){return x[0]==k&&(!a||x[1]==a);})[0];' +
     'if(m){document.getElementById("sorumlu").value=m[2];document.getElementById("bilgi").value=m[3];}}' +
-    'function gz(){var g=document.getElementById("gizli").checked;["altKutu","kisiKutu"].forEach(function(i){document.getElementById(i).style.display=g?"none":"";});}' +
     'function kaydet(){var d={tarih:v("tarih"),tur:v("tur"),yazan:v("yazan"),birim:v("birim"),konu:v("konu"),alt:v("alt"),aciklama:v("aciklama"),' +
-    'sorumlu:v("sorumlu"),bilgi:v("bilgi"),hedef:v("hedef"),oncelik:v("oncelik"),gizli:D.gizli&&document.getElementById("gizli").checked};' +
+    'sorumlu:v("sorumlu"),bilgi:v("bilgi"),hedef:v("hedef"),oncelik:v("oncelik")};' +
     'document.getElementById("btn").disabled=true;sonuc("Kaydediliyor…");' +
     'google.script.run.withSuccessHandler(function(m){sonuc(m);document.getElementById("aciklama").value="";document.getElementById("btn").disabled=false;})' +
     '.withFailureHandler(function(e){sonuc(e.message,1);document.getElementById("btn").disabled=false;}).otKayitKaydet(d);}' +
@@ -145,14 +141,6 @@ function otKayitKaydet(d) {
   });
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
-    if (d.gizli) {
-      var g = otGizli_();
-      if (!g) throw new Error('Yönetim Görüşmeleri dosyasına erişiminiz yok.');
-      var rg = otBosSatir_(g, 7);
-      g.getRange(rg, 2, 1, 11).setValues([[otTarih_(d.tarih), d.yazan, d.tur, d.birim, d.konu, d.aciklama,
-        otTarih_(d.hedef), d.oncelik, d.tur === 'Bilgilendirme' ? '' : 'Açık', '', otBugun_()]]);
-      return 'Kaydedildi (yalnızca Yönetim Görüşmeleri dosyasında, satır ' + rg + ').';
-    }
     if (!d.alt) throw new Error('Alt konu seçilmedi.');
     if (!d.sorumlu) throw new Error('Sorumlu seçilmedi.');
     var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OT_IS_), s = otSutun_(sh), r = otBosSatir_(sh, s['AÇIKLAMA']);
@@ -179,18 +167,10 @@ function otAcikAna_() {
       ilk: ds.ilk ? r[ds.ilk - 1] : '', son2: ds.son ? r[ds.son - 1] : '', takip: c(r, 'TAKİP DURUMU') };
   }).filter(function (x) { return x.aciklama !== '' && OT_KAPALI_.indexOf(x.takip) < 0; });
 }
-function otAcikGizli_() {
-  var g = otGizli_(), y = otYonetim_();
-  if (!g || g.getLastRow() < 2) return [];
-  return g.getRange(2, 1, g.getLastRow() - 1, 13).getValues().map(function (r, i) {
-    return { k: 'gizli', r: i + 2, no: r[0], tarih: otGoster_(r[1]), tur: r[3], yazan: r[2], birim: r[4], konu: r[5], aciklama: r[6],
-      sorumlu: r[2] === y.ilk ? y.son : y.ilk, hedef: otGoster_(r[7]), durum: r[9], son: r[10], takip: r[12] };
-  }).filter(function (x) { return x.aciklama !== '' && OT_KAPALI_.indexOf(x.takip) < 0; });
-}
 
 /* ---------- 2) Kayıt güncelle / cevap yaz ---------- */
 function otGuncelleFormu() {
-  var veri = { liste: otAcikAna_().concat(otAcikGizli_()), kisi: otVeri_().sorumlu, durum: otVeri_().durum };
+  var veri = { liste: otAcikAna_(), kisi: otVeri_().sorumlu, durum: otVeri_().durum };
   var html =
     '<div class="iki"><div><label>Sorumluya göre süz</label><select id="kim" onchange="listele()"></select></div>' +
     '<div><label>Ara</label><input id="ara" oninput="listele()" placeholder="No, birim, konu ya da açıklama"></div></div>' +
@@ -204,7 +184,7 @@ function otGuncelleFormu() {
     'function listele(){var k=v("kim"),q=v("ara").toLocaleUpperCase("tr-TR"),t=document.getElementById("tablo");t.innerHTML="";' +
     'var h=t.insertRow();["","No","Tarih","Birim","Konu","Açıklama","Sorumlu","Hedef","Takip"].forEach(function(x){var e=document.createElement("th");e.textContent=x;h.appendChild(e);});' +
     'D.liste.forEach(function(x,i){if(k&&x.sorumlu!=k)return;if(q&&(x.no+" "+x.birim+" "+x.konu+" "+x.aciklama).toLocaleUpperCase("tr-TR").indexOf(q)<0)return;' +
-    'var r=t.insertRow(),c=document.createElement("input");c.type="radio";c.name="s";c.onchange=function(){S=x;document.getElementById("secili").value=x.no+(x.k=="gizli"?" (yönetim görüşmesi)":"");' +
+    'var r=t.insertRow(),c=document.createElement("input");c.type="radio";c.name="s";c.onchange=function(){S=x;document.getElementById("secili").value=x.no;' +
     'if(x.durum)document.getElementById("durum").value=x.durum;};r.insertCell().appendChild(c);' +
     '[x.no,x.tarih,x.birim,x.konu,x.aciklama+(x.son?"\\n— "+x.son:""),x.sorumlu,x.hedef,x.takip].forEach(function(y){var z=r.insertCell();z.style.whiteSpace="pre-wrap";z.textContent=y;});});}' +
     'function kaydet(){if(!S){sonuc("Önce bir kayıt seçin.",1);return;}document.getElementById("btn").disabled=true;sonuc("Kaydediliyor…");' +
@@ -219,12 +199,6 @@ function otGuncelleKaydet(d) {
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
     var ek = function (eski) { return d.cevap ? (eski ? eski + '\n' : '') + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM') + ': ' + d.cevap : eski; };
-    if (d.k === 'gizli') {
-      var g = otGizli_();
-      if (!g || g.getRange(d.r, 1).getValue() !== d.no) throw new Error('Kayıt bulunamadı; formu kapatıp yeniden açın.');
-      g.getRange(d.r, 10, 1, 3).setValues([[d.durum, ek(g.getRange(d.r, 11).getValue()), otBugun_()]]);
-      return d.no + ' güncellendi.';
-    }
     var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OT_IS_), s = otSutun_(sh);
     if (sh.getRange(d.r, s['NO']).getValue() !== d.no) throw new Error('Kayıt bulunamadı; formu kapatıp yeniden açın.');
     if (d.durum) sh.getRange(d.r, s['DURUM']).setValue(d.durum);
