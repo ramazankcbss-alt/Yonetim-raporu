@@ -21,12 +21,22 @@ function onOpen() {
 
 function onEdit(e) {
   var ad = e.range.getSheet().getName(), c1 = e.range.getColumn(), c2 = e.range.getLastColumn();
-  if (ad === 'AKTARILAN TALEPLER' && c1 <= 13 && c2 >= 13) faturayaGonder_();
-  if (ad === 'FATURA GİRİŞİ' && c1 <= 11 && c2 >= 11) onaylananlariTasi_();
+  var gonder = ad === 'AKTARILAN TALEPLER' && c1 <= 13 && c2 >= 13, tasi = ad === 'FATURA GİRİŞİ' && c1 <= 11 && c2 >= 11;
+  if (!gonder && !tasi) return;
+  mhKilitli_(function () { if (gonder) faturayaGonder_(); if (tasi) onaylananlariTasi_(); });
+}
+
+/** Otomatik eşitleme, form ve elle seçim aynı anda çalışırsa kayıt çift aktarılmasın diye tek sırayla çalıştırır. */
+function mhKilitli_(f) {
+  var kilit = LockService.getDocumentLock();
+  kilit.waitLock(30000);
+  try { f(); } finally { kilit.releaseLock(); }
 }
 
 /** Yeni aktarılan talepleri bekleme listesine ekler (fatura girişine ya da arşive geçmiş olanlar hariç). */
-function muhasebeEsitle() {
+function muhasebeEsitle() { mhKilitli_(mhEsitle_); }
+
+function mhEsitle_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var islenmis = mhSutunA_(ss.getSheetByName('FATURA GİRİŞİ'))
     .concat(mhSutunA_(ss.getSheetByName('ONAYLANAN FATURALAR')));
@@ -66,7 +76,10 @@ function onaylananlariTasi_() {
   var n = Math.max(sh.getMaxRows() - 1, 1);
   var v = sh.getRange(2, 1, n, 15).getValues(); // M–O: üretim, depo, masraf yeri (formül)
   var tasinan = [], kalan = [], eksik = false, bugun = new Date();
-  var devam = [];
+  // Arşivde aynı talep + fatura no zaten varsa yeniden eklenmez.
+  var arsN = Math.max(ars.getMaxRows() - 1, 1), varOlan = {};
+  ars.getRange(2, 1, arsN, 8).getValues().forEach(function (a) { if (a[0]) varOlan[a[0] + '|' + String(a[7]).trim()] = true; });
+  var devam = [], degisti = false;
   v.forEach(function (r) {
     if (!mhTalepNo_(String(r[0]).trim())) return;
     var tamam = String(r[7]).trim() !== '' && r[8] instanceof Date && r[9] !== '';
@@ -74,8 +87,11 @@ function onaylananlariTasi_() {
     if (onay && tamam) {
       var t = r[8], ay = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + ' ' + MH_AYLAR[t.getMonth()];
       var kismi = r[10] !== 'Onaylandı';
-      tasinan.push(r.slice(0, 12).concat([ay, bugun, kismi ? 'Kısmi' : 'Tamamlandı'], r.slice(12, 15)));
+      degisti = true;
+      var anahtar = r[0] + '|' + String(r[7]).trim();
+      if (!varOlan[anahtar]) tasinan.push(r.slice(0, 12).concat([ay, bugun, kismi ? 'Kısmi' : 'Tamamlandı'], r.slice(12, 15)));
       // Kısmi faturada talep, sonraki fatura için boş satırla geri gelir.
+      varOlan[anahtar] = true;
       if (kismi) devam.push([r[0], '', '', '', '', '']);
     } else {
       if (onay) { eksik = true; r[10] = ''; }
@@ -84,7 +100,7 @@ function onaylananlariTasi_() {
   });
   kalan = kalan.concat(devam);
   if (eksik) ss.toast('Onay için önce fatura no, fatura tarihi ve tutarı girin.', 'Muhasebe', 6);
-  if (!tasinan.length && !eksik) return;
+  if (!degisti && !eksik) return;
   if (tasinan.length) {
     var son = mhSutunA_(ars).filter(String).length + 2;
     ars.getRange(son, 1, tasinan.length, 18).setValues(tasinan);
