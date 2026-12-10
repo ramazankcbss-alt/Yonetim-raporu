@@ -5,10 +5,9 @@
  *  - KONU / ALT KONU seçilince SORUMLU ve BİLGİ ALACAKLAR sütunları (varsa) sorumluluk matrisinden dolar.
  * Matris Listeler sayfasındadır: H KONU, I ALT KONU, M SORUMLU, N BİLGİ.
  * Yalnızca bu tabloya yazar; dışarıya veri göndermez.
- * @OnlyCurrentDoc
  */
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Operasyon Raporu')
+  otMenuEkle_(SpreadsheetApp.getUi().createMenu('Operasyon Raporu'))
     .addItem('Alt konu listelerini yenile', 'akTumunuYenile')
     .addToUi();
 }
