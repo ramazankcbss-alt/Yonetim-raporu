@@ -3,7 +3,7 @@
  * 1. Akış – SAT açarak: çiftlik SAT açar → satın alma teklif toplar, mail onayıyla SAS yapar → çiftlik teslim alır, MIGO yapar.
  * 2. Akış – Talep ederek (SAT sonradan): satın alma malzemeyi alır → fatura çiftliğe ulaşır, çiftlik fatura no ve
  *    faturaya istinaden SAT no girer → satın alma SAS yapar → çiftlik MIGO yapar.
- * Sayfalar: ÇİFTLİK TALEPLERİ (talep eden açar, atanan çiftlik yetkilisine düşer) → yetkili kabul eder, akışı, SAT no'yu ve
+ * Sayfalar: İHTİYAÇ TALEPLERİ (talep eden açar, atanan çiftlik yetkilisine düşer) → yetkili kabul eder, akışı, SAT no'yu ve
  * satın alma personelini seçer → SATIN ALMA İŞLEMLERİ (talep burada kalır; çiftlik ve satın alma formlarda yalnızca
  * sırası kendisinde olan talepleri görür) → MIGO girilince AKTARILANLAR arşivine taşınır ve muhasebe dosyasına düşer.
  * SAP MALZEME sayfası varsa (A kod, B tanım, C ölçü birimi) talep formunda malzeme listeden seçilir.
@@ -11,9 +11,9 @@
  * Yalnızca bu dosyada çalışır; dışarıya veri göndermez.
  */
 var SA_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-var SA_CIFTLIK = 'ÇİFTLİK TALEPLERİ', SA_ISLEM = 'SATIN ALMA İŞLEMLERİ', SA_ARSIV = 'AKTARILANLAR';
+var SA_CIFTLIK = 'İHTİYAÇ TALEPLERİ', SA_ISLEM = 'SATIN ALMA İŞLEMLERİ', SA_ARSIV = 'AKTARILANLAR';
 var SA_AKIS1 = '1. Akış – SAT açarak', SA_AKIS2 = '2. Akış – Talep ederek (SAT sonradan)', SA_IPTAL = 'İptal';
-// ÇİFTLİK TALEPLERİ: A no, B durum (formül), C atanan yetkili, D birim, E malzeme, F miktar, G ölçü, H öncelik,
+// İHTİYAÇ TALEPLERİ: A no, B durum (formül), C atanan yetkili, D birim, E malzeme, F miktar, G ölçü, H öncelik,
 //   I istenen, J talep eden, K tür, L açıklama, M tarih, N süt / et, O–Q üretim / depo / masraf (formül)
 var SA_C_SUTUN = 14;
 // SATIN ALMA İŞLEMLERİ: A–N çiftlik talebi (B formül), O sorumlu, P teklif tarihi, Q tedarikçi, R SAS, S vade
@@ -22,8 +22,8 @@ var SA_I_SUTUN = 29;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Talep İşlemleri')
-    .addItem('Satın alma talebi aç (talep eden)', 'saTalepAcFormu')
-    .addItem('Talebi kabul et – 1. / 2. akış (çiftlik yetkilisi)', 'saKabulFormu')
+    .addItem('İhtiyaç talebi aç (talep eden)', 'saTalepAcFormu')
+    .addItem('İhtiyaç talebini kabul et – 1. / 2. akış (çiftlik yetkilisi)', 'saKabulFormu')
     .addSeparator()
     .addItem('Çiftlik işlemi gir: fatura no, SAT, teslim, MIGO (çiftlik yetkilisi)', 'saCiftlikIslemFormu')
     .addItem('Satın alma işlemi gir: teklif, alım, SAS, vade (satın alma)', 'saSatinAlmaFormu')

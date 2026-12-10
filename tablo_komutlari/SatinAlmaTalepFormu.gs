@@ -1,8 +1,8 @@
 /**
  * Satın Alma Talep Takip dosyası – formlar.
- * 1) Satın alma talebi aç: talep eden birimi, kalemleri (malzeme / iş, miktar, ölçü birimi) ve talebin atanacağı çiftlik
- *    yetkilisini seçer; her kalem ÇİFTLİK TALEPLERİ sayfasına ayrı satır olarak yazılır.
- * 2) Talebi kabul et: yetkili kendisine atanan talepleri seçer, akışı (1. / 2.), 1. akışta SAT no'yu ve satın alma personelini
+ * 1) İhtiyaç talebi aç: talep eden birimi, kalemleri (malzeme / iş, miktar, ölçü birimi) ve talebin atanacağı çiftlik
+ *    yetkilisini seçer; her kalem İHTİYAÇ TALEPLERİ sayfasına ayrı satır olarak yazılır.
+ * 2) İhtiyaç talebini kabul et: yetkili kendisine atanan talepleri seçer, akışı (1. / 2.), 1. akışta SAT no'yu ve satın alma personelini
  *    belirler; talepler SATIN ALMA İŞLEMLERİ sayfasına geçer.
  * 3) Çiftlik işlemi gir / 4) Satın alma işlemi gir: kişi adını seçer, yalnızca sırası kendisinde olan talepler listelenir;
  *    seçilen taleplerin hepsine aynı bilgi (ör. aynı SAT / SAS / MIGO no) tek seferde yazılır.
@@ -47,7 +47,7 @@ function saMalzemeler_() {
     .map(function (r) { return { ad: String(r[0]).trim() + ' – ' + String(r[1]).trim(), olcu: String(r[2]).trim() }; });
 }
 
-/* ---------- 1) Satın alma talebi aç ---------- */
+/* ---------- 1) İhtiyaç talebi aç ---------- */
 function saTalepAcFormu() {
   var L = saSayfa_('Listeler'), kod = saKodlar_(L);
   var D = {
@@ -63,13 +63,13 @@ function saTalepAcFormu() {
     '<div><label>Talep türü</label><select id="tur"></select></div><div><label>Öncelik</label><select id="oncelik"></select></div>' +
     '<div><label>İstenen teslim tarihi</label><input type="date" id="istenen"></div></div>' +
     '<div id="kodlar" class="not"></div>' +
-    '<label>Kalemler</label><table><thead><tr><th style="width:60%">Malzeme / iş' + (D.malzeme.length ? ' (kod ya da adın birkaç harfini yazıp listeden seçin)' : '') +
+    '<label>İhtiyaç kalemleri</label><table><thead><tr><th style="width:60%">Malzeme / iş' + (D.malzeme.length ? ' (kod ya da adın birkaç harfini yazıp listeden seçin)' : '') +
     '</th><th>Miktar</th><th>Ölçü birimi</th><th></th></tr></thead><tbody id="kalem"></tbody></table>' +
     '<button type="button" onclick="satirEkle()" style="background:#777;padding:5px 12px;font-size:12px">+ Kalem ekle</button>' +
     '<datalist id="mlist"></datalist>' +
     '<label>Açıklama</label><textarea id="aciklama" rows="2"></textarea>' +
-    '<div class="not">Her kalem ayrı talep satırı olarak açılır ve seçilen çiftlik yetkilisinin kabulüne düşer. Fiyat ve kişisel bilgi yazılmaz.</div>' +
-    '<button id="kaydet" onclick="kaydet()">Talebi aç</button><div id="sonuc"></div>' +
+    '<div class="not">Her ihtiyaç kalemi ayrı satır olarak açılır ve seçilen çiftlik yetkilisinin kabulüne düşer. Fiyat ve kişisel bilgi yazılmaz.</div>' +
+    '<button id="kaydet" onclick="kaydet()">İhtiyaç talebini aç</button><div id="sonuc"></div>' +
     '<script>var D=' + saJson_(D) + ';' + SA_JS_ +
     'doldur("eden",D.eden,"Seçin");doldur("yetkili",D.yetkili,"Seçin");doldur("birim",D.birim,"Seçin");doldur("tur",D.tur,"Seçin");doldur("oncelik",D.oncelik);' +
     'document.getElementById("tarih").value=D.bugun;var ml=document.getElementById("mlist");D.malzeme.forEach(function(m){var o=document.createElement("option");o.value=m.ad;ml.appendChild(o);});' +
@@ -91,7 +91,7 @@ function saTalepAcFormu() {
     'k.some(function(x){return !(x.miktar>0)||!x.olcu;})?"Her kalem için miktar ve ölçü birimi girin.":"";' +
     'if(h){sonuc(h,1);return;}gonder("saTalepKaydet",d);}' +
     '</script>';
-  saAc_(html, 'Satın alma talebi aç');
+  saAc_(html, 'İhtiyaç talebi aç');
 }
 
 function saTalepKaydet(d) {
@@ -108,11 +108,11 @@ function saTalepKaydet(d) {
     sh.getRange(satir, 3, satirlar.length, 12).setValues(satirlar);
     saNumaraVer_();
     var nolar = sh.getRange(satir, 1, satirlar.length, 1).getValues().map(function (r) { return String(r[0]); });
-    return satirlar.length + ' talep açıldı ve ' + d.yetkili + ' kabulüne gönderildi: ' + nolar.join(', ');
+    return satirlar.length + ' ihtiyaç talebi açıldı ve ' + d.yetkili + ' kabulüne gönderildi: ' + nolar.join(', ');
   } finally { kilit.releaseLock(); }
 }
 
-/* ---------- 2) Talebi kabul et ---------- */
+/* ---------- 2) İhtiyaç talebini kabul et ---------- */
 function saKabulFormu() {
   var L = saSayfa_('Listeler'), sh = saSayfa_(SA_CIFTLIK), n = Math.max(sh.getMaxRows() - 1, 1);
   var talep = sh.getRange(2, 1, n, SA_C_SUTUN).getValues().filter(function (r) { return saTalepNo_(r[0]); }).map(function (r) {
@@ -123,7 +123,7 @@ function saKabulFormu() {
   var html =
     '<div class="iki"><div><label>Adınız (çiftlik yetkilisi)</label><select id="ben" onchange="listele()"></select></div>' +
     '<div><label>Akış</label><select id="akis" onchange="akisSec()"><option value="">Seçin</option><option></option><option></option><option value="İptal">Talebi iptal et</option></select></div></div>' +
-    '<label>Size atanan, kabul bekleyen talepler (birlikte işlenecekleri işaretleyin)</label><div id="liste" class="liste"></div>' +
+    '<label>Size atanan, kabul bekleyen ihtiyaç talepleri (birlikte işlenecekleri işaretleyin)</label><div id="liste" class="liste"></div>' +
     '<div class="iki"><div id="satKutu"><label>SAT no (2000……)</label><input id="sat"></div>' +
     '<div id="sorKutu"><label>Satın alma personeli</label><select id="sorumlu"></select></div></div>' +
     '<label>Not</label><textarea id="not" rows="2"></textarea>' +
@@ -144,7 +144,7 @@ function saKabulFormu() {
     '!no(d.sat,"2000")?"SAT no 2000 ile başlayan 10 haneli olmalı.":(d.akis!="İptal"&&!d.sorumlu)?"Satın alma personelini seçin.":"";' +
     'if(h){sonuc(h,1);return;}gonder("saKabulKaydet",d);}' +
     '</script>';
-  saAc_(html, 'Talebi kabul et');
+  saAc_(html, 'İhtiyaç talebini kabul et');
 }
 
 function saKabulKaydet(d) {
