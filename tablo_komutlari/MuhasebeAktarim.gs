@@ -12,6 +12,8 @@ var MH_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz'
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Muhasebe')
+    .addItem('Fatura gir (birden çok SAT / SAS)', 'mhFaturaFormu')
+    .addSeparator()
     .addItem('Talepleri şimdi eşitle', 'muhasebeEsitle')
     .addItem('Otomatik aktarımı kur (bir kez, dosya sahibi)', 'otomatikAktarimiKur')
     .addToUi();
