@@ -13,6 +13,7 @@ var SA_SUTUN = 27; // A–AA (X–AA: üretim yeri, depo yeri, süt / et, masraf
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Satın Alma')
     .addItem('Talep aç (çiftlik seçerek)', 'saTalepFormu')
+    .addItem('Talep güncelle (onay, SAT, SAS, teslim, muhasebeye aktar)', 'saGuncelleFormu')
     .addSeparator()
     .addItem('Şimdi eşitle', 'saEsitle')
     .addItem('Otomatik eşitlemeyi kur (bir kez, dosya sahibi)', 'saOtomatikKur')
