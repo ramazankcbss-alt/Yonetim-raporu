@@ -8,7 +8,7 @@
  * Yalnızca bu dosyada çalışır; dışarıya veri göndermez.
  */
 var SA_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-var SA_SUTUN = 27; // A–AA (X–AA: üretim yeri, depo yeri, süt / et, masraf yeri)
+var SA_SUTUN = 29; // A–AC (X–AA: üretim, depo, süt / et, masraf yeri; AB–AC: onaylayan, onay tarihi)
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Satın Alma')
@@ -73,8 +73,8 @@ function saMuhasebeyeAktar_() {
   // U (fatura no) ve W (takip durumu) arşivde formülle dolar; onlara yazılmaz.
   ars.getRange(bas, 1, tasinan.length, 20).setValues(tasinan.map(function (r) { return r.slice(0, 19).concat([bugun]); }));
   ars.getRange(bas, 22, tasinan.length, 1).setValues(tasinan.map(function (r) { return [r[21]]; }));
-  ars.getRange(bas, 24, tasinan.length, 4).setValues(tasinan.map(function (r) { return r.slice(23, 27); }));
-  ars.getRange(bas, 28, tasinan.length, 1).setValues(tasinan.map(function () { return [ay]; }));
+  ars.getRange(bas, 24, tasinan.length, 6).setValues(tasinan.map(function (r) { return r.slice(23, 29); }));
+  ars.getRange(bas, 30, tasinan.length, 1).setValues(tasinan.map(function () { return [ay]; }));
   silinecek.reverse().forEach(function (satir) { sh.deleteRow(satir); });
   if (sh.getMaxRows() < 600) sh.insertRowsAfter(sh.getMaxRows(), 400);
 }

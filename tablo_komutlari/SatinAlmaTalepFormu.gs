@@ -108,9 +108,9 @@ function saGuncelleFormu() {
       return { no: String(r[0]), birim: String(r[3]), malzeme: String(r[5]), miktar: String(r[6]), olcu: String(r[7]),
         oncelik: String(r[9]), istenen: gun(r[10]), sorumlu: String(r[11]), onay: String(r[12]), sat: String(r[13]),
         teklif: gun(r[14]), ted: String(r[15]), sas: String(r[16]), vade: gun(r[17]), teslim: gun(r[18]),
-        not: String(r[21]), sutEt: String(r[25]), ikili: !!ikili[r[3]], durum: String(r[22]) };
+        not: String(r[21]), sutEt: String(r[25]), ikili: !!ikili[r[3]], durum: String(r[22]), onaylayan: String(r[27]) };
     });
-  var veri = { talep: talep, sorumlu: liste('F2:F30'), onay: liste('G2:G30'), oncelik: liste('E2:E30') };
+  var veri = { talep: talep, sorumlu: liste('F2:F30'), onay: liste('G2:G30'), oncelik: liste('E2:E30'), onaylayan: liste('P2:P30') };
   var html = HtmlService.createHtmlOutput(saGuncelleHtml_(veri)).setWidth(760).setHeight(640);
   SpreadsheetApp.getUi().showModalDialog(html, 'Talep güncelle');
 }
@@ -123,7 +123,8 @@ function saGuncelleHtml_(veri) {
   var govde =
     '<label>Talep</label><select id="talep" onchange="sec()"></select><div id="bilgi" class="bilgi"></div>' +
     '<div class="iki"><div><label>Satın alma sorumlusu</label><select id="sorumlu"></select></div>' +
-    '<div><label>Onay</label><select id="onay"></select></div><div><label>Öncelik</label><select id="oncelik"></select></div></div>' +
+    '<div><label>Onay</label><select id="onay"></select></div><div><label>Onaylayan</label><select id="onaylayan"></select></div>' +
+    '<div><label>Öncelik</label><select id="oncelik"></select></div></div>' +
     '<div class="iki"><div><label>SAT no</label><input id="sat"></div><div><label>Teklifler toplandı (tarih)</label><input type="date" id="teklif"></div>' +
     '<div><label>İstenen teslim tarihi</label><input type="date" id="istenen"></div></div>' +
     '<div class="iki"><div><label>Tedarikçi / servis</label><input id="ted"></div><div><label>SAS no</label><input id="sas"></div></div>' +
@@ -135,10 +136,10 @@ function saGuncelleHtml_(veri) {
     '<button id="kaydet" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>';
   var betik = '<script>var D=' + JSON.stringify(veri).replace(/</g, '\\u003c') + ';' +
     'function doldur(id,a){var s=document.getElementById(id);s.add(new Option("Seçin",""));a.forEach(function(x){s.add(new Option(x,x));});}' +
-    'doldur("sorumlu",D.sorumlu);doldur("onay",D.onay);doldur("oncelik",D.oncelik);' +
+    'doldur("sorumlu",D.sorumlu);doldur("onay",D.onay);doldur("onaylayan",D.onaylayan);doldur("oncelik",D.oncelik);' +
     'var ts=document.getElementById("talep");ts.add(new Option("Talep seçin",""));' +
     'D.talep.forEach(function(t,i){ts.add(new Option(t.no+" · "+t.birim+" · "+t.malzeme,i));});' +
-    'var A=["sorumlu","onay","oncelik","sat","teklif","istenen","ted","sas","vade","teslim","not","sutEt"];' +
+    'var A=["sorumlu","onay","onaylayan","oncelik","sat","teklif","istenen","ted","sas","vade","teslim","not","sutEt"];' +
     'function sec(){var t=D.talep[ts.value];document.getElementById("sonuc").textContent="";document.getElementById("aktar").checked=false;' +
     'if(!t){document.getElementById("bilgi").textContent="";return;}' +
     'document.getElementById("bilgi").textContent=t.birim+" · "+t.malzeme+" · "+t.miktar+" "+t.olcu+" · Durum: "+t.durum;' +
@@ -147,6 +148,7 @@ function saGuncelleHtml_(veri) {
     'function kaydet(){var s=document.getElementById("sonuc"),t=D.talep[ts.value];' +
     'if(!t){s.style.color="#b00";s.textContent="Talep seçin.";return;}' +
     'var d={no:t.no,aktar:document.getElementById("aktar").checked};A.forEach(function(k){d[k]=document.getElementById(k).value.trim();});' +
+    'if(d.onay&&!d.onaylayan){s.style.color="#b00";s.textContent="Onay seçildiyse onaylayanı da seçin.";return;}' +
     'if(d.aktar&&(!d.sas||!d.teslim||(t.ikili&&!d.sutEt))){s.style.color="#b00";s.textContent="Muhasebeye aktarmak için SAS no, teslim tarihi"+(t.ikili?" ve süt / et":"")+" girilmeli.";return;}' +
     'document.getElementById("kaydet").disabled=true;s.style.color="#333";s.textContent="Kaydediliyor…";' +
     'google.script.run.withSuccessHandler(function(r){s.style.color="#3d7a55";s.textContent=r;setTimeout(function(){google.script.host.close();},2500);})' +
@@ -165,10 +167,15 @@ function saTalepGuncelle(d) {
     a.forEach(function (r, i) { if (String(r[0]).trim() === d.no) satir = i + 2; });
     if (!satir) throw new Error(d.no + ' bulunamadı; sayfayı yenileyip tekrar deneyin.');
     var tarih = function (s) { if (!s) return ''; var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
+    // AB–AC: onaylayan ve onay tarihi; onay ya da onaylayan değiştiyse tarih bugün olur.
+    var eski = sh.getRange(satir, 13).getValue(), eskiK = sh.getRange(satir, 28).getValue();
+    var ot = sh.getRange(satir, 29).getValue();
+    if (!d.onay) ot = ''; else if (d.onay !== String(eski) || d.onaylayan !== String(eskiK) || !(ot instanceof Date)) ot = new Date();
     sh.getRange(satir, 10, 1, 2).setValues([[d.oncelik || 'Normal', tarih(d.istenen)]]);           // J–K
     sh.getRange(satir, 12, 1, 8).setValues([[d.sorumlu, d.onay, d.sat, tarih(d.teklif), d.ted, d.sas, tarih(d.vade), tarih(d.teslim)]]); // L–S
     sh.getRange(satir, 22).setValue(d.not);                                                         // V
     sh.getRange(satir, 26).setValue(d.sutEt);                                                       // Z
+    sh.getRange(satir, 28, 1, 2).setValues([[d.onay ? d.onaylayan : '', ot]]);
     if (d.aktar) sh.getRange(satir, 20).setValue('Muhasebeye aktar');                               // T
     saNumaraVer_();
     if (d.aktar) { SpreadsheetApp.flush(); saMuhasebeyeAktar_(); return d.no + ' kaydedildi ve muhasebeye aktarıldı.'; }
