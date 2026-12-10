@@ -108,10 +108,10 @@ function otKayitFormu() {
     '<div id="altKutu"><label>Alt konu</label><select id="alt" onchange="kisiler()"></select></div></div>' +
     '<label>Açıklama</label><textarea id="aciklama"></textarea>' +
     '<div class="iki" id="kisiKutu"><div><label>Sorumlu</label><select id="sorumlu"></select></div>' +
-    '<div><label>Bilgi alacaklar</label><input id="bilgi"></div></div>' +
+    '<div><label>Bilgi verecekler</label><input id="bilgi"></div></div>' +
     '<div class="iki"><div><label>Hedef tarih (varsa)</label><input id="hedef" type="date"></div>' +
     '<div><label>Öncelik</label><select id="oncelik"><option>Normal</option><option>Acil</option></select></div></div>' +
-    '<div class="not">Sorumlu ve bilgi alacaklar konu / alt konuya göre kendiliğinden gelir; gerekirse değiştirilebilir.</div>' +
+    '<div class="not">Sorumlu ve bilgi verecekler konu / alt konuya göre kendiliğinden gelir; gerekirse değiştirilebilir.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
     '<script>var D=' + otJson_(otVeri_()) + ';' + OT_JS_ORTAK_ +
     'document.getElementById("tarih").valueAsDate=new Date();doldur("tur",D.tur,"Seçin");doldur("yazan",D.kisi,"Seçin");' +
@@ -149,7 +149,7 @@ function otKayitKaydet(d) {
     var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OT_IS_), s = otSutun_(sh), r = otBosSatir_(sh, s['AÇIKLAMA']);
     var deger = {
       'TARİH': otTarih_(d.tarih), 'KAYIT TÜRÜ': d.tur, 'YAZAN': d.yazan, 'BİRİM': d.birim, 'KONU': d.konu, 'ALT KONU': d.alt,
-      'AÇIKLAMA': d.aciklama, 'SORUMLU': d.sorumlu, 'BİLGİ ALACAKLAR': d.bilgi, 'HEDEF TARİH': otTarih_(d.hedef),
+      'AÇIKLAMA': d.aciklama, 'SORUMLU': d.sorumlu, 'BİLGİ VERECEKLER': d.bilgi, 'HEDEF TARİH': otTarih_(d.hedef),
       'ÖNCELİK': d.oncelik, 'DURUM': d.tur === 'Bilgilendirme' ? '' : 'Açık', 'GÜNCELLEME TARİHİ': otBugun_()
     };
     Object.keys(deger).forEach(function (k) { if (s[k]) sh.getRange(r, s[k]).setValue(deger[k]); });

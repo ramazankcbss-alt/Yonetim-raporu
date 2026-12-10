@@ -2,7 +2,7 @@
  * Tarım ve Hayvancılık Operasyon Takip – alt konu seçimi ve sorumluluk matrisi.
  * Başlığında "KONU" ve hemen sağında "ALT KONU" olan her sayfada çalışır:
  *  - KONU seçilince ALT KONU hücresinde yalnızca o konunun alt konuları listelenir;
- *  - KONU / ALT KONU seçilince SORUMLU ve BİLGİ ALACAKLAR sütunları (varsa) sorumluluk matrisinden dolar.
+ *  - KONU / ALT KONU seçilince SORUMLU ve BİLGİ VERECEKLER sütunları (varsa) sorumluluk matrisinden dolar.
  * Matris Listeler sayfasındadır: H KONU, I ALT KONU, M SORUMLU, N BİLGİ.
  * Yalnızca bu tabloya yazar; dışarıya veri göndermez.
  */
@@ -19,7 +19,7 @@ function akSutunlar_(sh) {
   return {
     konu: i >= 0 && b[i + 1] === 'ALT KONU' ? i + 1 : 0,
     sorumlu: b.indexOf('SORUMLU') + 1,
-    bilgi: b.indexOf('BİLGİ ALACAKLAR') + 1
+    bilgi: b.indexOf('BİLGİ VERECEKLER') + 1
   };
 }
 
