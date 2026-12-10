@@ -2,8 +2,9 @@
  * Muhasebe Fatura Takip dosyası – talep akışı.
  * 1) Satın almadan aktarılan talepler (gizli KAYNAK sayfası) "AKTARILAN TALEPLER" sayfasına eklenir.
  * 2) "FATURA İŞLEMİ" sütununda "Faturalandır" seçilen talep "FATURA GİRİŞİ" sayfasına düşer.
- * 3) "ONAY" sütununda "Onaylandı" seçilen fatura "ONAYLANAN FATURALAR" arşivine taşınır;
- *    arşiv "AYLIK GÖRÜNÜM" ve "AYLIK ÖZET" sayfalarında ay ay görünür.
+ * 3) "ONAY" sütununda "Onaylandı" (son fatura) ya da "Onaylandı – devamı var" (kısmi fatura) seçilen
+ *    fatura "ONAYLANAN FATURALAR" arşivine taşınır; kısmi faturada talep sonraki fatura için geri gelir.
+ *    Arşiv "AYLIK GÖRÜNÜM" ve "AYLIK ÖZET" sayfalarında ay ay görünür.
  * Diğer bilgiler sayfalardaki formüllerle kendiliğinden dolar.
  * Yalnızca bu dosyada çalışır; dışarıya veri göndermez.
  */
@@ -63,22 +64,28 @@ function onaylananlariTasi_() {
   var n = Math.max(sh.getMaxRows() - 1, 1);
   var v = sh.getRange(2, 1, n, 12).getValues();
   var tasinan = [], kalan = [], eksik = false, bugun = new Date();
+  var devam = [];
   v.forEach(function (r) {
     if (!mhTalepNo_(String(r[0]).trim())) return;
     var tamam = String(r[7]).trim() !== '' && r[8] instanceof Date && r[9] !== '';
-    if (r[10] === 'Onaylandı' && tamam) {
+    var onay = r[10] === 'Onaylandı' || r[10] === 'Onaylandı – devamı var';
+    if (onay && tamam) {
       var t = r[8], ay = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + ' ' + MH_AYLAR[t.getMonth()];
-      tasinan.push(r.slice(0, 12).concat([ay, bugun]));
+      var kismi = r[10] !== 'Onaylandı';
+      tasinan.push(r.slice(0, 12).concat([ay, bugun, kismi ? 'Kısmi' : 'Tamamlandı']));
+      // Kısmi faturada talep, sonraki fatura için boş satırla geri gelir.
+      if (kismi) devam.push([r[0], '', '', '', '', '']);
     } else {
-      if (r[10] === 'Onaylandı') { eksik = true; r[10] = ''; }
+      if (onay) { eksik = true; r[10] = ''; }
       kalan.push([r[0], r[7], r[8], r[9], r[10], r[11]]);
     }
   });
+  kalan = kalan.concat(devam);
   if (eksik) ss.toast('Onay için önce fatura no, fatura tarihi ve tutarı girin.', 'Muhasebe', 6);
   if (!tasinan.length && !eksik) return;
   if (tasinan.length) {
     var son = mhSutunA_(ars).filter(String).length + 2;
-    ars.getRange(son, 1, tasinan.length, 14).setValues(tasinan);
+    ars.getRange(son, 1, tasinan.length, 15).setValues(tasinan);
   }
   var A = [], H = [];
   for (var i = 0; i < n; i++) {
