@@ -1,26 +1,33 @@
 /**
- * Tarım ve Hayvancılık Haftalık Operasyon Raporu – alt konu seçimi.
- * KONU seçilince yanındaki ALT KONU hücresinde yalnızca o konunun alt konuları listelenir.
+ * Tarım ve Hayvancılık Operasyon Takip – alt konu seçimi.
+ * Başlığında "KONU" ve hemen sağında "ALT KONU" olan her sayfada çalışır:
+ * KONU seçilince ALT KONU hücresinde yalnızca o konunun alt konuları listelenir.
  * Alt konular Listeler sayfasının H (KONU) ve I (ALT KONU) sütunlarından okunur.
  * Yalnızca bu tabloya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var AK_SAYFA_ = { 'HAFTALIK RAPOR': 3, 'AKSİYONLAR': 4, 'TALEPLER': 4 }; // KONU sütunu; ALT KONU hemen sağında
-
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Operasyon Raporu')
     .addItem('Alt konu listelerini yenile', 'akTumunuYenile')
     .addToUi();
 }
 
+/** KONU sütununun numarası (1'den); yanında ALT KONU yoksa 0. */
+function akKonuSutunu_(sh) {
+  if (sh.getName() === 'Listeler' || sh.getLastColumn() < 2) return 0;
+  var b = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], i = b.indexOf('KONU');
+  return i >= 0 && b[i + 1] === 'ALT KONU' ? i + 1 : 0;
+}
+
 function onEdit(e) {
-  var sh = e.range.getSheet(), kc = AK_SAYFA_[sh.getName()];
-  if (!kc) return;
-  var r0 = e.range.getRow(), c0 = e.range.getColumn(), n = e.range.getNumRows();
-  if (c0 > kc || c0 + e.range.getNumColumns() - 1 < kc || r0 + n - 1 < 2) return;
+  var sh = e.range.getSheet(), r0 = e.range.getRow(), n = e.range.getNumRows();
+  if (r0 + n - 1 < 2) return;
+  var kc = akKonuSutunu_(sh), c0 = e.range.getColumn();
+  if (!kc || c0 > kc || c0 + e.range.getNumColumns() - 1 < kc) return;
   var h = akHarita_(e.source), bas = Math.max(r0, 2), son = r0 + n - 1;
-  var konular = sh.getRange(bas, kc, son - bas + 1, 1).getValues();
-  konular.forEach(function (k, i) { akUygula_(e.source, sh.getRange(bas + i, kc + 1), h[String(k[0]).trim()]); });
+  sh.getRange(bas, kc, son - bas + 1, 1).getValues().forEach(function (k, i) {
+    akUygula_(e.source, sh.getRange(bas + i, kc + 1), h[String(k[0]).trim()]);
+  });
 }
 
 /** Listeler!H:I → { konu: [alt konular] } */
@@ -43,11 +50,10 @@ function akUygula_(ss, hucre, liste) {
 /** Listeler'de alt konu değişince mevcut tüm satırların listesini yeniler. */
 function akTumunuYenile() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), h = akHarita_(ss);
-  Object.keys(AK_SAYFA_).forEach(function (ad) {
-    var sh = ss.getSheetByName(ad), kc = AK_SAYFA_[ad];
-    if (!sh || sh.getLastRow() < 2) return;
-    var son = sh.getLastRow();
-    sh.getRange(2, kc, son - 1, 1).getValues().forEach(function (k, i) {
+  ss.getSheets().forEach(function (sh) {
+    var kc = akKonuSutunu_(sh);
+    if (!kc || sh.getLastRow() < 2) return;
+    sh.getRange(2, kc, sh.getLastRow() - 1, 1).getValues().forEach(function (k, i) {
       if (k[0] !== '') akUygula_(ss, sh.getRange(i + 2, kc + 1), h[String(k[0]).trim()]);
     });
   });
