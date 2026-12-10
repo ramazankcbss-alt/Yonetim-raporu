@@ -19,21 +19,33 @@ function onEdit(e) {
   faturayaGonder_();
 }
 
+/** Yeni aktarılan talepleri bekleme listesine ekler (fatura girişine geçmiş olanlar hariç). */
 function muhasebeEsitle() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  try {
-    mhEkle_(mhSutunA_(ss.getSheetByName('KAYNAK')).filter(mhTalepNo_), ss.getSheetByName('AKTARILAN TALEPLER'));
-  } catch (err) { /* Aktarılan talepler sayfasına yalnızca dosya sahibi yazabilir; zamanlayıcı onun adına çalışır. */ }
+  var faturada = mhSutunA_(ss.getSheetByName('FATURA GİRİŞİ'));
+  var gelen = mhSutunA_(ss.getSheetByName('KAYNAK'))
+    .filter(function (x) { return mhTalepNo_(x) && faturada.indexOf(x) < 0; });
+  mhEkle_(gelen, ss.getSheetByName('AKTARILAN TALEPLER'));
   faturayaGonder_();
 }
 
+/** "Faturalandır" seçilenleri fatura girişine taşır ve bekleme listesinden çıkarır. */
 function faturayaGonder_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('AKTARILAN TALEPLER');
   var n = Math.max(sh.getMaxRows() - 1, 1);
   var a = sh.getRange(2, 1, n, 1).getValues(), m = sh.getRange(2, 13, n, 1).getValues();
-  var secilen = a.map(function (r) { return String(r[0]).trim(); })
-    .filter(function (x, i) { return mhTalepNo_(x) && m[i][0] === 'Faturalandır'; });
+  var secilen = [], kalan = [];
+  a.forEach(function (r, i) {
+    var x = String(r[0]).trim();
+    if (!mhTalepNo_(x)) return;
+    if (m[i][0] === 'Faturalandır') secilen.push(x); else kalan.push(x);
+  });
+  if (!secilen.length) return;
   mhEkle_(secilen, ss.getSheetByName('FATURA GİRİŞİ'));
+  var A = [], M = [];
+  for (var i = 0; i < n; i++) { A.push([i < kalan.length ? kalan[i] : '']); M.push(['']); }
+  sh.getRange(2, 1, n, 1).setValues(A);
+  sh.getRange(2, 13, n, 1).setValues(M);
 }
 
 function mhTalepNo_(x) { return /^T-\d+$/.test(x); }
