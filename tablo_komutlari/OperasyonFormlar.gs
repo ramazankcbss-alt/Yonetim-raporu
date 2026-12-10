@@ -3,8 +3,6 @@
  * Kayıt gir, kayıt güncelle / cevap yaz, iki aşamalı değerlendirme, kritik olay bildir.
  * Değerlendirme iki aşamalıdır: Listeler!K3'teki kişi ilk değerlendirmeyi, Listeler!K2'deki kişi son onayı verir
  * (sütunlar başlığı "DEĞERLENDİRMESİ" ve "ONAYI" ile biten sütunlardır).
- * Yönetim görüşmeleri dosyası yalnızca onay için kullanılır; bu formlar o dosyaya kayıt yazmaz
- * (dosya kimliği belge özelliklerinde tutulur, kodda yoktur).
  * Yalnızca bu iki tabloya yazar; dışarıya veri göndermez.
  */
 var OT_IS_ = 'İŞ TAKİP';
@@ -24,11 +22,8 @@ function otMenuEkle_(menu) {
     .addItem('Kayıt güncelle / cevap yaz', 'otGuncelleFormu')
     .addItem('Değerlendir / onayla', 'otDegerlendirmeFormu')
     .addItem('Kritik olay bildir', 'otKritikFormu');
-  // Bağlantı kurulduktan sonra menüde gösterilmez.
+  // Kurulduktan sonra menüde gösterilmez.
   var p = PropertiesService.getDocumentProperties();
-  if (!p.getProperty('GIZLI_DOSYA')) {
-    menu.addSeparator().addItem('Yönetim görüşmeleri dosyasını bağla (bir kez, dosya sahibi)', 'otGizliBagla');
-  }
   if (!p.getProperty('ODEME_AKTARIM')) {
     menu.addSeparator().addItem('Ödeme takibine otomatik aktarımı kur (bir kez, dosya sahibi)', 'odemeAktarimiKur');
   }
@@ -45,24 +40,6 @@ function otJson_(x) { return JSON.stringify(x).replace(/</g, '\\u003c'); }
 function otTarih_(s) { if (!s) return ''; var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
 function otBugun_() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function otGoster_(d) { return d instanceof Date ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'dd.MM.yyyy') : String(d || ''); }
-
-function otGizli_() {
-  var id = PropertiesService.getDocumentProperties().getProperty('GIZLI_DOSYA');
-  if (!id) return null;
-  try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (e) { return null; }
-}
-
-function otGizliBagla() {
-  var ui = SpreadsheetApp.getUi();
-  if (otGizli_()) { ui.alert('Yönetim görüşmeleri dosyası zaten bağlı.'); return; }
-  var c = ui.prompt('Yönetim görüşmeleri dosyası', 'Dosyanın bağlantısını ya da kimliğini yapıştırın:', ui.ButtonSet.OK_CANCEL);
-  if (c.getSelectedButton() !== ui.Button.OK) return;
-  var m = /[-\w]{25,}/.exec(c.getResponseText());
-  if (!m) { ui.alert('Geçerli bir dosya bağlantısı bulunamadı.'); return; }
-  try { SpreadsheetApp.openById(m[0]); } catch (e) { ui.alert('Dosya açılamadı; erişiminizi kontrol edin.'); return; }
-  PropertiesService.getDocumentProperties().setProperty('GIZLI_DOSYA', m[0]);
-  ui.alert('Bağlandı.');
-}
 
 /** Listeler!K2 = son onay veren, K3 = ilk değerlendiren. */
 function otYonetim_() {
