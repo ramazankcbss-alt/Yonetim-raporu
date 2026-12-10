@@ -21,12 +21,15 @@ var OT_STIL_ = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{di
 
 /* ---------- ortak ---------- */
 function otMenuEkle_(menu) {
-  return menu.addItem('Kayıt gir', 'otKayitFormu')
+  menu.addItem('Kayıt gir', 'otKayitFormu')
     .addItem('Kayıt güncelle / cevap yaz', 'otGuncelleFormu')
     .addItem('Değerlendir / onayla', 'otDegerlendirmeFormu')
-    .addItem('Kritik olay bildir', 'otKritikFormu')
-    .addSeparator()
-    .addItem('Yönetim görüşmeleri dosyasını bağla (bir kez, dosya sahibi)', 'otGizliBagla');
+    .addItem('Kritik olay bildir', 'otKritikFormu');
+  // Bağlantı kurulduktan sonra menüde gösterilmez.
+  if (!PropertiesService.getDocumentProperties().getProperty('GIZLI_DOSYA')) {
+    menu.addSeparator().addItem('Yönetim görüşmeleri dosyasını bağla (bir kez, dosya sahibi)', 'otGizliBagla');
+  }
+  return menu;
 }
 
 function otSutun_(sh) {
@@ -47,7 +50,9 @@ function otGizli_() {
 }
 
 function otGizliBagla() {
-  var ui = SpreadsheetApp.getUi(), c = ui.prompt('Yönetim görüşmeleri dosyası', 'Dosyanın bağlantısını ya da kimliğini yapıştırın:', ui.ButtonSet.OK_CANCEL);
+  var ui = SpreadsheetApp.getUi();
+  if (otGizli_()) { ui.alert('Yönetim görüşmeleri dosyası zaten bağlı.'); return; }
+  var c = ui.prompt('Yönetim görüşmeleri dosyası', 'Dosyanın bağlantısını ya da kimliğini yapıştırın:', ui.ButtonSet.OK_CANCEL);
   if (c.getSelectedButton() !== ui.Button.OK) return;
   var m = /[-\w]{25,}/.exec(c.getResponseText());
   if (!m) { ui.alert('Geçerli bir dosya bağlantısı bulunamadı.'); return; }
