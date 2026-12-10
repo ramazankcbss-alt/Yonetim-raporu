@@ -9,7 +9,7 @@ function saTalepFormu() {
   var liste = function (a1) { return L.getRange(a1).getValues().map(function (r) { return String(r[0]); }).filter(String); };
   var kod = {};
   L.getRange('I2:N30').getValues().forEach(function (r) {
-    if (r[0]) kod[r[0]] = { depo: String(r[2]), ikili: String(r[4]) !== '' };
+    if (r[0]) kod[r[0]] = { uretim: String(r[1]), depo: String(r[2]), ikili: String(r[4]) !== '' };
   });
   var veri = {
     eden: liste('A2:A30'), tur: liste('C2:C30'),
@@ -37,7 +37,7 @@ function saFormHtml_(veri) {
     '<div><label>Öncelik</label><select id="oncelik"></select></div>' +
     '<div><label>İstenen teslim tarihi (varsa)</label><input type="date" id="istenen"></div></div>' +
     '<label>Hangi çiftlik için ne kadar istendi? (yalnızca ilgili çiftlikleri doldurun)</label>' +
-    '<table><thead><tr><th>Çiftlik</th><th>Miktar</th><th>SAT no (varsa)</th><th>Süt / et</th><th>Depo yeri</th></tr></thead><tbody id="ciftlik"></tbody></table>' +
+    '<table><thead><tr><th>Çiftlik</th><th>Miktar</th><th>SAT no (varsa)</th><th>Süt / et</th><th>Üretim yeri</th><th>Depo yeri</th></tr></thead><tbody id="ciftlik"></tbody></table>' +
     '<label>Açıklama</label><textarea id="aciklama" rows="2"></textarea>' +
     '<div class="not">Doldurulan her çiftlik için ayrı talep açılır; talep no ve üretim / depo / masraf yeri kendiliğinden gelir.</div>' +
     '<button id="kaydet" onclick="kaydet()">Talepleri aç</button><div id="sonuc"></div>';
@@ -46,12 +46,12 @@ function saFormHtml_(veri) {
     'doldur("eden",D.eden,true);doldur("tur",D.tur,true);doldur("olcu",D.olcu,true);doldur("oncelik",D.oncelik,false);' +
     'document.getElementById("tarih").value=D.bugun;' +
     'var tb=document.getElementById("ciftlik");' +
-    'D.birim.forEach(function(b,i){var k=D.kod[b]||{depo:"",ikili:false};var tr=tb.insertRow();' +
+    'D.birim.forEach(function(b,i){var k=D.kod[b]||{uretim:"",depo:"",ikili:false};var tr=tb.insertRow();' +
     'tr.insertCell().textContent=b;' +
     'tr.insertCell().innerHTML=\'<input type="number" min="0" step="any" id="m\'+i+\'">\';' +
     'tr.insertCell().innerHTML=\'<input id="s\'+i+\'">\';' +
     'tr.insertCell().innerHTML=k.ikili?\'<select id="e\'+i+\'"><option value="">Seçin</option><option>Süt (anaç)</option><option>Et (buzağı-dana-düve)</option></select>\':"–";' +
-    'tr.insertCell().textContent=k.depo||"–";});' +
+    'tr.insertCell().textContent=k.uretim||"–";tr.insertCell().textContent=k.depo||"–";});' +
     'function v(id){var e=document.getElementById(id);return e?e.value.trim():"";}' +
     'function kaydet(){var c=[];D.birim.forEach(function(b,i){var m=parseFloat(v("m"+i).replace(",","."));' +
     'if(m>0)c.push({birim:b,miktar:m,sat:v("s"+i),sutEt:v("e"+i)});});' +
