@@ -14,8 +14,9 @@ var SA_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz'
 var SA_CIFTLIK = 'İHTİYAÇ TALEPLERİ', SA_ISLEM = 'SATIN ALMA İŞLEMLERİ', SA_ARSIV = 'AKTARILANLAR';
 var SA_AKIS1 = '1. Akış – SAT açarak', SA_AKIS2 = '2. Akış – Talep ederek (SAT sonradan)', SA_IPTAL = 'İptal';
 // İHTİYAÇ TALEPLERİ: A no, B durum (formül), C atanan yetkili, D birim, E malzeme, F miktar, G ölçü, H öncelik,
-//   I istenen, J talep eden, K tür, L açıklama, M tarih, N süt / et, O–Q üretim / depo / masraf (formül)
-var SA_C_SUTUN = 14;
+//   I istenen, J talep eden, K tür, L açıklama, M tarih, N süt / et, O–Q üretim / depo / masraf (formül),
+//   R alım şekli (talep edenin seçtiği akış), S alım şekli gerekçesi, T ihtiyaç talebi (birlikte açılan kalemlerin ilk no'su)
+var SA_C_SUTUN = 20;
 // SATIN ALMA İŞLEMLERİ: A–N çiftlik talebi (B formül), O sorumlu, P teklif tarihi, Q tedarikçi, R SAS, S vade
 //   (satın alma) · T SAT, U fatura no, V teslim, W MIGO (çiftlik) · X not, Y süt / et, Z–AB kodlar (formül), AC aktarım tarihi
 var SA_I_SUTUN = 29;
