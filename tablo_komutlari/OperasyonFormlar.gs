@@ -26,8 +26,12 @@ function otMenuEkle_(menu) {
     .addItem('Değerlendir / onayla', 'otDegerlendirmeFormu')
     .addItem('Kritik olay bildir', 'otKritikFormu');
   // Bağlantı kurulduktan sonra menüde gösterilmez.
-  if (!PropertiesService.getDocumentProperties().getProperty('GIZLI_DOSYA')) {
+  var p = PropertiesService.getDocumentProperties();
+  if (!p.getProperty('GIZLI_DOSYA')) {
     menu.addSeparator().addItem('Yönetim görüşmeleri dosyasını bağla (bir kez, dosya sahibi)', 'otGizliBagla');
+  }
+  if (!p.getProperty('ODEME_AKTARIM')) {
+    menu.addSeparator().addItem('Ödeme takibine otomatik aktarımı kur (bir kez, dosya sahibi)', 'odemeAktarimiKur');
   }
   return menu;
 }
