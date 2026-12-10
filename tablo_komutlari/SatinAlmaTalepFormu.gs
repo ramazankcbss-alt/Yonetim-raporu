@@ -58,15 +58,14 @@ function saTalepAcFormu() {
   var html =
     '<div class="iki"><div><label>Tarih</label><input type="date" id="tarih"></div><div><label>Talep eden</label><select id="eden"></select></div>' +
     '<div><label>Talebin gideceği çiftlik yetkilisi</label><select id="yetkili"></select></div></div>' +
-    '<div class="iki"><div><label>Birim (çiftlik)</label><select id="birim" onchange="birimSec()"></select></div>' +
-    '<div id="sutKutu" style="display:none"><label>Süt / et</label><select id="sutEt"><option value="">Seçin</option><option>Süt (anaç)</option><option>Et (buzağı-dana-düve)</option></select></div>' +
+    '<div class="iki"><div><label>Çiftlik (kalemlere varsayılan olarak gelir)</label><select id="birim" onchange="birimSec()"></select></div>' +
     '<div><label>Talep türü</label><select id="tur"></select></div><div><label>Öncelik</label><select id="oncelik"></select></div>' +
     '<div><label>İstenen teslim tarihi</label><input type="date" id="istenen"></div></div>' +
-    '<div id="kodlar" class="not"></div>' +
-    '<div class="kutu"><label>Alım şekli</label><select id="sekil" onchange="sekilSec()"><option value="">Seçin</option>' +
+        '<div class="kutu"><label>Alım şekli</label><select id="sekil" onchange="sekilSec()"><option value="">Seçin</option>' +
     '<option value="1">Planlı alım – önce SAT açılsın (1. akış)</option><option value="2">Acil, iş durmasın – önce alım yapılsın, SAT sonra (2. akış)</option></select>' +
     '<div id="gerKutu" style="display:none"><label>Gerekçe (neden beklenemez?)</label><input id="gerekce" placeholder="Örn. sağım makinesi arızalı, sağım durur"></div></div>' +
-    '<label>İhtiyaç kalemleri</label><table><thead><tr><th style="width:60%">Malzeme / iş' + (D.malzeme.length ? ' (kod ya da adın birkaç harfini yazıp listeden seçin)' : '') +
+    '<label>İhtiyaç kalemleri</label><div class="not">Birden fazla çiftlik için her kalemin çiftliğini satırda seçin; üretim yeri ve depo yeri çiftliğe göre kendiliğinden gelir.</div>' +
+    '<table><thead><tr><th style="width:22%">Çiftlik</th><th style="width:45%">Malzeme / iş' + (D.malzeme.length ? ' (kod ya da adın birkaç harfini yazıp listeden seçin)' : '') +
     '</th><th>Miktar</th><th>Ölçü birimi</th><th></th></tr></thead><tbody id="kalem"></tbody></table>' +
     '<button type="button" onclick="satirEkle()" style="background:#777;padding:5px 12px;font-size:12px">+ Kalem ekle</button>' +
     '<datalist id="mlist"></datalist>' +
@@ -77,20 +76,25 @@ function saTalepAcFormu() {
     'doldur("eden",D.eden,"Seçin");doldur("yetkili",D.yetkili,"Seçin");doldur("birim",D.birim,"Seçin");doldur("tur",D.tur,"Seçin");doldur("oncelik",D.oncelik);' +
     'document.getElementById("tarih").value=D.bugun;var ml=document.getElementById("mlist");D.malzeme.forEach(function(m){var o=document.createElement("option");o.value=m.ad;ml.appendChild(o);});' +
     'var n=0;function satirEkle(){var i=n++;var tr=document.getElementById("kalem").insertRow();tr.id="k"+i;' +
+    'var cc=tr.insertCell(),b=document.createElement("select");b.id="b"+i;b.add(new Option("Seçin",""));D.birim.forEach(function(x){b.add(new Option(x,x));});' +
+    'b.value=v("birim");b.onchange=function(){kodGoster(i);};cc.appendChild(b);' +
+    'var se=document.createElement("select");se.id="s"+i;se.style.marginTop="3px";["Süt / et seçin","Süt (anaç)","Et (buzağı-dana-düve)"].forEach(function(x,j){se.add(new Option(x,j?x:""));});cc.appendChild(se);' +
+    'var kd=document.createElement("div");kd.id="d"+i;kd.className="not";cc.appendChild(kd);' +
     'tr.insertCell().innerHTML=\'<input id="m\'+i+\'" list="mlist" onchange="olcuBul(\'+i+\')">\';' +
     'tr.insertCell().innerHTML=\'<input type="number" min="0" step="any" id="q\'+i+\'">\';' +
     'var c=tr.insertCell();var s=document.createElement("select");s.id="o"+i;s.add(new Option("Seçin",""));D.olcu.forEach(function(x){s.add(new Option(x,x));});c.appendChild(s);' +
-    'tr.insertCell().innerHTML=\'<a href="#" onclick="this.parentNode.parentNode.remove();return false">sil</a>\';}' +
+    'tr.insertCell().innerHTML=\'<a href="#" onclick="this.parentNode.parentNode.remove();return false">sil</a>\';kodGoster(i);}' +
+    'function kodGoster(i){var k=D.kod[v("b"+i)];document.getElementById("s"+i).style.display=k&&k.ikili?"":"none";' +
+    'document.getElementById("d"+i).textContent=k?"Üretim yeri "+k.uretim+" · depo yeri "+k.depo:"";}' +
     'function olcuBul(i){var m=v("m"+i),f=D.malzeme.filter(function(x){return x.ad==m;})[0];if(f&&f.olcu){var s=document.getElementById("o"+i);' +
     'if(![].some.call(s.options,function(o){return o.value==f.olcu;}))s.add(new Option(f.olcu,f.olcu));s.value=f.olcu;}}' +
-    'function birimSec(){var k=D.kod[v("birim")];document.getElementById("sutKutu").style.display=k&&k.ikili?"":"none";' +
-    'document.getElementById("kodlar").textContent=k?"Üretim yeri "+k.uretim+" · depo yeri "+k.depo:"";}' +
+    'function birimSec(){for(var i=0;i<n;i++){if(!document.getElementById("k"+i)||v("m"+i))continue;document.getElementById("b"+i).value=v("birim");kodGoster(i);}}' +
     'satirEkle();satirEkle();satirEkle();function sekilSec(){document.getElementById("gerKutu").style.display=v("sekil")=="2"?"":"none";}' +
     'function kaydet(){var k=[];for(var i=0;i<n;i++){if(!document.getElementById("k"+i))continue;var m=v("m"+i);if(!m)continue;' +
-    'k.push({malzeme:m,miktar:parseFloat(v("q"+i).replace(",",".")),olcu:v("o"+i)});}' +
-    'var d={tarih:v("tarih"),eden:v("eden"),yetkili:v("yetkili"),birim:v("birim"),sutEt:v("sutEt"),tur:v("tur"),oncelik:v("oncelik"),istenen:v("istenen"),aciklama:v("aciklama"),sekil:v("sekil")=="1"?D.a1:v("sekil")=="2"?D.a2:"",gerekce:v("gerekce"),kalem:k};' +
-    'var bk=D.kod[d.birim],h=!d.eden?"Talep edeni seçin.":!d.yetkili?"Talebin gideceği çiftlik yetkilisini seçin.":!d.birim?"Birimi seçin.":' +
-    '(bk&&bk.ikili&&!d.sutEt)?"Şekersüt / Pan-Gev için süt / et seçin.":!d.tur?"Talep türünü seçin.":!d.sekil?"Alım şeklini seçin.":(d.sekil==D.a2&&!d.gerekce)?"Acil alım için gerekçe yazın.":!k.length?"En az bir kalem yazın.":' +
+    'var bk=D.kod[v("b"+i)];k.push({birim:v("b"+i),sutEt:bk&&bk.ikili?v("s"+i):"",ikili:!!(bk&&bk.ikili),malzeme:m,miktar:parseFloat(v("q"+i).replace(",",".")),olcu:v("o"+i)});}' +
+    'var d={tarih:v("tarih"),eden:v("eden"),yetkili:v("yetkili"),tur:v("tur"),oncelik:v("oncelik"),istenen:v("istenen"),aciklama:v("aciklama"),sekil:v("sekil")=="1"?D.a1:v("sekil")=="2"?D.a2:"",gerekce:v("gerekce"),kalem:k};' +
+    'var h=!d.eden?"Talep edeni seçin.":!d.yetkili?"Talebin gideceği çiftlik yetkilisini seçin.":!d.tur?"Talep türünü seçin.":!d.sekil?"Alım şeklini seçin.":(d.sekil==D.a2&&!d.gerekce)?"Acil alım için gerekçe yazın.":!k.length?"En az bir kalem yazın.":' +
+    'k.some(function(x){return !x.birim;})?"Her kalem için çiftliği seçin.":k.some(function(x){return x.ikili&&!x.sutEt;})?"Şekersüt / Pan-Gev kalemleri için süt / et seçin.":' +
     'k.some(function(x){return !(x.miktar>0)||!x.olcu;})?"Her kalem için miktar ve ölçü birimi girin.":"";' +
     'if(h){sonuc(h,1);return;}gonder("saTalepKaydet",d);}' +
     '</script>';
@@ -98,7 +102,7 @@ function saTalepAcFormu() {
 }
 
 function saTalepKaydet(d) {
-  if (!d.eden || !d.yetkili || !d.birim || !d.kalem.length || (d.sekil !== SA_AKIS1 && d.sekil !== SA_AKIS2)) throw new Error('Eksik bilgi.');
+  if (!d.eden || !d.yetkili || !d.kalem.length || d.kalem.some(function (k) { return !k.birim; }) || (d.sekil !== SA_AKIS1 && d.sekil !== SA_AKIS2)) throw new Error('Eksik bilgi.');
   if (d.sekil === SA_AKIS2 && !d.gerekce) throw new Error('Acil alım için gerekçe yazılmalı.');
   var kilit = LockService.getDocumentLock();
   kilit.waitLock(20000);
@@ -106,8 +110,8 @@ function saTalepKaydet(d) {
     var sh = saSayfa_(SA_CIFTLIK), satir = saBosSatir_(sh);
     var satirlar = d.kalem.map(function (k) {
       // C atanan yetkili, D birim, E malzeme, F miktar, G ölçü, H öncelik, I istenen, J talep eden, K tür, L açıklama, M tarih, N süt / et
-      return [d.yetkili, d.birim, k.malzeme, k.miktar, k.olcu, d.oncelik || 'Normal', saTarih_(d.istenen), d.eden, d.tur, d.aciklama,
-        saTarih_(d.tarih), d.sutEt];
+      return [d.yetkili, k.birim, k.malzeme, k.miktar, k.olcu, d.oncelik || 'Normal', saTarih_(d.istenen), d.eden, d.tur, d.aciklama,
+        saTarih_(d.tarih), k.sutEt || ''];
     });
     sh.getRange(satir, 3, satirlar.length, 12).setValues(satirlar);
     saNumaraVer_();
@@ -123,7 +127,7 @@ function saKabulFormu() {
   var talep = sh.getRange(2, 1, n, SA_C_SUTUN).getValues().filter(function (r) { return saTalepNo_(r[0]); }).map(function (r) {
     return { no: String(r[0]), yetkili: String(r[2]), birim: String(r[3]), malzeme: String(r[4]), miktar: String(r[5]), olcu: String(r[6]),
       oncelik: String(r[7]), istenen: r[8] instanceof Date ? Utilities.formatDate(r[8], Session.getScriptTimeZone(), 'dd.MM.yyyy') : '',
-      eden: String(r[9]), tur: String(r[10]), aciklama: String(r[11]), sutEt: String(r[13]), depo: String(r[15]), masraf: String(r[16]),
+      eden: String(r[9]), tur: String(r[10]), aciklama: String(r[11]), sutEt: String(r[13]), uretim: String(r[14]), depo: String(r[15]), masraf: String(r[16]),
       sekil: String(r[17]), gerekce: String(r[18]), grup: String(r[19]) || String(r[0]) };
   });
   var D = { talep: talep, yetkili: saListe_(L, 'P2:P30'), sorumlu: saListe_(L, 'F2:F30'), a1: SA_AKIS1, a2: SA_AKIS2 };
@@ -131,7 +135,7 @@ function saKabulFormu() {
     '<div class="iki"><div><label>Adınız (çiftlik yetkilisi)</label><select id="ben" onchange="listele()"></select></div></div>' +
     '<label>Size atanan, kabul bekleyen ihtiyaç talepleri (birlikte işlenecek kalemleri işaretleyin)</label><div id="liste" class="liste" style="max-height:260px"></div>' +
     '<div id="satKutuListe" style="display:none"><label>SAT için kalem listesi (SAP\'de SAT açarken kullanın)</label>' +
-    '<table><thead><tr><th>Malzeme / iş</th><th>Miktar</th><th>Ölçü</th><th>Depo yeri</th><th>Masraf yeri</th></tr></thead><tbody id="satTablo"></tbody></table>' +
+    '<table><thead><tr><th>Çiftlik</th><th>Üretim yeri</th><th>Depo yeri</th><th>Masraf yeri</th><th>Malzeme / iş</th><th>Miktar</th><th>Ölçü</th></tr></thead><tbody id="satTablo"></tbody></table>' +
     '<button type="button" onclick="kopyala()" style="background:#777;padding:5px 12px;font-size:12px">Listeyi kopyala</button></div>' +
     '<div class="iki"><div><label>Akış (talep edenin seçimi gelir)</label><select id="akis" onchange="akisSec()"><option value="">Seçin</option><option></option><option></option><option value="İptal">Talebi iptal et</option></select></div>' +
     '<div id="satKutu"><label>SAT no (2000……)</label><input id="sat"></div>' +
@@ -149,15 +153,16 @@ function saKabulFormu() {
     'sira.forEach(function(g){var k=gr[g],x=k[0],kutu=el("div","","border-bottom:2px solid #ccc;padding:4px");' +
     'var bas=el("label","","font-weight:bold;background:#eef5f0;padding:4px");var cb=document.createElement("input");cb.type="checkbox";' +
     'cb.onchange=function(){kutu.querySelectorAll("input.k").forEach(function(c){c.checked=cb.checked;});secimDegisti();};bas.appendChild(cb);' +
-    'bas.appendChild(document.createTextNode(" İhtiyaç talebi "+g+" · "+x.birim+" · talep eden: "+x.eden+" · "+x.tur+" · "+x.oncelik+(x.istenen?" · istenen: "+x.istenen:"")));kutu.appendChild(bas);' +
+    'var bl=k.map(function(y){return y.birim;}).filter(function(z,i,a){return a.indexOf(z)==i;}).join(", ");' +
+    'bas.appendChild(document.createTextNode(" İhtiyaç talebi "+g+" · "+bl+" · talep eden: "+x.eden+" · "+x.tur+" · "+x.oncelik+(x.istenen?" · istenen: "+x.istenen:"")));kutu.appendChild(bas);' +
     'kutu.appendChild(el("div","Talep edenin seçimi: "+(x.sekil||"belirtilmemiş")+(x.gerekce?" – Gerekçe: "+x.gerekce:"")+(x.aciklama?" · Açıklama: "+x.aciklama:""),"font-size:12px;color:#7a4a00;padding:2px 6px"));' +
     'k.forEach(function(y){var e=el("label","","padding-left:22px");var c=document.createElement("input");c.type="checkbox";c.className="k";c.value=y.no;c.onchange=secimDegisti;' +
-    'e.appendChild(c);e.appendChild(document.createTextNode(" "+y.no+" · "+y.malzeme+" · "+y.miktar+" "+y.olcu));kutu.appendChild(e);});l.appendChild(kutu);});secimDegisti();}' +
+    'e.appendChild(c);e.appendChild(document.createTextNode(" "+y.no+" · "+y.birim+(y.sutEt?" ("+y.sutEt+")":"")+" · "+y.malzeme+" · "+y.miktar+" "+y.olcu));kutu.appendChild(e);});l.appendChild(kutu);});secimDegisti();}' +
     'function secili(){return [].map.call(document.querySelectorAll("#liste input.k:checked"),function(c){return t(c.value);});}' +
     'function secimDegisti(){var s=secili(),tb=document.getElementById("satTablo");tb.innerHTML="";document.getElementById("satKutuListe").style.display=s.length?"":"none";' +
-    's.forEach(function(y){var r=tb.insertRow();[y.malzeme,y.miktar,y.olcu,y.depo,y.masraf].forEach(function(z){r.insertCell().textContent=z;});});' +
+    's.forEach(function(y){var r=tb.insertRow();[y.birim,y.uretim,y.depo,y.masraf,y.malzeme,y.miktar,y.olcu].forEach(function(z){r.insertCell().textContent=z;});});' +
     'var sk=s.map(function(y){return y.sekil;}).filter(function(z,i,a){return z&&a.indexOf(z)==i;});if(sk.length==1){ak.value=sk[0];}akisSec();}' +
-    'function kopyala(){var m=secili().map(function(y){return [y.malzeme,y.miktar,y.olcu,y.depo,y.masraf].join("\\t");}).join("\\n");' +
+    'function kopyala(){var m=secili().map(function(y){return [y.birim,y.uretim,y.depo,y.masraf,y.malzeme,y.miktar,y.olcu].join("\\t");}).join("\\n");' +
     'var ta=document.createElement("textarea");ta.value=m;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");sonuc("Kalem listesi kopyalandı.");}catch(e){sonuc("Kopyalanamadı; listeyi elle seçip kopyalayın.",1);}ta.remove();}' +
     'function farkli(){var a=v("akis");return a&&a!="İptal"&&secili().some(function(y){return y.sekil&&y.sekil!=a;});}' +
     'function akisSec(){var a=v("akis");document.getElementById("satKutu").style.display=a==D.a1?"":"none";document.getElementById("sorKutu").style.display=a&&a!="İptal"?"":"none";' +
