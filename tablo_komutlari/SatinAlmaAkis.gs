@@ -3,29 +3,30 @@
  * 1. Akış – SAT açarak: çiftlik SAT açar → satın alma teklif toplar, mail onayıyla SAS yapar → çiftlik teslim alır, MIGO yapar.
  * 2. Akış – Talep ederek (SAT sonradan): satın alma malzemeyi alır → fatura çiftliğe ulaşır, çiftlik fatura no ve
  *    faturaya istinaden SAT no girer → satın alma SAS yapar → çiftlik MIGO yapar.
- * Sayfalar: ÇİFTLİK TALEPLERİ (çiftlik açar, satın almaya aktarır) → SATIN ALMA İŞLEMLERİ (satın alma ve çiftlik
- * kendi alanlarını formlarla doldurur) → MIGO girilince AKTARILANLAR arşivine taşınır ve muhasebe dosyasına düşer.
+ * Sayfalar: ÇİFTLİK TALEPLERİ (talep eden açar, atanan çiftlik yetkilisine düşer) → yetkili kabul eder, akışı, SAT no'yu ve
+ * satın alma personelini seçer → SATIN ALMA İŞLEMLERİ (talep burada kalır; çiftlik ve satın alma formlarda yalnızca
+ * sırası kendisinde olan talepleri görür) → MIGO girilince AKTARILANLAR arşivine taşınır ve muhasebe dosyasına düşer.
+ * SAP MALZEME sayfası varsa (A kod, B tanım, C ölçü birimi) talep formunda malzeme listeden seçilir.
  * Numara biçimi: SAT 2000……, SAS 3000……, MIGO 5000…… (10 hane).
  * Yalnızca bu dosyada çalışır; dışarıya veri göndermez.
  */
 var SA_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 var SA_CIFTLIK = 'ÇİFTLİK TALEPLERİ', SA_ISLEM = 'SATIN ALMA İŞLEMLERİ', SA_ARSIV = 'AKTARILANLAR';
 var SA_AKIS1 = '1. Akış – SAT açarak', SA_AKIS2 = '2. Akış – Talep ederek (SAT sonradan)', SA_IPTAL = 'İptal';
-// ÇİFTLİK TALEPLERİ: A no, B durum (formül), C akış, D birim, E malzeme, F miktar, G ölçü, H öncelik, I istenen,
-//   J talep eden, K tür, L açıklama, M tarih, N SAT açan, O SAT no, P süt / et, Q–S üretim / depo / masraf (formül)
-var SA_C_SUTUN = 16;
+// ÇİFTLİK TALEPLERİ: A no, B durum (formül), C atanan yetkili, D birim, E malzeme, F miktar, G ölçü, H öncelik,
+//   I istenen, J talep eden, K tür, L açıklama, M tarih, N süt / et, O–Q üretim / depo / masraf (formül)
+var SA_C_SUTUN = 14;
 // SATIN ALMA İŞLEMLERİ: A–N çiftlik talebi (B formül), O sorumlu, P teklif tarihi, Q tedarikçi, R SAS, S vade
 //   (satın alma) · T SAT, U fatura no, V teslim, W MIGO (çiftlik) · X not, Y süt / et, Z–AB kodlar (formül), AC aktarım tarihi
 var SA_I_SUTUN = 29;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Talep İşlemleri')
-    .addItem('1. Akış – SAT açarak talep (çiftlik)', 'saTalepFormu1')
-    .addItem('2. Akış – Talep ederek alım, SAT sonradan (çiftlik)', 'saTalepFormu2')
-    .addItem('Çiftlik talebini düzelt / satın almaya aktar (çiftlik)', 'saCiftlikTalepFormu')
+    .addItem('Satın alma talebi aç (talep eden)', 'saTalepAcFormu')
+    .addItem('Talebi kabul et – 1. / 2. akış (çiftlik yetkilisi)', 'saKabulFormu')
     .addSeparator()
-    .addItem('Satın alma işlemi gir: teklif, tedarikçi, SAS, vade (satın alma)', 'saSatinAlmaFormu')
-    .addItem('Çiftlik işlemi gir: fatura no, SAT, teslim, MIGO (çiftlik)', 'saCiftlikIslemFormu')
+    .addItem('Çiftlik işlemi gir: fatura no, SAT, teslim, MIGO (çiftlik yetkilisi)', 'saCiftlikIslemFormu')
+    .addItem('Satın alma işlemi gir: teklif, alım, SAS, vade (satın alma)', 'saSatinAlmaFormu')
     .addSeparator()
     .addItem('Şimdi eşitle', 'saEsitle')
     .addItem('Otomatik eşitlemeyi kur (bir kez, dosya sahibi)', 'saOtomatikKur')
@@ -82,27 +83,27 @@ function saNumaraVer_() {
 }
 
 /**
- * Çiftlik taleplerini SATIN ALMA İŞLEMLERİ sayfasına aktarır. 1. akışta geçerli SAT no zorunludur.
- * Döndürür: aktarılamayanların açıklaması (boşsa hepsi aktarıldı).
+ * Atanan yetkilinin kabul ettiği talepleri SATIN ALMA İŞLEMLERİ sayfasına taşır (akış, SAT no, satın alma personeli ile).
+ * İptal seçilirse talep iz kalması için "İptal" olarak taşınır.
  */
-function saSatinAlmayaAktar_(nolar) {
-  var c = saSayfa_(SA_CIFTLIK), is = saSayfa_(SA_ISLEM), bugun = new Date(), hata = [], silinecek = [];
+function saKabulEt_(nolar, akis, sat, sorumlu) {
+  var c = saSayfa_(SA_CIFTLIK), is = saSayfa_(SA_ISLEM), bugun = new Date(), silinecek = [];
   nolar.forEach(function (no) {
     var s = saSatirBul_(c, no);
     if (!s) return;
-    var r = c.getRange(s, 1, 1, SA_C_SUTUN).getValues()[0];
-    if (r[2] === SA_AKIS1 && !saNoGecerli_(r[14], '2000')) { hata.push(no + ': 1. akışta SAT no (2000……, 10 hane) girilmeden aktarılamaz'); return; }
-    var h = saBosSatir_(is);
+    var r = c.getRange(s, 1, 1, SA_C_SUTUN).getValues()[0], h = saBosSatir_(is);
     is.getRange(h, 1).setValue(r[0]);
-    is.getRange(h, 3, 1, 12).setValues([r.slice(2, 14)]);   // C–N
-    is.getRange(h, 20).setValue(r[14]);                       // T: SAT no
-    is.getRange(h, 25).setValue(r[15]);                       // Y: süt / et
-    is.getRange(h, 29).setValue(bugun);                       // AC: satın almaya aktarım tarihi
+    is.getRange(h, 3).setValue(akis);                          // C: akış
+    is.getRange(h, 4, 1, 10).setValues([r.slice(3, 13)]);      // D–M: birim … tarih
+    is.getRange(h, 14, 1, 2).setValues([[r[2], sorumlu]]);     // N: SAT açan (kabul eden), O: satın alma personeli
+    is.getRange(h, 20).setValue(sat);                          // T: SAT no
+    is.getRange(h, 25).setValue(r[13]);                        // Y: süt / et
+    is.getRange(h, 29).setValue(bugun);                        // AC: kabul tarihi
     silinecek.push(s);
   });
   silinecek.sort(function (a, b) { return b - a; }).forEach(function (s) { c.deleteRow(s); });
   if (c.getMaxRows() < 300) c.insertRowsAfter(c.getMaxRows(), 300);
-  return hata.join('; ');
+  return silinecek.length;
 }
 
 /**
