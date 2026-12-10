@@ -3,11 +3,12 @@
  * 1) TALEPLER sayfasında malzeme / iş yazılan yeni satıra sıradaki talep numarası verilir.
  * 2) "MUHASEBE İŞLEMİ" sütununda "Muhasebeye aktar" seçilen talep (SAS no ve teslim tarihi girilmişse)
  *    AKTARILANLAR arşivine taşınır, TALEPLER sayfasından çıkar; muhasebe dosyası bu arşivi okur.
+ * Üretim, depo ve masraf yeri birime göre formülle gelir ve arşive değer olarak taşınır.
  * Arşiv "AYLIK GÖRÜNÜM" ve "AYLIK ÖZET" sayfalarında ay ay görünür.
  * Yalnızca bu dosyada çalışır; dışarıya veri göndermez.
  */
 var SA_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-var SA_SUTUN = 23; // A–W
+var SA_SUTUN = 27; // A–AA (X–AA: üretim yeri, depo yeri, süt / et, masraf yeri)
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Satın Alma')
@@ -58,17 +59,19 @@ function saMuhasebeyeAktar_() {
   var tasinan = [], silinecek = [], eksik = [];
   v.forEach(function (r, i) {
     if (r[19] !== 'Muhasebeye aktar') return;
-    var tamam = /^T-\d+$/.test(String(r[0]).trim()) && String(r[16]).trim() !== '' && r[18] instanceof Date;
+    var tamam = /^T-\d+$/.test(String(r[0]).trim()) && String(r[16]).trim() !== '' && r[18] instanceof Date
+      && r[26] !== 'Süt / et seçin';
     if (tamam) { tasinan.push(r); silinecek.push(i + 2); } else eksik.push(i + 2);
   });
   eksik.forEach(function (satir) { sh.getRange(satir, 20).setValue(''); });
-  if (eksik.length) ss.toast('Muhasebeye aktarmak için önce talep no, SAS no ve teslim tarihi girilmeli.', 'Satın Alma', 6);
+  if (eksik.length) ss.toast('Muhasebeye aktarmak için önce SAS no, teslim tarihi ve (Şekersüt / Pan-Gev için) süt / et seçimi girilmeli.', 'Satın Alma', 6);
   if (!tasinan.length) return;
   var bas = saSutunA_(ars).filter(function (r) { return String(r[0]).trim() !== ''; }).length + 2;
   // U (fatura no) ve W (takip durumu) arşivde formülle dolar; onlara yazılmaz.
   ars.getRange(bas, 1, tasinan.length, 20).setValues(tasinan.map(function (r) { return r.slice(0, 19).concat([bugun]); }));
   ars.getRange(bas, 22, tasinan.length, 1).setValues(tasinan.map(function (r) { return [r[21]]; }));
-  ars.getRange(bas, 24, tasinan.length, 1).setValues(tasinan.map(function () { return [ay]; }));
+  ars.getRange(bas, 24, tasinan.length, 4).setValues(tasinan.map(function (r) { return r.slice(23, 27); }));
+  ars.getRange(bas, 28, tasinan.length, 1).setValues(tasinan.map(function () { return [ay]; }));
   silinecek.reverse().forEach(function (satir) { sh.deleteRow(satir); });
   if (sh.getMaxRows() < 600) sh.insertRowsAfter(sh.getMaxRows(), 400);
 }

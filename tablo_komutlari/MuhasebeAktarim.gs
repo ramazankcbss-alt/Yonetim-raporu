@@ -62,7 +62,7 @@ function onaylananlariTasi_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('FATURA GİRİŞİ');
   var ars = ss.getSheetByName('ONAYLANAN FATURALAR');
   var n = Math.max(sh.getMaxRows() - 1, 1);
-  var v = sh.getRange(2, 1, n, 12).getValues();
+  var v = sh.getRange(2, 1, n, 15).getValues(); // M–O: üretim, depo, masraf yeri (formül)
   var tasinan = [], kalan = [], eksik = false, bugun = new Date();
   var devam = [];
   v.forEach(function (r) {
@@ -72,7 +72,7 @@ function onaylananlariTasi_() {
     if (onay && tamam) {
       var t = r[8], ay = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + ' ' + MH_AYLAR[t.getMonth()];
       var kismi = r[10] !== 'Onaylandı';
-      tasinan.push(r.slice(0, 12).concat([ay, bugun, kismi ? 'Kısmi' : 'Tamamlandı']));
+      tasinan.push(r.slice(0, 12).concat([ay, bugun, kismi ? 'Kısmi' : 'Tamamlandı'], r.slice(12, 15)));
       // Kısmi faturada talep, sonraki fatura için boş satırla geri gelir.
       if (kismi) devam.push([r[0], '', '', '', '', '']);
     } else {
@@ -85,7 +85,7 @@ function onaylananlariTasi_() {
   if (!tasinan.length && !eksik) return;
   if (tasinan.length) {
     var son = mhSutunA_(ars).filter(String).length + 2;
-    ars.getRange(son, 1, tasinan.length, 15).setValues(tasinan);
+    ars.getRange(son, 1, tasinan.length, 18).setValues(tasinan);
   }
   var A = [], H = [];
   for (var i = 0; i < n; i++) {
