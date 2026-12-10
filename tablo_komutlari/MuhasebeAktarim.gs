@@ -51,9 +51,13 @@ function mhEkle_(liste, hedef) {
   hedef.getRange(mevcut.length + 2, 1, yeni.length, 1).setValues(yeni.map(function (x) { return [x]; }));
 }
 
+/** Önceki sürümün zamanlayıcısı kaldıysa doğru akışı çalıştırır. */
+function talepleriAktar() { muhasebeEsitle(); }
+
 function otomatikAktarimiKur() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'muhasebeEsitle') ScriptApp.deleteTrigger(t);
+    var f = t.getHandlerFunction();
+    if (f === 'muhasebeEsitle' || f === 'talepleriAktar') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('muhasebeEsitle').timeBased().everyMinutes(5).create();
   muhasebeEsitle();
