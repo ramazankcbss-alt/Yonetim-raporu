@@ -2,9 +2,13 @@
  * Muhasebe Fatura Takip dosyası – talep akışı.
  * 1) Satın almadan aktarılan talepler (gizli KAYNAK sayfası) "AKTARILAN TALEPLER" sayfasına eklenir.
  * 2) "FATURA İŞLEMİ" sütununda "Faturalandır" seçilen talep "FATURA GİRİŞİ" sayfasına düşer.
+ * 3) "ONAY" sütununda "Onaylandı" seçilen fatura "ONAYLANAN FATURALAR" arşivine taşınır;
+ *    arşiv "AYLIK GÖRÜNÜM" ve "AYLIK ÖZET" sayfalarında ay ay görünür.
  * Diğer bilgiler sayfalardaki formüllerle kendiliğinden dolar.
  * Yalnızca bu dosyada çalışır; dışarıya veri göndermez.
  */
+var MH_AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Muhasebe')
     .addItem('Talepleri şimdi eşitle', 'muhasebeEsitle')
@@ -12,21 +16,22 @@ function onOpen() {
     .addToUi();
 }
 
-/** "Faturalandır" seçilince talebi hemen fatura giriş sayfasına gönderir. */
 function onEdit(e) {
-  var sh = e.range.getSheet();
-  if (sh.getName() !== 'AKTARILAN TALEPLER' || e.range.getColumn() > 13 || e.range.getLastColumn() < 13) return;
-  faturayaGonder_();
+  var ad = e.range.getSheet().getName(), c1 = e.range.getColumn(), c2 = e.range.getLastColumn();
+  if (ad === 'AKTARILAN TALEPLER' && c1 <= 13 && c2 >= 13) faturayaGonder_();
+  if (ad === 'FATURA GİRİŞİ' && c1 <= 11 && c2 >= 11) onaylananlariTasi_();
 }
 
-/** Yeni aktarılan talepleri bekleme listesine ekler (fatura girişine geçmiş olanlar hariç). */
+/** Yeni aktarılan talepleri bekleme listesine ekler (fatura girişine ya da arşive geçmiş olanlar hariç). */
 function muhasebeEsitle() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var faturada = mhSutunA_(ss.getSheetByName('FATURA GİRİŞİ'));
+  var islenmis = mhSutunA_(ss.getSheetByName('FATURA GİRİŞİ'))
+    .concat(mhSutunA_(ss.getSheetByName('ONAYLANAN FATURALAR')));
   var gelen = mhSutunA_(ss.getSheetByName('KAYNAK'))
-    .filter(function (x) { return mhTalepNo_(x) && faturada.indexOf(x) < 0; });
+    .filter(function (x) { return mhTalepNo_(x) && islenmis.indexOf(x) < 0; });
   mhEkle_(gelen, ss.getSheetByName('AKTARILAN TALEPLER'));
   faturayaGonder_();
+  onaylananlariTasi_();
 }
 
 /** "Faturalandır" seçilenleri fatura girişine taşır ve bekleme listesinden çıkarır. */
@@ -46,6 +51,42 @@ function faturayaGonder_() {
   for (var i = 0; i < n; i++) { A.push([i < kalan.length ? kalan[i] : '']); M.push(['']); }
   sh.getRange(2, 1, n, 1).setValues(A);
   sh.getRange(2, 13, n, 1).setValues(M);
+}
+
+/**
+ * "Onaylandı" seçilen faturaları arşive taşır ve fatura girişinden çıkarır.
+ * Fatura no, fatura tarihi ve tutarı eksikse onayı geri alır.
+ */
+function onaylananlariTasi_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('FATURA GİRİŞİ');
+  var ars = ss.getSheetByName('ONAYLANAN FATURALAR');
+  var n = Math.max(sh.getMaxRows() - 1, 1);
+  var v = sh.getRange(2, 1, n, 12).getValues();
+  var tasinan = [], kalan = [], eksik = false, bugun = new Date();
+  v.forEach(function (r) {
+    if (!mhTalepNo_(String(r[0]).trim())) return;
+    var tamam = String(r[7]).trim() !== '' && r[8] instanceof Date && r[9] !== '';
+    if (r[10] === 'Onaylandı' && tamam) {
+      var t = r[8], ay = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + ' ' + MH_AYLAR[t.getMonth()];
+      tasinan.push(r.slice(0, 12).concat([ay, bugun]));
+    } else {
+      if (r[10] === 'Onaylandı') { eksik = true; r[10] = ''; }
+      kalan.push([r[0], r[7], r[8], r[9], r[10], r[11]]);
+    }
+  });
+  if (eksik) ss.toast('Onay için önce fatura no, fatura tarihi ve tutarı girin.', 'Muhasebe', 6);
+  if (!tasinan.length && !eksik) return;
+  if (tasinan.length) {
+    var son = mhSutunA_(ars).filter(String).length + 2;
+    ars.getRange(son, 1, tasinan.length, 14).setValues(tasinan);
+  }
+  var A = [], H = [];
+  for (var i = 0; i < n; i++) {
+    var k = kalan[i] || ['', '', '', '', '', ''];
+    A.push([k[0]]); H.push(k.slice(1));
+  }
+  sh.getRange(2, 1, n, 1).setValues(A);
+  sh.getRange(2, 8, n, 5).setValues(H);
 }
 
 function mhTalepNo_(x) { return /^T-\d+$/.test(x); }
