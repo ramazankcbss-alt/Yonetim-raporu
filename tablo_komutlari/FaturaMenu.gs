@@ -1,26 +1,36 @@
 /**
  * Fatura İşlemleri menüsü (2027 Çiftlikler İş Birimi Gelen Fatura Raporları). Dosyayı fatura sorumlusu doldurur.
- * FATURA TAKİBİ, satın alma dosyasında MIGO'su yapılan talepleri (gizli KAYNAK sayfası) gösterir.
- * 1. akış – Fatura gir (talepten): faturası beklenen talepler seçilir; fatura ve SAS birim fiyatı yazılır; kalem ilgili
- *   çiftlik sayfasına SAT, SAS, MIGO ve talep no ile yazılır. Fiyat farkı ya da fazla miktar kayıttan önce onay ister.
+ * FATURA TAKİBİ, satın alma dosyasında MIGO'su yapılan talepleri gösterir (personel adları aktarılmaz).
+ * 1. akış – Fatura gir (talepten): faturası beklenen talepler seçilir; fatura ve SAS birim fiyatı yazılır; kalem FATURALAR
+ *   sayfasına çiftliği, SAT, SAS, MIGO ve talep no ile yazılır. Fiyat farkı ya da fazla miktar kayıttan önce onay ister.
  * 2. akış – Fatura gir (talepsiz): fatura önce girilir, SAT / SAS boş kalabilir. Talep MIGO ile geldiğinde
  *   "Talepleri eşleştir" fatura no ve çiftlikten eşleştirip SAT, SAS, talep no ve MIGO'yu satıra yazar.
  * Birden çok çiftliğe bölünen fatura ORTAK FATURALAR sayfasına bir kez kaydedilir.
  * Yalnızca bu tabloya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-// masraf: tek kod = sabit (sayfada formülle gelir, yazılmaz); dizi = formda seçilir ve yazılır.
+// Tüm faturalar tek FATURALAR sayfasına yazılır; A sütunu çiftliktir.
+// Sütunlar: A çiftlik, B tarih, C tür, D SAT, E SAS, F fatura no, G firma, H içerik, I miktar, J birim fiyat, K KDV,
+// L–N formül, O açıklama, P üretim yeri, Q depo, R masraf, S durum (formül), T talep no, U MIGO, V SAS fiyatı, W kontrol (formül).
+var FM_SAYFA_ = 'FATURALAR';
+// masraf: tek kod = sabit; dizi = süt / et seçimine göre.
 var FM_CIFTLIK_ = [
-  { sayfa: 'ASLIM-2027', ad: 'Aslım', uy: '1605', depo: '1501', masraf: '1605010001' },
-  { sayfa: 'ASLIM TARIM-2027', ad: 'Aslım Tarım', uy: '1611', depo: '0005', masraf: '1611010020' },
-  { sayfa: 'TAŞAĞIL-2027', ad: 'Taşağıl', uy: '1604', depo: '1401', masraf: '1604010001' },
-  { sayfa: 'TAŞAĞIL TARIM-2027', ad: 'Taşağıl Tarım', uy: '1611', depo: '0004', masraf: '1611010020' },
-  { sayfa: 'FETHİYE (ŞEKERSÜT) 2027', ad: 'Fethiye (Şekersüt)', uy: '1613', depo: '1701',
+  { ad: 'Aslım', uy: '1605', depo: '1501', masraf: '1605010001' },
+  { ad: 'Aslım Tarım', uy: '1611', depo: '0005', masraf: '1611010020' },
+  { ad: 'Taşağıl', uy: '1604', depo: '1401', masraf: '1604010001' },
+  { ad: 'Taşağıl Tarım', uy: '1611', depo: '0004', masraf: '1611010020' },
+  { ad: 'Fethiye (Şekersüt)', uy: '1613', depo: '1701',
     masraf: [['1613010002', 'Süt (anaç)'], ['1613010001', 'Et (buzağı-dana-düve)']] },
-  { sayfa: 'FETHİYE (ŞEKERSÜT) TARIM-2027', ad: 'Fethiye (Şekersüt) Tarım', uy: '1611', depo: '0006', masraf: '1611010020' },
-  { sayfa: 'ERENTEPE (PAN-GEV) 2027', ad: 'Erentepe (Pan-Gev)', uy: '1614', depo: '1201',
+  { ad: 'Fethiye (Şekersüt) Tarım', uy: '1611', depo: '0006', masraf: '1611010020' },
+  { ad: 'Erentepe (Pan-Gev)', uy: '1614', depo: '1201',
     masraf: [['1614010002', 'Süt (anaç)'], ['1614010001', 'Et (buzağı-dana-düve)']] }
 ];
+
+function fmSayfa_(ss) {
+  var sh = ss.getSheetByName(FM_SAYFA_);
+  if (!sh) throw new Error('Sayfa bulunamadı: ' + FM_SAYFA_);
+  return sh;
+}
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Fatura İşlemleri')
@@ -141,19 +151,18 @@ function faturaKaydet(d) {
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   var toplam = 0, eksik = 0;
   try {
+    var sh = fmSayfa_(ss);
     paylar.forEach(function (x) {
-      var sh = ss.getSheetByName(x.c.sayfa);
-      if (!sh) throw new Error('Sayfa bulunamadı: ' + x.c.sayfa);
       var r = fmBosSatir_(sh), mik = tutar ? 1 : x.mik, bf = tutar ? x.mik : fiyat;
       var sat = fmKod_(x.p.sat), sas = fmKod_(x.p.sas);
       if (!sas) eksik++;
-      sh.getRange(r, 1, 1, 10).setValues([[tarih, d.tur, sat, sas, d.no, d.firma, d.icerik, mik, bf, kdv]]);
-      sh.getRange(r, 14, 1, 3).setValues([[d.aciklama, x.c.uy, x.p.depo || x.c.depo]]);
-      if (Array.isArray(x.c.masraf)) sh.getRange(r, 17).setValue(x.p.masraf || x.c.masraf[0][0]);
-      if (!tutar && fmSayi_(d.sasFiyat) > 0) sh.getRange(r, 21).setValue(fmSayi_(d.sasFiyat));
+      var masraf = Array.isArray(x.c.masraf) ? (x.p.masraf || x.c.masraf[0][0]) : x.c.masraf;
+      sh.getRange(r, 1, 1, 11).setValues([[x.c.ad, tarih, d.tur, sat, sas, d.no, d.firma, d.icerik, mik, bf, kdv]]);
+      sh.getRange(r, 15, 1, 4).setValues([[d.aciklama, x.c.uy, x.p.depo || x.c.depo, masraf]]);
+      if (!tutar && fmSayi_(d.sasFiyat) > 0) sh.getRange(r, 22).setValue(fmSayi_(d.sasFiyat));
       toplam += Math.round(mik * bf * 100) / 100 * (1 + kdv);
     });
-    var mesaj = paylar.map(function (x) { return x.c.ad; }).join(', ') + ' sayfasına yazıldı.';
+    var mesaj = paylar.map(function (x) { return x.c.ad; }).join(', ') + ' için FATURALAR sayfasına yazıldı.';
     if (paylar.length > 1 || fmSayi_(d.genel) > 0) mesaj += fmOrtakEkle_(ss, d, tarih);
     if (eksik) mesaj += ' SAS yazılmayan satır SAT-SAS BEKLEYENLER sayfasında görünür; talep MIGO ile gelince "Talepleri eşleştir" doldurur.';
     return 'Kaydedildi. ' + mesaj + ' Bu kalemin KDV dahil tutarı: ' + fmTl_(toplam);
@@ -188,14 +197,11 @@ var FM_STIL_ = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{di
 
 /** Talep no → çiftlik sayfalarına yazılmış toplam fatura miktarı. */
 function fmFaturalanan_(ss) {
-  var m = {};
-  FM_CIFTLIK_.forEach(function (c) {
-    var sh = ss.getSheetByName(c.sayfa);
-    if (!sh || sh.getLastRow() < 2) return;
-    sh.getRange(2, 1, sh.getLastRow() - 1, 19).getValues().forEach(function (r) {
-      var t = String(r[18]).trim();
-      if (t) m[t] = (m[t] || 0) + fmSayi_(r[7]);
-    });
+  var m = {}, sh = fmSayfa_(ss);
+  if (sh.getLastRow() < 2) return m;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 20).getValues().forEach(function (r) {
+    var t = String(r[19]).trim();
+    if (t && r[0] !== '') m[t] = (m[t] || 0) + fmSayi_(r[8]);
   });
   return m;
 }
@@ -280,12 +286,11 @@ function fmTalepFaturaKaydet(d) {
       if (!c) throw new Error(k.no + ': ' + x.birim + ' için fatura sayfası tanımlı değil.');
       if (!d.onay && (Math.abs(fmSayi_(k.fiyat) - fmSayi_(k.sas)) > 0.00001 || fmSayi_(k.mik) > x.kalan + 0.0001))
         throw new Error(k.no + ': fiyat ya da miktar farkı onaylanmadı.');
-      var sh = ss.getSheetByName(c.sayfa);
-      if (!sh) throw new Error('Sayfa bulunamadı: ' + c.sayfa);
-      if (sh.getLastRow() > 1 && sh.getRange(2, 5, sh.getLastRow() - 1, 15).getValues().some(function (r) {
+      var sh = fmSayfa_(ss);
+      if (sh.getLastRow() > 1 && sh.getRange(2, 6, sh.getLastRow() - 1, 15).getValues().some(function (r) {
         return fmKod_(r[0]).toUpperCase() === d.no && String(r[14]).trim() === k.no;
       })) throw new Error(k.no + ': ' + d.no + ' numaralı fatura bu talep için zaten girilmiş.');
-      var masraf = '';
+      var masraf = c.masraf;
       if (Array.isArray(c.masraf)) {
         var m = c.masraf.filter(function (y) { return y[1] === x.sutEt; })[0];
         if (!m) throw new Error(k.no + ': ' + c.ad + ' için süt / et seçimi talepte yok.');
@@ -298,10 +303,9 @@ function fmTalepFaturaKaydet(d) {
     if (Object.keys(ciftlikler).length > 1 && !(fmSayi_(d.genel) > 0)) throw new Error('Fatura birden çok çiftliğe bölünüyor: faturanın genel toplamını (KDV dahil) yazın.');
     satirlar.forEach(function (y) {
       var r = fmBosSatir_(y.sh);
-      y.sh.getRange(r, 1, 1, 10).setValues([[tarih, d.tur, y.x.sat, y.x.sas, d.no, d.firma, y.x.malzeme, y.mik, y.fiyat, kdv]]);
-      y.sh.getRange(r, 14, 1, 3).setValues([[d.aciklama, y.c.uy, y.c.depo]]);
-      if (y.masraf) y.sh.getRange(r, 17).setValue(y.masraf);
-      y.sh.getRange(r, 19, 1, 3).setValues([[y.x.no, y.x.migo, y.sas]]);
+      y.sh.getRange(r, 1, 1, 11).setValues([[y.c.ad, tarih, d.tur, y.x.sat, y.x.sas, d.no, d.firma, y.x.malzeme, y.mik, y.fiyat, kdv]]);
+      y.sh.getRange(r, 15, 1, 4).setValues([[d.aciklama, y.c.uy, y.c.depo, y.masraf]]);
+      y.sh.getRange(r, 20, 1, 3).setValues([[y.x.no, y.x.migo, y.sas]]);
     });
     var mesaj = '';
     if (Object.keys(ciftlikler).length > 1 || fmSayi_(d.genel) > 0) mesaj = fmOrtakEkle_(ss, { no: d.no, firma: d.firma, genel: d.genel }, tarih);
@@ -312,7 +316,7 @@ function fmTalepFaturaKaydet(d) {
 /* ---------- 2. akış: fatura önce girildi, talep MIGO ile sonradan geldi → fatura no + çiftlikten eşleştir ---------- */
 function fmNo_(x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); }
 
-/** Talep no'su boş çiftlik satırlarını, FATURA TAKİBİ'nde aynı fatura no ve çiftliğe sahip taleple eşleştirir. */
+/** Talep no'su boş fatura satırlarını, FATURA TAKİBİ'nde aynı fatura no ve çiftliğe sahip taleple eşleştirir. */
 function fmEslestir() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), tk = ss.getSheetByName(FM_TAKIP_);
   if (!tk || tk.getLastRow() < 2) return 0;
@@ -327,19 +331,16 @@ function fmEslestir() {
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   var n = 0;
   try {
-    FM_CIFTLIK_.forEach(function (c) {
-      var sh = ss.getSheetByName(c.sayfa);
-      if (!sh || sh.getLastRow() < 2) return;
-      var v = sh.getRange(2, 1, sh.getLastRow() - 1, 20).getValues();
-      v.forEach(function (r, i) {
-        if (String(r[18]).trim() || !fmNo_(r[4])) return;
-        var l = aday[fmNo_(r[4]) + '|' + c.ad];
-        if (!l || !l.length) return;
-        var x = l.shift(), sat = fmKod_(r[2]) || x.sat, sas = fmKod_(r[3]) || x.sas;
-        sh.getRange(i + 2, 3, 1, 2).setValues([[sat, sas]]);
-        sh.getRange(i + 2, 19, 1, 2).setValues([[x.no, x.migo]]);
-        n++;
-      });
+    var sh = fmSayfa_(ss);
+    if (sh.getLastRow() < 2) return 0;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 21).getValues().forEach(function (r, i) {
+      if (r[0] === '' || String(r[19]).trim() || !fmNo_(r[5])) return;
+      var l = aday[fmNo_(r[5]) + '|' + String(r[0]).trim()];
+      if (!l || !l.length) return;
+      var x = l.shift(), sat = fmKod_(r[3]) || x.sat, sas = fmKod_(r[4]) || x.sas;
+      sh.getRange(i + 2, 4, 1, 2).setValues([[sat, sas]]);
+      sh.getRange(i + 2, 20, 1, 2).setValues([[x.no, x.migo]]);
+      n++;
     });
   } finally { lock.releaseLock(); }
   return n;
