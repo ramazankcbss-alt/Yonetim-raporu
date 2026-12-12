@@ -35,15 +35,17 @@ function onOpen() {
     .addToUi();
 }
 
-function fmFaturaTakibi() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('FATURA TAKİBİ');
-  if (sh) sh.activate();
+/** Diğer sayfalar gizlidir; her şey AYLIK GÖRÜNÜM sayfasında D1'deki görünüm seçimiyle izlenir. */
+function fmGorunum_(g) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('AYLIK GÖRÜNÜM');
+  if (!sh) return;
+  sh.getRange('D1').setValue(g);
+  sh.activate();
 }
 
-function fmBekleyenler() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('SAT-SAS BEKLEYENLER');
-  if (sh) sh.activate();
-}
+function fmFaturaTakibi() { fmGorunum_('Fatura takibi (MIGO yapılan talepler)'); }
+
+function fmBekleyenler() { fmGorunum_('SAT / SAS bekleyen faturalar'); }
 
 function fmEsc_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
